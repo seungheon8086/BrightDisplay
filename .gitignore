@@ -1,0 +1,14 @@
+# macOS가 폴더마다 만드는 파일
+.DS_Store
+
+# Xcode 개인 설정과 빌드 결과물
+xcuserdata/
+DerivedData/
+build/
+
+# Swift Package 빌드 결과물
+.build/
+.swiftpm/
+
+# 개인용 Claude Code 메모 (4강)
+CLAUDE.local.md
