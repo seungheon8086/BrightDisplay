@@ -11,11 +11,13 @@ AlwaysBrightDisplay는 MacBook Pro 16" (2021, M1 Pro) 내장 XDR 디스플레이
 - 엔진 전략: 주 엔진은 D(직접 하드웨어 밝기 제어), 대체 엔진은 B(EDR 오버레이)다. 감마 테이블(A)과 프리셋 편집(C)은 쓰지 않는다.
 
 ## 문서
-- 기획서: `docs/plan.md` (FR-10, NFR-6, 아키텍처, 역할 분담, 검증 계획)
-- 요구사항: `docs/requirements.md` (설계 원칙 P1–P6, FR-1–9, NFR-1–5)
+- 기획서: `docs/plan.md` (아키텍처, 역할 분담, 검증 계획)
+- 요구사항은 전부 `docs/requirements.md`에 있다.
 - 조사 기록: `docs/research/feasibility.md` (조사 당시 기록이라 이후 결정과 다를 수 있다)
 - plan.md의 `[embedded content]` 자리(모듈 구성, 상태 머신, 로드맵, 계산값 표)는 파일 안에 내용이 없다. 이 정보가 필요하면 Claude는 추측하지 않고 묻는다.
-- 현재 진행 단계는 plan.md "단계별 할 일"의 체크박스로 판단한다.
+- 현재 진행 단계는 git log와 GitHub Issues로 판단한다. plan.md의 체크박스는 갱신하지 않는다.
+- docs/requirements.md와 docs/research/는 저장소가 원본이다.
+- docs/plan.md는 claude.ai 기획서의 내보내기 사본이라 직접 고치지 않는다. 고칠 게 있으면 나에게 알린다.
 
 ## 나와 Claude의 역할
 나는 Swift와 macOS 개발을 배우는 중이다. 설명은 한국어로 하고, 새 개념이 나오면 짧게 설명한다.
@@ -52,22 +54,22 @@ AlwaysBrightDisplay는 MacBook Pro 16" (2021, M1 Pro) 내장 XDR 디스플레이
 ## 구조 규칙
 ```
 Bright/
-├── App/                   메뉴바 앱 (Xcode 프로젝트)
+├── AlwaysBrightDisplay/   메뉴바 앱 (Xcode 프로젝트)
 ├── Packages/              로컬 Swift 패키지 (아직 없음)
 │   ├── BrightnessCore/    순수 로직과 테스트
 │   ├── SystemBridge/      시스템 연동, 비공개 API 격리
 │   └── BoostEngines/      DirectEngine(D), OverlayEngine(B)
-├── Tools/measure/         Python 측정 분석
+├── Tools/measure/         Python 측정 분석 (예정)
 └── docs/
     ├── research/          조사 문서
-    ├── adr/               설계 결정 기록
-    └── measurements/      측정 결과
+    ├── adr/               설계 결정 기록 (예정)
+    └── measurements/      측정 결과 (예정)
 ```
 
 - BrightnessCore는 다른 패키지(SystemBridge, BoostEngines)에 의존하지 않는다. Foundation만 쓰고 AppKit, SwiftUI도 import하지 않는다.
 
 ### 비공개 API
-- 비공개 함수는 `dlopen`/`dlsym`으로 실행 중에 불러온다. 비공개 프레임워크에 직접 링크하지 않는다.
+- 비공개 함수는 `dlopen`/`dlsym`으로 실행 중에 불러온다. 비공개 프레임워크에 직접 링크하지 않는다. (잠정: 0단계 후 ADR로 확정)
 - 심볼이 없거나 호출이 실패해도 앱이 죽지 않고, 엔진의 `probe()`가 "사용 불가"를 돌려준다.
 - 사용하는 비공개 심볼마다 이름, 찾은 방법, 확인한 macOS 버전을 `docs/research/private-apis.md`에 기록한다.
 
@@ -82,5 +84,5 @@ Bright/
 - Claude가 하는 일: 브랜치 만들기, 파일 작성, `git status`·`git diff` 확인, 커밋 메시지와 PR 설명 초안 작성.
 - 내가 하는 일: commit, push, PR 생성, 머지, 태그.
 - 커밋 메시지는 `종류: 한국어 설명` 형식이다. 종류는 feat, fix, docs, refactor, test, chore 중 하나이고, 콜론 앞에 공백을 두지 않는다. 예: `feat: 밝기 키 가로채기 추가`
-- Claude가 쓴 코드를 커밋할 때는 `Co-Authored-By:` 줄을 넣는다. Claude는 커밋 메시지 초안에 이 줄을 포함한다.
+- Claude가 쓴 코드를 커밋할 때는 `Co-Authored-By: Claude <noreply@anthropic.com>` 줄을 넣는다. Claude는 커밋 메시지 초안에 이 줄을 포함한다.
 - PR 설명은 한국어로 쓰고, 무엇을 바꿨는지, 왜 바꿨는지, 어떻게 확인했는지를 적는다. 관련 Issue가 있으면 `Closes #번호`를 넣는다.
