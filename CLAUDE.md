@@ -1,0 +1,86 @@
+# CLAUDE.md
+
+## 프로젝트
+AlwaysBrightDisplay는 MacBook Pro 16" (2021, M1 Pro) 내장 XDR 디스플레이의 SDR 최대 밝기를 macOS 기본 상한(약 500nit)에서 1000nit까지 넓히는 메뉴바 앱이다. 감마 테이블을 건드리지 않고, macOS 밝기 슬라이더가 길어진 것처럼 동작하게 한다.
+
+- 지원 범위: macOS 27.x, M1 Pro 16". 다른 XDR MacBook Pro는 실험적이고, 외장 디스플레이는 대상이 아니다 (NFR-4).
+- 밝기 표현: 내부에서 0–200%를 쓴다. 100%는 macOS 최대 밝기(N100), 200%는 1000nit다.
+  - %는 슬라이더 위치이고 nit와 비례하지 않는다. 100–200% 구간은 N100에서 1000nit까지 같은 EV 간격 16단계로 나눈다 (FR-3).
+  - N100은 약 500nit로 예상하지만 확정값이 아니다. 0단계에서 측정이나 API로 정한다.
+  - %는 화면에 숫자로 보여주지 않는다 (FR-1).
+- 엔진 전략: 주 엔진은 D(직접 하드웨어 밝기 제어), 대체 엔진은 B(EDR 오버레이)다. 감마 테이블(A)과 프리셋 편집(C)은 쓰지 않는다.
+
+## 문서
+- 기획서: `docs/plan.md` (FR-10, NFR-6, 아키텍처, 역할 분담, 검증 계획)
+- 요구사항: `docs/requirements.md` (설계 원칙 P1–P6, FR-1–9, NFR-1–5)
+- 조사 기록: `docs/research/feasibility.md` (조사 당시 기록이라 이후 결정과 다를 수 있다)
+- plan.md의 `[embedded content]` 자리(모듈 구성, 상태 머신, 로드맵, 계산값 표)는 파일 안에 내용이 없다. 이 정보가 필요하면 Claude는 추측하지 않고 묻는다.
+- 현재 진행 단계는 plan.md "단계별 할 일"의 체크박스로 판단한다.
+
+## 나와 Claude의 역할
+나는 Swift와 macOS 개발을 배우는 중이다. 설명은 한국어로 하고, 새 개념이 나오면 짧게 설명한다.
+
+| 영역 | 담당 |
+|---|---|
+| BrightnessCore (단위 테스트 포함) | 나 |
+| UI: 메뉴바, 설정, OSD | 나 |
+| HDR 감지 | 나 |
+| 측정 분석 (`Tools/measure`, Python) | 나 |
+| ADR (설계 결정 기록) | 나 |
+| SystemBridge | Claude |
+| BoostEngines (DirectEngine, OverlayEngine) | Claude |
+| 밝기 키 입력 | 함께: Claude가 이벤트 탭 골격을 쓰고, 내가 Core와 연결한다 |
+
+- 내 영역에서 Claude는 코드를 대신 쓰지 않고 설명, 힌트, 리뷰만 한다. 내가 "코드를 써 줘"라고 분명히 말할 때만 쓴다.
+- SystemBridge와 BoostEngines는 Claude가 기능 브랜치에서 작성하고, 나는 PR로 읽고 승인한다.
+
+## 절대 규칙
+- 색 보존 (P4): 디스플레이 감마 테이블이나 ColorSync 프로파일을 바꾸는 API를 호출하지 않는다. 읽기만 하는 호출은 괜찮다.
+  - 이유: 부스트를 켠 채 Photoshop·Lightroom으로 색 작업을 하므로 색과 톤 관계가 틀어지면 안 된다.
+  - `CGDisplayRestoreColorSyncSettings()` 같은 "되돌리기" 함수도 쓰기에 해당하므로 쓰지 않는다.
+  - B 엔진(EDR 오버레이)은 감마를 건드리지 않으므로 이 규칙에 걸리지 않는다.
+- 밝기 상한 (P6, NFR-3): SDR 밝기는 1000nit를 넘기지 않는다. 1600nit 피크는 지원하지 않는다. BrightnessCore와 각 엔진이 각자 상한을 확인한다. 엔진은 Core의 상한 상수를 가져다 쓰지 않고 자기 상수로 확인한다.
+- 안전한 실패 (P5): 오류, 긴급 해제, 앱 종료, 크래시가 생기면 원래 밝기로 되돌린다. 엔진의 `reset()`은 어떤 상태에서 호출되어도 안전해야 한다.
+- 사용자 주권과 OS 보호 (P1, P2): 앱은 배터리·전원·발열을 이유로 밝기를 낮추지 않는다. 패널과 OS의 자체 보호 동작은 통제하지도 우회하지도 않는다.
+- 클린룸:
+  - Apple 프레임워크(비공개 프레임워크 포함)와 공개된 문서·글·이슈 토론만 분석한다. 비공개 API는 SystemBridge와 BoostEngines 안에서만 쓴다 (P3).
+  - 다른 앱(BetterDisplay, Lunar 등)의 실행 파일은 분석하지 않는다.
+  - GPL 프로젝트(BrightIntosh, BrightXDR 등)의 코드는 복사하지 않는다.
+  - Apple 바이너리나 덤프를 저장소에 올리지 않는다.
+  - 참고한 자료는 문서에 출처를 남긴다.
+
+## 구조 규칙
+```
+Bright/
+├── App/                   메뉴바 앱 (Xcode 프로젝트)
+├── Packages/              로컬 Swift 패키지 (아직 없음)
+│   ├── BrightnessCore/    순수 로직과 테스트
+│   ├── SystemBridge/      시스템 연동, 비공개 API 격리
+│   └── BoostEngines/      DirectEngine(D), OverlayEngine(B)
+├── Tools/measure/         Python 측정 분석
+└── docs/
+    ├── research/          조사 문서
+    ├── adr/               설계 결정 기록
+    └── measurements/      측정 결과
+```
+
+- BrightnessCore는 다른 패키지(SystemBridge, BoostEngines)에 의존하지 않는다. Foundation만 쓰고 AppKit, SwiftUI도 import하지 않는다.
+
+### 비공개 API
+- 비공개 함수는 `dlopen`/`dlsym`으로 실행 중에 불러온다. 비공개 프레임워크에 직접 링크하지 않는다.
+- 심볼이 없거나 호출이 실패해도 앱이 죽지 않고, 엔진의 `probe()`가 "사용 불가"를 돌려준다.
+- 사용하는 비공개 심볼마다 이름, 찾은 방법, 확인한 macOS 버전을 `docs/research/private-apis.md`에 기록한다.
+
+## 빌드·테스트
+- 앱 빌드: `xcodebuild -project AlwaysBrightDisplay/AlwaysBrightDisplay.xcodeproj -scheme AlwaysBrightDisplay build`
+- 패키지 테스트: 각 패키지 폴더에서 `swift test`. 테스트는 Swift Testing으로 쓴다.
+- 배포 타깃: macOS 27.0
+
+## git
+- main에서 직접 작업하지 않는다. 기능 브랜치를 만들고 PR로 합친다.
+- 브랜치 이름은 `종류/짧은-설명` 형식으로, 영어 kebab-case를 쓴다. 예: `feat/direct-engine-probe`, `research/displayservices`
+- Claude가 하는 일: 브랜치 만들기, 파일 작성, `git status`·`git diff` 확인, 커밋 메시지와 PR 설명 초안 작성.
+- 내가 하는 일: commit, push, PR 생성, 머지, 태그.
+- 커밋 메시지는 `종류: 한국어 설명` 형식이다. 종류는 feat, fix, docs, refactor, test, chore 중 하나이고, 콜론 앞에 공백을 두지 않는다. 예: `feat: 밝기 키 가로채기 추가`
+- Claude가 쓴 코드를 커밋할 때는 `Co-Authored-By:` 줄을 넣는다. Claude는 커밋 메시지 초안에 이 줄을 포함한다.
+- PR 설명은 한국어로 쓰고, 무엇을 바꿨는지, 왜 바꿨는지, 어떻게 확인했는지를 적는다. 관련 Issue가 있으면 `Closes #번호`를 넣는다.
