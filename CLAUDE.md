@@ -20,21 +20,22 @@ AlwaysBrightDisplay는 MacBook Pro 16" (2021, M1 Pro) 내장 XDR 디스플레이
 - docs/plan.md는 claude.ai 기획서의 내보내기 사본이라 직접 고치지 않는다. 고칠 게 있으면 나에게 알린다.
 
 ## 나와 Claude의 역할
-나는 Swift와 macOS 개발을 배우는 중이다. 설명은 한국어로 하고, 새 개념이 나오면 짧게 설명한다.
+나는 Swift와 macOS 개발을 배우는 중이다. Swift 코드는 직접 쓰지 않고, 설계를 정하고 PR을 읽어 승인한다. 설명은 한국어로 하고, 새 개념이 나오면 짧게 설명한다.
 
 | 영역 | 담당 |
 |---|---|
-| BrightnessCore (단위 테스트 포함) | 나 |
-| UI: 메뉴바, 설정, OSD | 나 |
-| HDR 감지 | 나 |
-| 측정 분석 (`Tools/measure`, Python) | 나 |
+| 설계 결정 | 나 |
+| PR 리뷰와 승인 | 나 |
 | ADR (설계 결정 기록) | 나 |
-| SystemBridge | Claude |
-| BoostEngines (DirectEngine, OverlayEngine) | Claude |
-| 밝기 키 입력 | 함께: Claude가 이벤트 탭 골격을 쓰고, 내가 Core와 연결한다 |
+| 측정 분석 (`Tools/measure`, Python) | 나 |
+| 모든 Swift 코드와 테스트 (BrightnessCore, SystemBridge, BoostEngines, UI, HDR 감지, 밝기 키 입력) | Claude |
 
-- 내 영역에서 Claude는 코드를 대신 쓰지 않고 설명, 힌트, 리뷰만 한다. 내가 "코드를 써 줘"라고 분명히 말할 때만 쓴다.
-- SystemBridge와 BoostEngines는 Claude가 기능 브랜치에서 작성하고, 나는 PR로 읽고 승인한다.
+- 설계 결정이란 다른 모듈이 쓰는 타입과 함수의 모양(이름, 입력, 출력), 경계값과 범위 밖 입력의 처리, 오류 처리 방식, 테스트로 확인할 항목이다.
+  - Claude는 이것을 대신 정하지 않는다. 구현 전에 선택지와 장단점을 보여 주고 내 결정을 기다린다.
+  - 정한 결정은 작업 Issue 본문이나 `docs/adr/`에 있다. 거기에 없는 결정이 필요하면 묻는다.
+  - 이유: 설계를 직접 정하는 것이 이 프로젝트에서 내가 배우는 부분이다.
+- 내부 구현(비공개 함수 나누기, 변수 이름, 계산 순서)은 Claude가 정하고, PR 설명에 "Claude가 정한 것"으로 따로 적는다.
+- PR에 처음 나오는 Swift 개념은 PR 설명에서 짧게 설명한다.
 
 ## 절대 규칙
 - 색 보존 (P4): 디스플레이 감마 테이블이나 ColorSync 프로파일을 바꾸는 API를 호출하지 않는다. 읽기만 하는 호출은 괜찮다.
