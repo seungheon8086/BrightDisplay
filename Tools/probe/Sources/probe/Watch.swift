@@ -22,7 +22,7 @@ enum Watch {
         var nextSlowRead = start
         var rowNumber = 0
         var layout: CSVLayout?
-        var reported: Set<String> = []
+        var reported = ReportedProblems()
 
         while !stopRequested.load(ordering: .relaxed) {
             let time = formatter.string(from: Date())
@@ -46,11 +46,12 @@ enum Watch {
             let values = readings.reduce(into: [:]) { $0.merge($1.reading.values) { _, new in new } }
             Output.line(current.line(time: time, values: values))
 
-            // 이유는 소스마다 처음 한 번만 쓴다. 멈추는 중에 생긴 실패(도구가 같은 신호를 받음)는 쓰지 않는다.
-            for (source, reading) in readings where !reading.problems.isEmpty && !reported.contains(source.prefix) {
+            // 이유는 소스와 이유의 조합마다 처음 한 번만 쓴다. 멈추는 중에 생긴 실패(도구가 같은 신호를 받음)는 쓰지 않는다.
+            for (source, reading) in readings where !reading.problems.isEmpty {
                 guard !stopRequested.load(ordering: .relaxed) else { break }
-                reported.insert(source.prefix)
-                Output.errorLine("probe: \(source.prefix) \(reading.problems.joined(separator: "; "))")
+                let newProblems = reported.record(reading.problems, from: source.prefix)
+                guard !newProblems.isEmpty else { continue }
+                Output.errorLine("probe: \(source.prefix) \(newProblems.joined(separator: "; "))")
             }
 
             // 다음 줄 시각은 시작 시각 기준 격자로 잡는다. 밀렸으면 지난 칸은 건너뛴다.
