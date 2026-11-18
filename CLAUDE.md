@@ -28,7 +28,7 @@ AlwaysBrightDisplay는 MacBook Pro 16" (2021, M1 Pro) 내장 XDR 디스플레이
 | PR 리뷰와 승인 | 나 |
 | ADR (설계 결정 기록) | 나 |
 | 측정 분석 (`Tools/measure`, Python) | 나 |
-| 모든 Swift 코드와 테스트 (BrightnessCore, SystemBridge, BoostEngines, UI, HDR 감지, 밝기 키 입력) | Claude |
+| 모든 Swift 코드와 테스트 (BrightnessCore, SystemBridge, BoostEngines, Tools/probe, UI, HDR 감지, 밝기 키 입력) | Claude |
 
 - 설계 결정이란 다른 모듈이 쓰는 타입과 함수의 모양(이름, 입력, 출력), 경계값과 범위 밖 입력의 처리, 오류 처리 방식, 테스트로 확인할 항목이다.
   - Claude는 이것을 대신 정하지 않는다. 구현 전에 선택지와 장단점을 보여 주고 내 결정을 기다린다.
@@ -46,7 +46,7 @@ AlwaysBrightDisplay는 MacBook Pro 16" (2021, M1 Pro) 내장 XDR 디스플레이
 - 안전한 실패 (P5): 오류, 긴급 해제, 앱 종료, 크래시가 생기면 원래 밝기로 되돌린다. 엔진의 `reset()`은 어떤 상태에서 호출되어도 안전해야 한다.
 - 사용자 주권과 OS 보호 (P1, P2): 앱은 배터리·전원·발열을 이유로 밝기를 낮추지 않는다. 패널과 OS의 자체 보호 동작은 통제하지도 우회하지도 않는다.
 - 클린룸:
-  - Apple 프레임워크(비공개 프레임워크 포함)와 공개된 문서·글·이슈 토론만 분석한다. 비공개 API는 SystemBridge와 BoostEngines 안에서만 쓴다 (P3).
+  - Apple 프레임워크(비공개 프레임워크 포함)와 공개된 문서·글·이슈 토론만 분석한다. 비공개 API는 SystemBridge, BoostEngines, Tools/probe 안에서만 쓴다 (P3).
   - 다른 앱(BetterDisplay, Lunar 등)의 실행 파일은 분석하지 않는다.
   - GPL 프로젝트(BrightIntosh, BrightXDR 등)의 코드는 복사하지 않는다.
   - Apple 바이너리나 덤프를 저장소에 올리지 않는다.
@@ -56,11 +56,13 @@ AlwaysBrightDisplay는 MacBook Pro 16" (2021, M1 Pro) 내장 XDR 디스플레이
 ```
 Bright/
 ├── AlwaysBrightDisplay/   메뉴바 앱 (Xcode 프로젝트)
-├── Packages/              로컬 Swift 패키지 (아직 없음)
+├── Packages/              로컬 Swift 패키지
 │   ├── BrightnessCore/    순수 로직과 테스트
 │   ├── SystemBridge/      시스템 연동, 비공개 API 격리
 │   └── BoostEngines/      DirectEngine(D), OverlayEngine(B)
-├── Tools/measure/         Python 측정 분석 (예정)
+├── Tools/
+│   ├── probe/             비공개 API 조사용 도구 (Swift)
+│   └── measure/           Python 측정 분석 (예정)
 └── docs/
     ├── research/          조사 문서
     ├── adr/               설계 결정 기록 (예정)
@@ -68,6 +70,7 @@ Bright/
 ```
 
 - BrightnessCore는 다른 패키지(SystemBridge, BoostEngines)에 의존하지 않는다. Foundation만 쓰고 AppKit, SwiftUI도 import하지 않는다.
+- 앱과 `Packages/`의 패키지는 `Tools/probe`에 의존하지 않는다. 조사용 코드가 앱에 들어가지 않게 하기 위해서다.
 
 ### 비공개 API
 - 비공개 함수는 `dlopen`/`dlsym`으로 실행 중에 불러온다. 비공개 프레임워크에 직접 링크하지 않는다. (잠정: 0단계 후 ADR로 확정)
