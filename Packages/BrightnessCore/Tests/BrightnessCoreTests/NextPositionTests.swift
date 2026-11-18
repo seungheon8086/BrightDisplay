@@ -109,9 +109,9 @@ struct NextPositionTests {
         #expect(nextPosition(from: step(start), direction: .down, fine: false) == step(down))
     }
 
-    @Test("ε 경계보다 2⁻²⁴칸 아래도 1/64 칸 맞추기 덕분에 정확값과 같게 움직인다")
+    @Test("ε 경계보다 Float 1 ulp 아래도 1/64 칸 맞추기 덕분에 정확값과 같게 움직인다")
     func justBelowEpsilonBoundaryIsSnapped() {
-        let start = step(10.75 - 0x1p-24)
+        let start = Double(Float(step(10.75)).nextDown)
         #expect(start != step(10.75))
         #expect(nextPosition(from: start, direction: .up, fine: false) == step(12))
         #expect(nextPosition(from: start, direction: .down, fine: false) == step(10))
