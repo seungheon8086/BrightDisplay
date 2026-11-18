@@ -1,6 +1,11 @@
 import Testing
 @testable import BrightnessCore
 
+/// 칸 수 → 위치 (칸 ÷ 16).
+private func step(_ steps: Double) -> Double {
+    steps / 16
+}
+
 @Suite("nextPosition")
 struct NextPositionTests {
     @Test("위로 한 칸은 +1/16, 세밀은 +1/64")
@@ -50,14 +55,87 @@ struct NextPositionTests {
         #expect(nextPosition(from: -.infinity, direction: .down, fine: false) == 0.0)
     }
 
-    @Test("단계 경계가 아닌 0.37에서 위로 가면 0.4325 (잠정 동작)")
-    func offGridAddsExactStep() {
-        #expect(nextPosition(from: 0.37, direction: .up, fine: false) == 0.4325)
-    }
-
     @Test("NaN이면 nil", arguments: [false, true])
     func nanIsRejected(fine: Bool) {
         #expect(nextPosition(from: .nan, direction: .up, fine: fine) == nil)
         #expect(nextPosition(from: .nan, direction: .down, fine: fine) == nil)
+    }
+
+    // MARK: - 칸 사이 위치 (#11)
+
+    @Test(
+        "macOS 관찰 다섯 점과 같게 칸에 맞춘 뒤 한 칸 움직인다 (0-2)",
+        arguments: [
+            (11.633, .up, 12),
+            (12.653, .up, 13),
+            (7.185, .down, 6),
+            (12.693, .down, 11),
+            (6.930, .down, 6),
+        ] as [(Double, BrightnessKeyDirection, Double)]
+    )
+    func matchesMacOSObservations(from start: Double, direction: BrightnessKeyDirection, to expected: Double) {
+        #expect(nextPosition(from: step(start), direction: direction, fine: false) == step(expected))
+    }
+
+    @Test("macOS가 저장한 Float 1 ulp 어긋남(14/16 = 0.87499994)은 칸 값으로 보고 움직인다")
+    func floatUlpIsSnappedToGrid() {
+        let stored = Double(Float(0.875).nextDown)
+        #expect(stored != 0.875)
+        #expect(nextPosition(from: stored, direction: .up, fine: false) == 15.0 / 16.0)
+        #expect(nextPosition(from: stored, direction: .down, fine: false) == 13.0 / 16.0)
+        #expect(nextPosition(from: stored, direction: .up, fine: true) == 57.0 / 64.0)
+        #expect(nextPosition(from: stored, direction: .down, fine: true) == 55.0 / 64.0)
+    }
+
+    @Test("Float 1 ulp 어긋난 14/16에서 세밀 ↑를 72번 누르면 정확히 2.0")
+    func fineStepsFromFloatUlpReachTwo() throws {
+        var position = Double(Float(0.875).nextDown)
+        for _ in 0..<72 {
+            position = try #require(nextPosition(from: position, direction: .up, fine: true))
+        }
+        #expect(position == 2.0)
+    }
+
+    @Test(
+        "ε = 0.25칸 경계 (k + 0.75칸부터 위 칸으로 본다)",
+        arguments: [
+            (10.74, 11, 9),
+            (10.76, 12, 10),
+            (10.75, 12, 10),
+        ] as [(Double, Double, Double)]
+    )
+    func epsilonBoundary(start: Double, up: Double, down: Double) {
+        #expect(nextPosition(from: step(start), direction: .up, fine: false) == step(up))
+        #expect(nextPosition(from: step(start), direction: .down, fine: false) == step(down))
+    }
+
+    @Test("ε 경계보다 Float 1 ulp 아래도 1/64 칸 맞추기 덕분에 정확값과 같게 움직인다")
+    func justBelowEpsilonBoundaryIsSnapped() {
+        let start = Double(Float(step(10.75)).nextDown)
+        #expect(start != step(10.75))
+        #expect(nextPosition(from: start, direction: .up, fine: false) == step(12))
+        #expect(nextPosition(from: start, direction: .down, fine: false) == step(10))
+    }
+
+    @Test(
+        "1.0(100%)과 끝값 근처도 다른 칸과 같은 규칙을 따른다",
+        arguments: [
+            (15.5, .up, 16),
+            (15.95, .up, 17),
+            (16.5, .down, 15),
+            (16.2, .down, 15),
+            (31.95, .up, 32),
+            (0.5, .down, 0),
+        ] as [(Double, BrightnessKeyDirection, Double)]
+    )
+    func boundariesFollowSameRule(from start: Double, direction: BrightnessKeyDirection, to expected: Double) {
+        #expect(nextPosition(from: step(start), direction: direction, fine: false) == step(expected))
+    }
+
+    @Test("세밀 키는 칸 사이에서도 칸에 맞추지 않고 정확히 1/64 움직인다")
+    func fineKeyDoesNotSnapOffGrid() {
+        let start = step(11.633)
+        #expect(nextPosition(from: start, direction: .up, fine: true) == start + 1.0 / 64.0)
+        #expect(nextPosition(from: start, direction: .down, fine: true) == start - 1.0 / 64.0)
     }
 }
