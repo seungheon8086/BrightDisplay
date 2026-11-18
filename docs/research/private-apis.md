@@ -32,6 +32,7 @@
 
 - 도구: `/usr/libexec/corebrightnessdiag`. 인자는 `status-info` 하나만 쓴다. 출력은 XML plist다.
 - 내장 디스플레이 항목: 최상위 `CBDisplayInfo` 배열에서 `builtIn`이 true인 원소의 `UUID`를 찾고, `CBDisplays.<UUID>` 아래를 읽는다. 열 이름에는 UUID를 넣지 않는다.
+- 출력을 파이프로 받으면 `</plist>` 뒤에 군더더기가 붙을 때가 있다(2026-11-18). Swift `PropertyListSerialization`은 받아 주지만 Python `plistlib`은 거부하므로, 다른 도구로 읽을 때는 `</plist>`까지만 잘라 읽는다.
 
 바뀌는 값 (watch, snapshot)
 - `Display.`: `DisplayServicesBrightness`, `DisplayServicesLinearBrightness`, `DisplayNitsKey`, `NitsPhysical`, `BrightnessLimit`
@@ -53,6 +54,9 @@
 | `AppleCLCD2` (내장 프레임버퍼) | 이름이 `disp0`인 서비스의 자식 중 `AppleCLCD2` | `IOMFBBrightnessLevel`, `BLNitsCap`, `limit_max_physical_brightness`, `Brightness_Scale`, `brightnessCorrection`, `brightnessCorrectionB`, `IOMFBBrightnessCompensationEnable`, `AmbientBrightness`, `IOMFBIndicatorNitsCap`, `IOMFBIndicatorBrightnessNits` | |
 | `AppleARMBacklight` | 클래스 `AppleARMBacklight`인 서비스 | `IODisplayParameters` 아래 전부 (`BrightnessMilliNits`, `BrightnessMicroAmps`, `brightness`, `rawBrightness`의 `min`·`max`·`value` 등) | `backlight-calibration-parameters` 아래 전부 |
 | `backlight` | `AppleARMBacklight`의 부모 (IOService 평면) | | `user-accessible-max-nits`, `nits2mAmps`로 시작하는 키, `mA2Nits`로 시작하는 키 |
+
+실시간 값이 아닌 키
+- `AppleARMBacklight`의 `IODisplayParameters` 아래 값(`BrightnessMilliNits`, `BrightnessMicroAmps`, `brightness`, `rawBrightness`)과 `AppleCLCD2`의 `AmbientBrightness`는 위 확인 환경에서 밝기를 16칸 바꾸는 3분 동안 한 번도 바뀌지 않았다(2026-11-18). 기록은 계속하지만 밝기 값으로 쓰지 않는다. 자세한 관찰은 `macos-brightness-observations.md`.
 
 읽지 않는 키
 - `nits-to-pwm-percentage-part1`, `nits-to-pwm-percentage-part2`: 위 확인 환경에서 내장 디스플레이 항목에는 없고 키보드 백라이트 항목(`kbd-backlight`)에만 있다. 디스플레이 밝기와 관계가 없어 읽지 않는다 (#8).
