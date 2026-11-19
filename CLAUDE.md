@@ -28,7 +28,7 @@ AlwaysBrightDisplay는 MacBook Pro 16" (2021, M1 Pro) 내장 XDR 디스플레이
 | PR 리뷰와 승인 | 나 |
 | ADR (설계 결정 기록) | 나 |
 | 측정 분석 (`Tools/measure`, Python) | 나 |
-| 모든 Swift 코드와 테스트 (BrightnessCore, SystemBridge, BoostEngines, Tools/probe, UI, HDR 감지, 밝기 키 입력) | Claude |
+| 모든 Swift 코드와 테스트 (BrightnessCore, SystemBridge, BoostEngines, Tools/probe, Tools/meter-ios, UI, HDR 감지, 밝기 키 입력) | Claude |
 
 - 설계 결정이란 다른 모듈이 쓰는 타입과 함수의 모양(이름, 입력, 출력), 경계값과 범위 밖 입력의 처리, 오류 처리 방식, 테스트로 확인할 항목이다.
   - Claude는 이것을 대신 정하지 않는다. 구현 전에 선택지와 장단점을 보여 주고 내 결정을 기다린다.
@@ -62,6 +62,7 @@ Bright/
 │   └── BoostEngines/      DirectEngine(D), OverlayEngine(B)
 ├── Tools/
 │   ├── probe/             비공개 API 조사용 도구 (Swift)
+│   ├── meter-ios/         iPhone 측정 앱 (iOS 앱 + MeterCore 패키지)
 │   └── measure/           Python 측정 분석 (예정)
 └── docs/
     ├── research/          조사 문서
@@ -71,6 +72,7 @@ Bright/
 
 - BrightnessCore는 다른 패키지(SystemBridge, BoostEngines)에 의존하지 않는다. Foundation만 쓰고 AppKit, SwiftUI도 import하지 않는다.
 - 앱과 `Packages/`의 패키지는 `Tools/probe`에 의존하지 않는다. 조사용 코드가 앱에 들어가지 않게 하기 위해서다.
+- 앱과 `Packages/`의 패키지는 `Tools/meter-ios`에 의존하지 않고, `Tools/meter-ios`도 `Packages/`에 의존하지 않는다. 측정 도구와 앱 코드를 서로 떼어 두기 위해서다.
 
 ### 비공개 API
 - 비공개 함수는 `dlopen`/`dlsym`으로 실행 중에 불러온다. 비공개 프레임워크에 직접 링크하지 않는다. (잠정: 0단계 후 ADR로 확정)
@@ -80,7 +82,8 @@ Bright/
 ## 빌드·테스트
 - 앱 빌드: `xcodebuild -project AlwaysBrightDisplay/AlwaysBrightDisplay.xcodeproj -scheme AlwaysBrightDisplay build`
 - 패키지 테스트: 각 패키지 폴더에서 `swift test`. 테스트는 Swift Testing으로 쓴다.
-- 배포 타깃: macOS 27.0
+- 측정 앱: Xcode에서 `Tools/meter-ios/BrightMeter.xcodeproj`를 열어 iPhone에 설치한다. 시뮬레이터에는 카메라가 없다.
+- 배포 타깃: macOS 27.0, 측정 앱은 iOS 27.0
 
 ## git
 - main에서 직접 작업하지 않는다. 기능 브랜치를 만들고 PR로 합친다.

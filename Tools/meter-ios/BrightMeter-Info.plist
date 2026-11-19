@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Mac 화면을 고정 노출 RAW로 촬영하고 밝기 측정값을 기록합니다.</string>
+	<key>UIFileSharingEnabled</key>
+	<true/>
+</dict>
+</plist>
