@@ -61,16 +61,24 @@ struct NextPositionTests {
         #expect(nextPosition(from: .nan, direction: .down, fine: fine) == nil)
     }
 
-    // MARK: - 칸 사이 위치 (#11)
+    // MARK: - 칸 사이 위치 (#11, #14)
 
     @Test(
-        "macOS 관찰 다섯 점과 같게 칸에 맞춘 뒤 한 칸 움직인다 (0-2)",
+        "macOS 관찰과 같게 칸에 맞춘 뒤 한 칸 움직인다 (0-2, 0-4)",
         arguments: [
+            // 0-2 (#11)
             (11.633, .up, 12),
             (12.653, .up, 13),
             (7.185, .down, 6),
             (12.693, .down, 11),
             (6.930, .down, 6),
+            // 0-4 (#13, #14)
+            (12.75, .up, 13),
+            (12.75, .down, 11),
+            (6.75, .up, 7),
+            (6.75, .down, 5),
+            (12.5, .up, 13),
+            (12.5, .down, 11),
         ] as [(Double, BrightnessKeyDirection, Double)]
     )
     func matchesMacOSObservations(from start: Double, direction: BrightnessKeyDirection, to expected: Double) {
@@ -96,12 +104,27 @@ struct NextPositionTests {
         #expect(position == 2.0)
     }
 
+    @Test("macOS가 실제로 돌려준 Float 값(1/64 칸 값에서 1–2 ulp 어긋남)도 그 값에서처럼 움직인다 (0-4)")
+    func matchesMacOSRawFloatValues() {
+        // 6.75칸보다 Float 1 ulp 위
+        let aboveSixPointSevenFive = 0.4218750298023224
+        #expect(aboveSixPointSevenFive == Double(Float(step(6.75)).nextUp))
+        #expect(nextPosition(from: aboveSixPointSevenFive, direction: .up, fine: false) == step(7))
+        #expect(nextPosition(from: aboveSixPointSevenFive, direction: .down, fine: false) == step(5))
+
+        // 12.5칸보다 Float 2 ulp 아래
+        let belowTwelvePointFive = 0.7812498807907104
+        #expect(belowTwelvePointFive == Double(Float(step(12.5)).nextDown.nextDown))
+        #expect(nextPosition(from: belowTwelvePointFive, direction: .up, fine: false) == step(13))
+        #expect(nextPosition(from: belowTwelvePointFive, direction: .down, fine: false) == step(11))
+    }
+
     @Test(
-        "ε = 0.25칸 경계 (k + 0.75칸부터 위 칸으로 본다)",
+        "ε = 0.125칸 경계 (k + 0.875칸부터 위 칸으로 본다)",
         arguments: [
-            (10.74, 11, 9),
-            (10.76, 12, 10),
-            (10.75, 12, 10),
+            (10.86, 11, 9),
+            (10.89, 12, 10),
+            (10.875, 12, 10),
         ] as [(Double, Double, Double)]
     )
     func epsilonBoundary(start: Double, up: Double, down: Double) {
@@ -109,12 +132,12 @@ struct NextPositionTests {
         #expect(nextPosition(from: step(start), direction: .down, fine: false) == step(down))
     }
 
-    @Test("ε 경계보다 Float 1 ulp 아래도 1/64 칸 맞추기 덕분에 정확값과 같게 움직인다")
-    func justBelowEpsilonBoundaryIsSnapped() {
-        let start = Double(Float(step(10.75)).nextDown)
-        #expect(start != step(10.75))
-        #expect(nextPosition(from: start, direction: .up, fine: false) == step(12))
-        #expect(nextPosition(from: start, direction: .down, fine: false) == step(10))
+    @Test("ε 경계(k + 0.875칸)는 1/64 칸에 있지 않아, 그보다 Float 1 ulp 아래는 맞추지 않고 아래 칸으로 본다")
+    func justBelowEpsilonBoundaryStaysInLowerStep() {
+        let start = Double(Float(step(10.875)).nextDown)
+        #expect(start != step(10.875))
+        #expect(nextPosition(from: start, direction: .up, fine: false) == step(11))
+        #expect(nextPosition(from: start, direction: .down, fine: false) == step(9))
     }
 
     @Test(
