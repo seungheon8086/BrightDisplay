@@ -60,3 +60,26 @@
 
 읽지 않는 키
 - `nits-to-pwm-percentage-part1`, `nits-to-pwm-percentage-part2`: 위 확인 환경에서 내장 디스플레이 항목에는 없고 키보드 백라이트 항목(`kbd-backlight`)에만 있다. 디스플레이 밝기와 관계가 없어 읽지 않는다 (#8).
+
+## 0-4 분석에서 확인한 이름 (아직 쓰지 않음)
+
+0-4(#13)에서 macOS 밝기 경로를 이해하려고 확인한 이름이다. 앱과 도구는 아직 쓰지 않는다. 쓰게 되면 위 "비공개 심볼" 형식으로 옮겨 적는다.
+
+- 확인 환경: macOS 27.2.1 (26B131), 2026-11-19
+- 찾은 방법
+  - export 목록: `dyld_info -exports`
+  - ObjC 클래스·메서드: `ipsw class-dump`
+  - 문자열과 디스어셈블리: `ipsw dyld str`·`disass`. 대상은 공유 캐시와 kernelcache 안의 Apple 이미지다.
+- 원본 출력과 디스어셈블리는 저장소에 올리지 않는다.
+- 각 이름이 밝기 경로에서 하는 역할은 `brightness-chain.md`에 있다.
+
+| 이미지(판) | 이름 | 뜻(확인한 범위) |
+|---|---|---|
+| CoreBrightness (2300.41.8) | `BrightnessSystemClient`, `DisplayServicesClient`의 `copyPropertyForKey:` | 밝기 상태 키 조회. corebrightnessd 로그에 `DisplayNitsKey`, `DisplayBrightnessCap`, `EDRState`, `NitsPhysical` 같은 키가 나온다 |
+| CoreBrightness | `CBDisplayModuleSKL`(`displayBrightnessUpdate`, `getBrightnessLimit`, `updateBrightnessState`), `CBAppliedCompensations`(`harmonyComp`, `blrComp`, `compensationFor:andMax:`), `CBEDR`, `CBBrightnessProxySKL`, `CBBrightnessBoost` | SDR nit, 보정, EDR, 상한 계산. WindowServer로 보내는 쪽 |
+| QuartzCore (1223.10.17.2) | `CA::WindowServer::IOMFBDisplay::swap_brightness()`, `…update_color_matrix(double)`, `…set_maximum_brightness(float)` | 프레임마다 밝기·상한, 색 행렬과 밝기 보정을 DCP로 보낸다 |
+| IOMobileFramebuffer (700.50.117) | `IOMobileFramebufferSwapSetBrightness`, `…SwapSetBrightnessLimit`, `…SwapSetDisplayEdr`, `…SwapSetDisplayEdrHeadroom`, `…SetBrightnessCorrection`, `…SetMatrix`, `…GetBrightnessControlInfo`, `…GetBrightnessControlCapabilities` | DCP로 가는 밝기 관련 호출 |
+| SkyLight (957.8.8) | `SLSDisplayGetCurrentHeadroom`, `SLSDisplayGetPotentialHeadroom`, `SLSDisplayGetReferenceHeadroom`, `SLSDisplayIsThermallyLimited`, `SLSBrightnessControlClient` | headroom과 열 제한 조회, CoreBrightness와 WindowServer 사이 연결 |
+| DisplayServices (433) | `DisplayServicesGetBrightnessIncrement`, `DisplayServicesSetBrightnessWithType`, `DisplayServicesGetLinearBrightness` 등 export 55개 | 슬라이더 위치 관련 |
+| BrightnessControl (2300.41.8) | `BCBrtControlSetNits`, `BCBrtControlGetMaxNits`, `BCBrtControlGetMinNits` | IOMobileFramebuffer가 불러 쓴다. 역할은 확인 안 함 |
+| `com.apple.driver.AppleMobileDispT600X-DCP` (140.0) | 속성 `Brightness_Scale`(DCP가 보고하는 백라이트 배율), `BLNitsCap`, `IOMFBBrightnessLevel` | M1 Pro용 디스플레이 kext. 밝기 계산은 DCP 펌웨어에 있다 |
