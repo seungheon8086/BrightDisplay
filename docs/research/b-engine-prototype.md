@@ -16,11 +16,14 @@
   3. 터미널 Ctrl+C(SIGINT)와 SIGTERM
   - 표준 입력이 닫혀도(EOF, Ctrl+D) reset 후 종료한다.
 - 화면이 안 보일 때는 이 순서로 한다.
-  1. 120초 기다린다(자동 종료).
-  2. ⌃⌥⌘B를 누른다.
-  3. 터미널에서 Ctrl+C를 누른다.
-  4. 로그아웃한다(⌥⇧⌘Q).
-  5. 전원 버튼을 길게 눌러 끈다.
+  1. ⌃⌥⌘B를 누른다.
+  2. 터미널을 보지 않고 `off`를 치고 Enter를 누른다. 오버레이는 클릭 통과라 키보드 입력은 터미널로 그대로 간다.
+  3. Ctrl+C를 누른다.
+  4. 120초 기다린다(자동 종료).
+  5. 로그아웃한다(⌥⇧⌘Q).
+  6. 전원 버튼을 길게 눌러 끈다.
+- 흰 화면 현상: 오버레이를 켜는 순간(`k 1.25` 등) 화면 전체가 흰 단색으로 덮일 수 있다. 잠깐 하얬다가 곱하기로 돌아오기도 하지만, 120초 자동 종료까지 계속 남은 적도 있다(Issue #22 화면 확인, `lab-check-7`). 그동안 컴퓨터를 쓸 수 없고, 앱은 흰 화면을 알아채지 못한다. 원인 후보 셋과 시험 옵션은 §1.2에 있다.
+- 원인을 알 때까지 규칙: 처음 시험하는 조합은 `--area left`로 하고, 터미널을 화면 오른쪽 절반에 둔다. 그러면 흰 화면이 떠도 터미널이 보인다.
 - 시작할 때 ⌃⌥⌘B 등록에 실패하면 오버레이를 띄우기 전에 종료한다. 실행 중 `events.csv`를 쓰지 못하면 reset 후 종료한다.
 - 오버레이는 클릭 통과라 터미널에 계속 입력할 수 있다.
 - 밝은 흰 화면을 오래 띄우는 시험은 기록만 한다. 앱은 열 제한("limited brightness")에 개입하지 않는다(P1·P2).
@@ -29,8 +32,9 @@
 
 ```sh
 cd Packages/BoostEngines
-swift run overlay-lab                       # 기본 변형: metal, match, multiply, full
+swift run overlay-lab                       # 기본 변형: metal, match, multiply, full, root, immediate, 0
 swift run overlay-lab --path layer --headroom unset --compositing over --area left
+swift run overlay-lab --area left --filter-on sublayer   # 흰 화면 원인 시험: 옵션을 하나씩 바꿔 비교
 swift run overlay-lab patterns ~/bright-data/patterns   # 시험 패턴 PNG(화면을 바꾸지 않음)
 ```
 
@@ -42,10 +46,14 @@ swift run overlay-lab patterns ~/bright-data/patterns   # 시험 패턴 PNG(화�
 | `--headroom` | `unset` \| `match` | `match` | `contentsHeadroom`을 설정하지 않음(0) / 배율 k로 설정 |
 | `--compositing` | `multiply` \| `over` | `multiply` | 곱하기(`compositingFilter` = `CIMultiplyBlendMode`) / 비교용 반투명 덧칠(색 k, 불투명도 0.5) |
 | `--area` | `full` \| `left` | `full` | 내장 화면 전체 / 왼쪽 절반 |
+| `--filter-on` | `root` \| `sublayer` | `root` | 흰 화면 원인 후보 1 시험. `root`: layer-hosting 뷰의 레이어(그리는 레이어)에 곱하기 필터를 건다. `sublayer`: 뷰의 레이어는 투명한 일반 `CALayer`(필터 없음)로 두고, 그리는 레이어(`CAMetalLayer` 또는 `CALayer`)를 하위 레이어로 넣어 거기에 건다. `--compositing over`에서는 필터가 없으므로 레이어 구성만 바뀐다 |
+| `--reveal` | `immediate` \| `deferred` | `immediate` | 흰 화면 원인 후보 2 시험. `immediate`: 바로 띄운다. `deferred`: 창을 새로 만들 때 `alphaValue` 0으로 띄우고, 첫 화면이 화면에 나간 뒤 1로 바꾼다(Metal은 drawable의 presented 처리기, Core Animation은 `CATransaction` 완료 블록). 첫 화면 신호가 끝내 오지 않으면 창은 투명한 채 남는다(시간 제한 없음. 120초 자동 종료, ⌃⌥⌘B, `off`가 정리한다). 이미 떠 있는 창의 값만 바꿀 때는 해당 없다 |
+| `--inset` | `0` \| `1` | `0` | 흰 화면 원인 후보 3 시험. `1`이면 창을 덮는 범위(전체·왼쪽 절반)보다 가장자리마다 1pt씩 작게 만든다 |
 | `--out` | 폴더 | `~/bright-data/overlay-lab/<YYYYMMDD-HHMMSS>/` | `events.csv`를 쓸 폴더. 이미 `events.csv`가 있으면 덮어쓰지 않고 종료한다 |
 
 - 시작하면 터미널에 pid, 기록 파일 경로, 변형, 명령 목록을 보여 준다.
 - 변형은 실행 중에 바꿀 수 없다. 다른 변형은 다시 실행한다.
+- 흰 화면 원인 후보(모두 추론)와 옵션: ① 루트 레이어에 건 `compositingFilter`가 가끔 빠진다(`--filter-on`). ② 필터가 걸린 합성 결과가 준비되기 전에 창이 첫 화면으로 뜬다(`--reveal`). ③ 화면 전체를 덮는 창을 macOS가 합성을 건너뛰는 직접 출력으로 보내 필터가 무시된다(`--inset`). 세 옵션의 기본값은 옵션을 넣기 전의 동작 그대로다. 하나씩 켜서 비교한다.
 
 실행 중 명령. 명령 이름은 대소문자를 가리지 않는다.
 
@@ -56,12 +64,13 @@ swift run overlay-lab patterns ~/bright-data/patterns   # 시험 패턴 PNG(화�
 | `nits <값>` | `apply(targetNits: 값)`를 그대로 부른다. 거부·reset 경로를 손으로 확인할 때 쓴다 | `apply` |
 | `off` | `reset()` | `reset` |
 | `status` | 현재 상태와 NSScreen EDR 값을 보여 주고 기록한다 | `status` |
+| `note <글>` | 줄에서 `note` 뒤 글을 그대로 `detail`에 기록한다(글 안의 공백·대소문자는 그대로, 앞뒤 공백만 뗀다). 자동 종료 타이머를 연장하고 오버레이 상태는 바꾸지 않는다. 눈으로 본 것을 시각과 함께 남길 때 쓴다. 예: `note white`, `note ok`, `note white-brief` | `note` |
 | `quit` | reset 후 종료 | `quit` |
 | 빈 줄 | 자동 종료 타이머 연장 | `extend` |
 
 - 받는 범위는 500–1000nit(배율·h 1.0–2.0)이다. 엔진이 검사한다. 1.0(500nit)은 끔이다.
 - 범위 밖(`k 3`, `nits nan` 등)이면 엔진이 거부하고 오버레이를 끈다. `error` 사건으로 기록하고 실행은 계속한다.
-- 해석할 수 없는 줄(`foo`, `k abc`, 인자 빠짐·남음)은 무시한다. `error` 사건으로 기록하고, 오버레이 상태와 자동 종료 타이머는 그대로다.
+- 해석할 수 없는 줄(`foo`, `k abc`, 인자 빠짐·남음, 글 없는 `note`)은 무시한다. `error` 사건으로 기록하고, 오버레이 상태와 자동 종료 타이머는 그대로다.
 
 종료 코드
 
@@ -81,12 +90,12 @@ swift run overlay-lab patterns ~/bright-data/patterns   # 시험 패턴 PNG(화�
 | 열 | 내용 |
 |---|---|
 | `time` | ISO 8601, 밀리초, 지역 시간대(`probe watch`와 같음). 예: `2026-11-24T14:30:05.123+09:00` |
-| `event` | `start`, `apply`, `edr`, `reset`, `error`, `timeout`, `hotkey`, `signal`, `extend`, `quit`, `status`, `screen_params`, `sample` |
+| `event` | `start`, `apply`, `edr`, `reset`, `error`, `timeout`, `hotkey`, `signal`, `extend`, `quit`, `status`, `screen_params`, `sample`, `note` |
 | `target_nits`, `factor` | `apply`·`edr`·`error`(apply 거부)는 명령이 요청한 값. `sample`·`status`·`screen_params`는 켜져 있을 때 현재 값. 그 밖에는 빈 칸. `factor` = `target_nits` ÷ 500 |
-| `edr_path`, `headroom_mode`, `compositing`, `area` | 실행 변형. 늘 채운다 |
+| `edr_path`, `headroom_mode`, `compositing`, `area`, `filter_on`, `reveal`, `inset` | 실행 변형. 늘 채운다. 값은 시작 인자 값 그대로다(`inset`은 `0` 또는 `1`) |
 | `content` | `factor` 또는 `headroom-only`. `target_nits`와 같은 규칙으로 채운다 |
 | `screen_edr_current`, `screen_edr_potential`, `screen_edr_reference` | 그 줄을 쓰는 순간의 내장 화면 NSScreen 값(`maximum…`, `maximumPotential…`, `maximumReference…ExtendedDynamicRangeColorComponentValue`). 내장 화면이 없으면 빈 칸 |
-| `detail` | 자유 글. 켜져 있는 줄에서 k > `screen_edr_current`이면 `k > NSScreen EDR current`(4.4, 0-5에서는 기록만 함). 종료 줄에는 이유와 종료 코드 |
+| `detail` | 자유 글. `note` 사건에서는 사용자가 친 글이다. 켜져 있는 줄에서 k > `screen_edr_current`이면 `k > NSScreen EDR current`(4.4, 0-5에서는 기록만 함). 종료 줄에는 이유와 종료 코드 |
 
 - 숫자는 Swift 기본 표기다(예: `625.0`, `1.25`). NaN·∞는 `nan`, `inf`, `-inf`로 쓰며 Python `float()`가 읽는다.
 - `sample`은 오버레이가 켜진 동안 1초마다, `screen_params`는 `NSApplicationDidChangeScreenParametersNotification`이 올 때마다 쓴다.
@@ -113,7 +122,7 @@ swift run overlay-lab patterns ~/bright-data/patterns   # 시험 패턴 PNG(화�
 ### 1.5 머지 전 화면 확인 (구현 Issue 완료 기준 5)
 1. `k 1.25` → 밝아짐, `off` → 원래대로
 2. 120초 자동 종료, ⌃⌥⌘B, Ctrl+C가 각각 오버레이를 끄고 종료한다(종료 코드 2, 3, 130).
-3. `k 1.25`에서 다른 터미널로 `kill -9 <pid>`를 하면 오버레이가 사라진다(P5. b-engine-public B6-7은 추론이었다). pid는 시작할 때 터미널과 `start` 줄의 `detail`에 있다.
+3. `--area left`로 실행해 `k 1.25`에서 다른 터미널로 `kill -9 <pid>`를 하면 오버레이가 사라진다(P5. b-engine-public B6-7은 추론이었다). pid는 시작할 때 터미널과 `start` 줄의 `detail`에 있다.
    - `kill -9`는 기록 줄을 남기지 않는다. 사라졌는지는 눈으로 본다.
 
 ## 2. 시험 결과
