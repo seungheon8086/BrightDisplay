@@ -3,14 +3,14 @@ import BoostEngines
 
 /// overlay-lab 실행 중 상태와 안전 장치 (#22)
 ///
-/// 안전 장치 세 겹(모두 reset 후 종료): 마지막 명령 뒤 10초 자동 종료, 긴급 키 ⌃⌥⌘B, SIGINT·SIGTERM.
+/// 안전 장치 세 겹(모두 reset 후 종료): 마지막 명령 뒤 120초 자동 종료, 긴급 키 ⌃⌥⌘B, SIGINT·SIGTERM.
 /// 표준 입력 EOF도 reset 후 종료한다. 범위 검사는 엔진이 한다.
 @MainActor
 final class Lab {
     /// `k`, `edr` 명령의 배율 기준(슬라이더 nit)
     static let sliderNits: Double = 500
     /// 자동 종료 시간. 고정값이고 바꿀 수 없다.
-    static let autoExitSeconds: TimeInterval = 10
+    static let autoExitSeconds: TimeInterval = 120
     static let sampleSeconds: TimeInterval = 1
 
     private let engine: OverlayEngine

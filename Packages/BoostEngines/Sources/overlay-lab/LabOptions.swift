@@ -87,7 +87,7 @@ enum LabExitCode {
     static let normal: Int32 = 0
     /// 실행 실패: 기록 파일, 단축키 등록, 내장 화면 없음, 기록 쓰기 실패
     static let failure: Int32 = 1
-    /// 자동 종료(마지막 명령 뒤 10초)
+    /// 자동 종료(마지막 명령 뒤 120초)
     static let timeout: Int32 = 2
     /// 긴급 키 ⌃⌥⌘B
     static let hotkey: Int32 = 3
