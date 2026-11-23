@@ -3,7 +3,8 @@ import BoostEngines
 /// 시작 인자를 해석한 결과 (#22 Claude 제안 2, 6)
 ///
 ///     overlay-lab [--path metal|layer] [--headroom unset|match] [--compositing multiply|over]
-///                 [--area full|left] [--out <폴더>]
+///                 [--area full|left] [--filter-on root|sublayer] [--reveal immediate|deferred]
+///                 [--inset 0|1] [--out <폴더>]
 ///     overlay-lab patterns <폴더>
 enum LabInvocation: Equatable {
     case run(LabOptions)
@@ -24,9 +25,10 @@ struct UsageError: Error, Equatable, CustomStringConvertible {
 extension LabInvocation {
     static let usage = """
         사용법:
-          swift run overlay-lab [--path metal|layer] [--headroom unset|match] [--compositing multiply|over] [--area full|left] [--out <폴더>]
+          swift run overlay-lab [--path metal|layer] [--headroom unset|match] [--compositing multiply|over] [--area full|left]
+                                [--filter-on root|sublayer] [--reveal immediate|deferred] [--inset 0|1] [--out <폴더>]
           swift run overlay-lab patterns <폴더>
-        기본값: --path metal --headroom match --compositing multiply --area full
+        기본값: --path metal --headroom match --compositing multiply --area full --filter-on root --reveal immediate --inset 0
         --out 기본값: ~/bright-data/overlay-lab/<YYYYMMDD-HHMMSS>/
         """
 
@@ -45,7 +47,7 @@ extension LabInvocation {
         var index = 0
         while index < arguments.count {
             let name = arguments[index]
-            guard ["--path", "--headroom", "--compositing", "--area", "--out"].contains(name) else {
+            guard ["--path", "--headroom", "--compositing", "--area", "--filter-on", "--reveal", "--inset", "--out"].contains(name) else {
                 return .failure(UsageError(description: "모르는 인자: \(name)"))
             }
             guard index + 1 < arguments.count else {
@@ -68,6 +70,15 @@ extension LabInvocation {
             case "--area":
                 guard let area = OverlayConfiguration.Area(rawValue: value) else { return invalid(name, value) }
                 options.configuration.area = area
+            case "--filter-on":
+                guard let target = OverlayConfiguration.FilterTarget(rawValue: value) else { return invalid(name, value) }
+                options.configuration.filterOn = target
+            case "--reveal":
+                guard let reveal = OverlayConfiguration.Reveal(rawValue: value) else { return invalid(name, value) }
+                options.configuration.reveal = reveal
+            case "--inset":
+                guard let inset = OverlayConfiguration.inset(argument: value) else { return invalid(name, value) }
+                options.configuration.inset = inset
             default:  // --out
                 options.outputFolder = value
             }
@@ -79,6 +90,19 @@ extension LabInvocation {
     private static func invalid(_ name: String, _ value: String) -> Result<LabInvocation, UsageError> {
         .failure(UsageError(description: "\(name)의 값이 틀렸다: \(value)"))
     }
+}
+
+extension OverlayConfiguration {
+    /// `--inset`의 값과 events.csv의 `inset` 열은 "0" 또는 "1"이다. 다른 값은 nil.
+    static func inset(argument: String) -> Bool? {
+        switch argument {
+        case "0": false
+        case "1": true
+        default: nil
+        }
+    }
+
+    var insetArgument: String { inset ? "1" : "0" }
 }
 
 /// 종료 코드 (Claude가 정함, PR에 적는다)

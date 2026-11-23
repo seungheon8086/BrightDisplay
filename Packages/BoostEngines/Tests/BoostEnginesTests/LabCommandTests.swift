@@ -23,6 +23,24 @@ struct LabCommandTests {
         #expect(LabCommand.parse(line) == .success(expected))
     }
 
+    @Test("note: 줄 전체에서 note 뒤 글을 그대로 받는다", arguments: [
+        ("note white", LabCommand.note("white")),
+        ("note white-brief", .note("white-brief")),
+        ("note 켜는 순간 흰 화면, 2초 뒤 복구", .note("켜는 순간 흰 화면, 2초 뒤 복구")),
+        ("note a   b \"c\"", .note("a   b \"c\"")),  // 글 안의 공백·따옴표는 그대로
+        ("  note   ok  ", .note("ok")),  // 앞뒤 공백만 뗀다.
+        ("NOTE x", .note("x")),
+        ("Note Ok K 1.5", .note("Ok K 1.5")),  // 글은 대소문자를 바꾸지 않고, 명령처럼 해석하지 않는다.
+    ])
+    func parsesNote(line: String, expected: LabCommand) {
+        #expect(LabCommand.parse(line) == .success(expected))
+    }
+
+    @Test("note에 글이 없으면 인자 빠짐 오류", arguments: ["note", "NOTE", "  note  ", "note \t "])
+    func rejectsEmptyNote(line: String) {
+        #expect(LabCommand.parse(line) == .failure(.missingText(command: "note")))
+    }
+
     @Test("nan도 숫자로 읽어 엔진에 넘긴다")
     func parsesNaN() {
         guard case .success(.nits(let value)) = LabCommand.parse("nits nan") else {

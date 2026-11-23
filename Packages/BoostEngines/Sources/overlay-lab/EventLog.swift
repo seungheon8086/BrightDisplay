@@ -10,6 +10,8 @@ enum LabEvent: String, CaseIterable {
     case screenParams = "screen_params"
     /// 오버레이가 켜진 동안 1초마다 (Claude 제안 4)
     case sample
+    /// `note <글>` 명령: 사용자가 눈으로 본 것을 기록한다.
+    case note
 }
 
 /// NSScreen의 EDR 값 세 개. lab이 직접 읽는다(엔진은 이 값을 공개하지 않는다).
@@ -23,7 +25,7 @@ struct ScreenEDR: Equatable {
 struct EventRow: Equatable {
     static let columns = [
         "time", "event", "target_nits", "factor",
-        "edr_path", "headroom_mode", "compositing", "area", "content",
+        "edr_path", "headroom_mode", "compositing", "area", "filter_on", "reveal", "inset", "content",
         "screen_edr_current", "screen_edr_potential", "screen_edr_reference",
         "detail",
     ]
@@ -50,6 +52,9 @@ struct EventRow: Equatable {
             configuration.headroom.rawValue,
             configuration.compositing.rawValue,
             configuration.area.rawValue,
+            configuration.filterOn.rawValue,
+            configuration.reveal.rawValue,
+            configuration.insetArgument,
             content?.rawValue ?? "",
             Self.number(screen?.current),
             Self.number(screen?.potential),

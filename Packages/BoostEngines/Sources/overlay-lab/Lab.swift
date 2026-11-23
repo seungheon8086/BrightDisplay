@@ -93,7 +93,7 @@ final class Lab {
             overlay-lab 시작 (pid \(pid))
             기록: \(log.url.path)
             설정: \(Self.describe(configuration))
-            명령: k <배율> | edr <h> | nits <값> | off | status | quit | 빈 줄 = 연장
+            명령: k <배율> | edr <h> | nits <값> | off | status | note <글> | quit | 빈 줄 = 연장
             안전: 마지막 명령 뒤 \(Int(Self.autoExitSeconds))초에 자동 종료, ⌃⌥⌘B, Ctrl+C
             """)
 
@@ -152,6 +152,9 @@ final class Lab {
             stop(.quit, detail: "quit 명령", code: LabExitCode.normal)
         case .extend:
             record(.extend)
+        case .note(let text):
+            record(.note, detail: text)
+            Console.line("기록: \(text)")
         }
     }
 
@@ -274,7 +277,9 @@ final class Lab {
 
     static func describe(_ configuration: OverlayConfiguration) -> String {
         "path \(configuration.path.rawValue), headroom \(configuration.headroom.rawValue), "
-            + "compositing \(configuration.compositing.rawValue), area \(configuration.area.rawValue)"
+            + "compositing \(configuration.compositing.rawValue), area \(configuration.area.rawValue), "
+            + "filter-on \(configuration.filterOn.rawValue), reveal \(configuration.reveal.rawValue), "
+            + "inset \(configuration.insetArgument)"
     }
 
     static func describe(_ error: BoostEngineError) -> String {

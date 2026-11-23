@@ -10,7 +10,12 @@ import QuartzCore
 @MainActor
 final class WindowOverlaySystem: OverlaySystem {
     private var panel: NSPanel?
+    /// 뷰의 레이어. `filterOn == .root`이면 `contentLayer`와 같은 레이어다.
+    private var rootLayer: CALayer?
+    /// 그리는 레이어(곱하기 필터가 걸리는 레이어)
     private var contentLayer: CALayer?
+    /// 창을 새로 만들 때마다 1 늘린다. 지난 창의 "첫 화면" 신호가 새 창을 보이게 하지 않도록 확인하는 데 쓴다.
+    private var windowGeneration = 0
     private var metalDevice: (any MTLDevice)?
     private var commandQueue: (any MTLCommandQueue)?
 
@@ -26,10 +31,21 @@ final class WindowOverlaySystem: OverlaySystem {
             NSApplication.shared.setActivationPolicy(.accessory)
         }
 
-        let windowFrame = Self.windowFrame(screenFrame: screen.frame, area: configuration.area)
-        let panel = self.panel ?? makePanel()
+        let windowFrame = Self.windowFrame(screenFrame: screen.frame, area: configuration.area, inset: configuration.inset)
+        let isNewWindow = self.panel == nil
+        let panel = self.panel ?? makePanel(deferringReveal: configuration.reveal == .deferred)
         self.panel = panel
         panel.setFrame(windowFrame, display: false)
+
+        // 새 창을 deferred로 띄울 때만, 첫 화면이 나가면 alphaValue를 1로 바꾸는 신호를 만든다.
+        var onFirstFrame: (@Sendable () -> Void)?
+        if isNewWindow, configuration.reveal == .deferred {
+            windowGeneration += 1
+            let generation = windowGeneration
+            onFirstFrame = { [weak self] in
+                Task { @MainActor in self?.reveal(generation: generation) }
+            }
+        }
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -38,25 +54,41 @@ final class WindowOverlaySystem: OverlaySystem {
         let layer = contentLayer ?? makeLayer(path: configuration.path, compositing: configuration.compositing)
         if contentLayer == nil {
             contentLayer = layer
+            let root: CALayer
+            switch configuration.filterOn {
+            case .root:
+                root = layer
+            case .sublayer:
+                root = CALayer()  // 필터가 없는 투명한 일반 레이어
+                root.isOpaque = false
+                root.addSublayer(layer)
+            }
+            rootLayer = root
             let view = NSView(frame: NSRect(origin: .zero, size: windowFrame.size))
-            view.layer = layer  // layer-hosting 뷰: 뷰의 레이어를 직접 정한다.
+            view.layer = root  // layer-hosting 뷰: 뷰의 레이어를 직접 정한다.
             view.wantsLayer = true
             panel.contentView = view
         }
-        layer.frame = CGRect(origin: .zero, size: windowFrame.size)
+        let bounds = CGRect(origin: .zero, size: windowFrame.size)
+        rootLayer?.frame = bounds
+        layer.frame = bounds
         layer.contentsScale = screen.backingScaleFactor
         layer.contentsHeadroom = CGFloat(frame.contentsHeadroom ?? 0)
 
         if let metalLayer = layer as? CAMetalLayer {
-            try drawMetal(frame, in: metalLayer, scale: screen.backingScaleFactor)
+            try drawMetal(frame, in: metalLayer, scale: screen.backingScaleFactor, onPresented: onFirstFrame)
         } else {
             try drawColor(frame, in: layer)
+            if let onFirstFrame {
+                CATransaction.setCompletionBlock(onFirstFrame)
+            }
         }
         panel.orderFrontRegardless()
     }
 
     func hide() {
         guard let panel else {
+            rootLayer = nil
             contentLayer = nil
             return
         }
@@ -64,13 +96,20 @@ final class WindowOverlaySystem: OverlaySystem {
         panel.contentView = nil
         panel.close()
         self.panel = nil
+        rootLayer = nil
         contentLayer = nil
         CATransaction.flush()  // 창 제거를 바로 WindowServer에 보낸다.
     }
 
     // MARK: - 창
 
-    private func makePanel() -> NSPanel {
+    /// 첫 화면이 나간 뒤 창을 보이게 한다. 그 사이에 창이 닫혔거나 새로 만들어졌으면 아무것도 하지 않는다.
+    private func reveal(generation: Int) {
+        guard generation == windowGeneration, let panel else { return }
+        panel.alphaValue = 1
+    }
+
+    private func makePanel(deferringReveal: Bool) -> NSPanel {
         let panel = NSPanel(
             contentRect: .zero,
             styleMask: [.borderless, .nonactivatingPanel],
@@ -85,20 +124,25 @@ final class WindowOverlaySystem: OverlaySystem {
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
+        panel.alphaValue = deferringReveal ? 0 : 1  // deferred: 첫 화면이 나간 뒤 reveal이 1로 바꾼다.
         panel.isReleasedWhenClosed = false
         // sharingType은 기본값 그대로 둔다(캡처 시험 T4는 범위 밖).
         return panel
     }
 
-    static func windowFrame(screenFrame: CGRect, area: OverlayConfiguration.Area) -> CGRect {
+    /// 시험 옵션 `--inset 1`이 줄이는 크기(pt). 가장자리마다 이만큼 줄인다.
+    nonisolated static let insetPoints: CGFloat = 1
+
+    /// 창 크기. 먼저 덮는 범위(전체, 왼쪽 절반은 너비÷2를 내림)를 구하고, `inset`이면 가장자리마다 1pt씩 줄인다.
+    nonisolated static func windowFrame(screenFrame: CGRect, area: OverlayConfiguration.Area, inset: Bool) -> CGRect {
+        var frame = screenFrame
         switch area {
         case .full:
-            return screenFrame
+            break
         case .left:
-            var frame = screenFrame
             frame.size.width = (screenFrame.width / 2).rounded(.down)
-            return frame
         }
+        return inset ? frame.insetBy(dx: insetPoints, dy: insetPoints) : frame
     }
 
     // MARK: - 레이어
@@ -126,7 +170,11 @@ final class WindowOverlaySystem: OverlaySystem {
     }
 
     /// (가) Metal: 화면 전체를 한 색으로 지우는 렌더 패스 하나로 그린다. 셰이더는 필요 없다.
-    private func drawMetal(_ frame: OverlayFrame, in layer: CAMetalLayer, scale: CGFloat) throws(BoostEngineError) {
+    ///
+    /// - Parameter onPresented: 이 drawable이 화면에 나간 뒤 불린다. 어느 스레드에서 불릴지 모른다.
+    private func drawMetal(
+        _ frame: OverlayFrame, in layer: CAMetalLayer, scale: CGFloat, onPresented: (@Sendable () -> Void)?
+    ) throws(BoostEngineError) {
         if metalDevice == nil {
             metalDevice = MTLCreateSystemDefaultDevice()
             commandQueue = metalDevice?.makeCommandQueue()
@@ -154,6 +202,9 @@ final class WindowOverlaySystem: OverlaySystem {
             throw .systemFailure(reason: "Metal 명령 버퍼를 만들지 못했다")
         }
         encoder.endEncoding()
+        if let onPresented {
+            drawable.addPresentedHandler { _ in onPresented() }
+        }
         buffer.present(drawable)
         buffer.commit()
     }

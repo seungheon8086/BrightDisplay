@@ -14,10 +14,13 @@ enum LabCommand: Equatable {
     case quit
     /// 빈 줄: 타이머 연장
     case extend
+    /// `note <글>`: 글을 그대로 기록한다. 타이머를 연장하고 오버레이 상태는 바꾸지 않는다.
+    case note(String)
 
     enum ParseError: Error, Equatable, CustomStringConvertible {
         case unknownCommand(String)
         case missingNumber(command: String)
+        case missingText(command: String)
         case notANumber(command: String, text: String)
         case extraArguments(command: String)
 
@@ -25,6 +28,7 @@ enum LabCommand: Equatable {
             switch self {
             case .unknownCommand(let word): "모르는 명령: \(word)"
             case .missingNumber(let command): "\(command) 뒤에 숫자가 필요하다"
+            case .missingText(let command): "\(command) 뒤에 글이 필요하다"
             case .notANumber(let command, let text): "\(command)의 인자를 숫자로 읽을 수 없다: \(text)"
             case .extraArguments(let command): "\(command)에 인자가 너무 많다"
             }
@@ -47,8 +51,17 @@ enum LabCommand: Equatable {
         case "off": return noArguments(command, arguments, .off)
         case "status": return noArguments(command, arguments, .status)
         case "quit": return noArguments(command, arguments, .quit)
+        case "note": return note(line, commandWord: first)
         default: return .failure(.unknownCommand(first))
         }
+    }
+
+    /// `note` 뒤의 글을 줄에서 그대로 꺼낸다. 글 안의 공백과 대소문자는 그대로 두고, 앞뒤 공백만 뗀다.
+    private static func note(_ line: String, commandWord: String) -> Result<LabCommand, ParseError> {
+        var text = line.drop(while: \.isWhitespace).dropFirst(commandWord.count).drop(while: \.isWhitespace)
+        while let last = text.last, last.isWhitespace { text.removeLast() }
+        guard !text.isEmpty else { return .failure(.missingText(command: "note")) }
+        return .success(.note(String(text)))
     }
 
     private static func number(_ command: String, _ arguments: [String]) -> Result<Double, ParseError> {
