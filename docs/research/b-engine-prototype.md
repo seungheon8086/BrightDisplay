@@ -1,0 +1,121 @@
+# B 엔진(EDR 오버레이) 시제품 (0단계 0-5)
+
+구현: `Packages/BoostEngines` (#22). 근거: `docs/research/b-engine-public.md`(공개 API, 설계 선택지 4.1–4.8, 시험 후보 T1–T9), `docs/research/brightness-chain.md` §3(N100과 상한).
+
+- 시제품은 공개 API만 쓴다(AppKit, QuartzCore, Metal, CoreImage, CoreGraphics, Carbon 단축키). 비공개 API와 `dlopen`은 쓰지 않는다.
+- 감마 테이블·ColorSync를 바꾸는 호출은 없다(P4). B는 영구 설정을 바꾸지 않으므로 재시동하면 원래대로 돌아온다.
+- §1은 구현 Issue가, §2 이후는 결과 Issue가 채운다.
+
+## 1. 실행 방법과 안전 수칙
+
+### 1.1 안전 수칙
+- `overlay-lab`은 화면을 바꾼다. 사용자가 화면을 보며 직접 실행한다. Claude Code는 빌드와 테스트만 한다.
+- 안전 장치는 세 겹이다. 모두 오버레이를 끄고(reset) 종료한다.
+  1. 자동 종료: 마지막 명령(빈 줄 포함) 뒤 10초. 고정값이고 바꿀 수 없다. 찍는 동안에는 Enter를 눌러 연장한다.
+  2. 긴급 키 ⌃⌥⌘B: Carbon `RegisterEventHotKey`로 받는다. 손쉬운 사용 권한이 필요 없다.
+  3. 터미널 Ctrl+C(SIGINT)와 SIGTERM
+  - 표준 입력이 닫혀도(EOF, Ctrl+D) reset 후 종료한다.
+- 화면이 안 보일 때는 이 순서로 한다.
+  1. 10초 기다린다(자동 종료).
+  2. ⌃⌥⌘B를 누른다.
+  3. 터미널에서 Ctrl+C를 누른다.
+  4. 로그아웃한다(⌥⇧⌘Q).
+  5. 전원 버튼을 길게 눌러 끈다.
+- 시작할 때 ⌃⌥⌘B 등록에 실패하면 오버레이를 띄우기 전에 종료한다. 실행 중 `events.csv`를 쓰지 못하면 reset 후 종료한다.
+- 오버레이는 클릭 통과라 터미널에 계속 입력할 수 있다.
+- 밝은 흰 화면을 오래 띄우는 시험은 기록만 한다. 앱은 열 제한("limited brightness")에 개입하지 않는다(P1·P2).
+
+### 1.2 실행
+
+```sh
+cd Packages/BoostEngines
+swift run overlay-lab                       # 기본 변형: metal, match, multiply, full
+swift run overlay-lab --path layer --headroom unset --compositing over --area left
+swift run overlay-lab patterns ~/bright-data/patterns   # 시험 패턴 PNG(화면을 바꾸지 않음)
+```
+
+시작 인자. 모르는 인자, 틀린 값, 같은 인자를 두 번 준 경우는 거부한다(종료 코드 64).
+
+| 인자 | 값 | 기본값 | 뜻 |
+|---|---|---|---|
+| `--path` | `metal` \| `layer` | `metal` | EDR 요청 방법. (가) `CAMetalLayer` EDR + `rgba16Float` + extended linear Display P3 / (나) `CALayer.preferredDynamicRange = .high` + headroom 태그 `CGColor` 배경 |
+| `--headroom` | `unset` \| `match` | `match` | `contentsHeadroom`을 설정하지 않음(0) / 배율 k로 설정 |
+| `--compositing` | `multiply` \| `over` | `multiply` | 곱하기(`compositingFilter` = `CIMultiplyBlendMode`) / 비교용 반투명 덧칠(색 k, 불투명도 0.5) |
+| `--area` | `full` \| `left` | `full` | 내장 화면 전체 / 왼쪽 절반 |
+| `--out` | 폴더 | `~/bright-data/overlay-lab/<YYYYMMDD-HHMMSS>/` | `events.csv`를 쓸 폴더. 이미 `events.csv`가 있으면 덮어쓰지 않고 종료한다 |
+
+- 시작하면 터미널에 pid, 기록 파일 경로, 변형, 명령 목록을 보여 준다.
+- 변형은 실행 중에 바꿀 수 없다. 다른 변형은 다시 실행한다.
+
+실행 중 명령. 명령 이름은 대소문자를 가리지 않는다.
+
+| 명령 | 하는 일 | 사건 |
+|---|---|---|
+| `k <배율>` | `apply(targetNits: 500 × 배율)`, 내용은 배율 k | `apply` |
+| `edr <h>` | `apply(targetNits: 500 × h)`, 내용은 화소 1.0 + headroom h만 요청 | `edr` |
+| `nits <값>` | `apply(targetNits: 값)`를 그대로 부른다. 거부·reset 경로를 손으로 확인할 때 쓴다 | `apply` |
+| `off` | `reset()` | `reset` |
+| `status` | 현재 상태와 NSScreen EDR 값을 보여 주고 기록한다 | `status` |
+| `quit` | reset 후 종료 | `quit` |
+| 빈 줄 | 자동 종료 타이머 연장 | `extend` |
+
+- 받는 범위는 500–1000nit(배율·h 1.0–2.0)이다. 엔진이 검사한다. 1.0(500nit)은 끔이다.
+- 범위 밖(`k 3`, `nits nan` 등)이면 엔진이 거부하고 오버레이를 끈다. `error` 사건으로 기록하고 실행은 계속한다.
+- 해석할 수 없는 줄(`foo`, `k abc`, 인자 빠짐·남음)은 무시한다. `error` 사건으로 기록하고, 오버레이 상태와 자동 종료 타이머는 그대로다.
+
+종료 코드
+
+| 코드 | 경우 |
+|---|---|
+| 0 | `quit`, 표준 입력 EOF, `patterns` 완료 |
+| 1 | 실행 실패: 기록 파일을 만들 수 없음·이미 있음, ⌃⌥⌘B 등록 실패, 내장 디스플레이 없음(probe), 기록 쓰기 실패 |
+| 2 | 자동 종료(10초) |
+| 3 | 긴급 키 ⌃⌥⌘B |
+| 64 | 시작 인자 오류 |
+| 130, 143 | SIGINT, SIGTERM(128 + 신호 번호) |
+
+### 1.3 기록 `events.csv`
+- 한 사건에 한 줄을 쓰고 바로 저장한다. 줄 끝은 LF다. 첫 줄은 헤더다.
+- 사용자 Python이 `probe watch`의 `watch.csv`, BrightMeter `captures.csv`와 `time`으로 잇는다.
+
+| 열 | 내용 |
+|---|---|
+| `time` | ISO 8601, 밀리초, 지역 시간대(`probe watch`와 같음). 예: `2026-11-24T14:30:05.123+09:00` |
+| `event` | `start`, `apply`, `edr`, `reset`, `error`, `timeout`, `hotkey`, `signal`, `extend`, `quit`, `status`, `screen_params`, `sample` |
+| `target_nits`, `factor` | `apply`·`edr`·`error`(apply 거부)는 명령이 요청한 값. `sample`·`status`·`screen_params`는 켜져 있을 때 현재 값. 그 밖에는 빈 칸. `factor` = `target_nits` ÷ 500 |
+| `edr_path`, `headroom_mode`, `compositing`, `area` | 실행 변형. 늘 채운다 |
+| `content` | `factor` 또는 `headroom-only`. `target_nits`와 같은 규칙으로 채운다 |
+| `screen_edr_current`, `screen_edr_potential`, `screen_edr_reference` | 그 줄을 쓰는 순간의 내장 화면 NSScreen 값(`maximum…`, `maximumPotential…`, `maximumReference…ExtendedDynamicRangeColorComponentValue`). 내장 화면이 없으면 빈 칸 |
+| `detail` | 자유 글. 켜져 있는 줄에서 k > `screen_edr_current`이면 `k > NSScreen EDR current`(4.4, 0-5에서는 기록만 함). 종료 줄에는 이유와 종료 코드 |
+
+- 숫자는 Swift 기본 표기다(예: `625.0`, `1.25`). NaN·∞는 `nan`, `inf`, `-inf`로 쓰며 Python `float()`가 읽는다.
+- `sample`은 오버레이가 켜진 동안 1초마다, `screen_params`는 `NSApplicationDidChangeScreenParametersNotification`이 올 때마다 쓴다.
+- 종료할 때는 먼저 reset하고, 이유 사건(`timeout`, `hotkey`, `signal`, `quit`, `error`) 한 줄을 쓴 뒤 끝낸다.
+- 엔진은 같은 NSScreen 값과 4.4 경우를 통합 로그에도 남긴다: `log stream --predicate 'subsystem == "AlwaysBrightDisplay"' --level info`
+- 실측 세션 기록은 결과 PR 때 `docs/measurements/<세션>/`로 옮긴다.
+
+### 1.4 시험 패턴
+`swift run overlay-lab patterns <폴더>`는 내장 화면의 현재 화면 모드 화소 크기(예: 3456 × 2234)로 PNG를 만든다. 화면을 바꾸지 않는다. 같은 이름의 파일은 덮어쓴다. 미리보기 앱으로 전체 화면에 띄운다.
+
+| 파일 | 태그 | 내용 |
+|---|---|---|
+| `white.png`, `black.png` | sRGB | 255 / 0 |
+| `red.png`, `green.png`, `blue.png` | sRGB | sRGB 원색 |
+| `gray-linear-50.png` | sRGB | 선형 50% 회색(188) |
+| `chart.png` | Display P3 | 위 절반: 회색 단계 7칸. 아래 절반: sRGB R·G·B, P3 R·G·B 6칸. 패치가 화면을 빈틈없이 나눈다 |
+
+- 회색 단계의 %는 선형 휘도다: 0·5·10·20·50·80·100% → 8비트 값 0, 63, 89, 124, 188, 231, 255(sRGB 인코딩 뒤 반올림).
+- sRGB와 Display P3는 전달 곡선과 흰점이 같아서 회색의 8비트 값은 두 태그에서 같다.
+- `chart.png`의 sRGB 원색은 Core Graphics가 Display P3 값으로 바꿔 넣는다(sRGB 빨강 ≈ 234, 51, 35).
+- 배율 화면 모드("더 많은 공간" 등)에서는 화면 모드 화소 크기가 패널 화소 수와 다르다. 패치가 단색이라 측정에는 영향이 없다.
+- 전체 화면 미리보기에서 노치 둘레는 검은 띠로 가려질 수 있다.
+
+### 1.5 머지 전 화면 확인 (구현 Issue 완료 기준 5)
+1. `k 1.25` → 밝아짐, `off` → 원래대로
+2. 10초 자동 종료, ⌃⌥⌘B, Ctrl+C가 각각 오버레이를 끄고 종료한다(종료 코드 2, 3, 130).
+3. `k 1.25`에서 다른 터미널로 `kill -9 <pid>`를 하면 오버레이가 사라진다(P5. b-engine-public B6-7은 추론이었다). pid는 시작할 때 터미널과 `start` 줄의 `detail`에 있다.
+   - `kill -9`는 기록 줄을 남기지 않는다. 사라졌는지는 눈으로 본다.
+
+## 2. 시험 결과
+
+(결과 Issue가 채운다: T1–T3, 최소 실측, 1단계에 넘길 것)

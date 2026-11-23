@@ -83,6 +83,7 @@ Bright/
 - 앱 빌드: `xcodebuild -project AlwaysBrightDisplay/AlwaysBrightDisplay.xcodeproj -scheme AlwaysBrightDisplay build`
 - 패키지 테스트: 각 패키지 폴더에서 `swift test`. 테스트는 Swift Testing으로 쓴다.
 - 측정 앱: Xcode에서 `Tools/meter-ios/BrightMeter.xcodeproj`를 열어 iPhone에 설치한다. 시뮬레이터에는 카메라가 없다.
+- B 시제품: `Packages/BoostEngines`에서 `swift run overlay-lab`. 화면을 바꾸므로 사용자가 직접 실행한다.
 - 배포 타깃: macOS 27.0, 측정 앱은 iOS 27.0
 
 ## git
