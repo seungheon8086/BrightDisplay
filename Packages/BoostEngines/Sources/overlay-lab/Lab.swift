@@ -218,8 +218,8 @@ final class Lab {
     /// 켜짐 상태를 바꾸고, 켜진 동안만 1초마다 sample을 기록한다.
     private func setCurrent(_ value: (targetNits: Double, content: OverlayConfiguration.Content)?) {
         current = value
-        if value == nil { lastSampleCounts = (0, 0) }  // 엔진 reset이 카운터를 0으로 돌린다.
         if value == nil {
+            lastSampleCounts = (0, 0)  // 엔진 reset이 카운터를 0으로 돌린다.
             sampleTimer?.invalidate()
             sampleTimer = nil
         } else if sampleTimer == nil {
