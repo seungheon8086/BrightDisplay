@@ -24,6 +24,49 @@
 - export 목록: `dyld_info -exports /System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices`에 `_DisplayServicesGetBrightness`가 있다.
 - 호출 확인: 내장 디스플레이의 `CGDirectDisplayID`로 부르면 0을 돌려주고, 값이 `corebrightnessdiag`의 `Display.DisplayServicesBrightness`와 같다.
 
+### DisplayServicesSetBrightness
+
+| 항목 | 내용 |
+|---|---|
+| 프레임워크 | `/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices` |
+| 선언 | `int DisplayServicesSetBrightness(CGDirectDisplayID display, float brightness)`. 반환값 0이 성공이고, `brightness`는 슬라이더 위치(0–1)다. **가설**: `DisplayServicesGetBrightness`와 짝으로 본 선언이라 확인되지 않았다 |
+| 불러오는 방법 | `dlopen`(RTLD_LAZY \| RTLD_LOCAL) 다음 `dlsym`. 링크하지 않는다 |
+| 쓰는 곳 | BoostEngines `DisplayServicesSlider` → `direct-lab`의 `restore`(슬라이더를 살짝 움직였다가 제자리로) (#34) |
+| 확인한 macOS | 27.2.1 (26B131). 심볼이 export 목록에 있음만 확인했다. 호출 결과는 direct-lab 시작 때의 "같은 값 다시 쓰기 → Get으로 확인"이 통과해야 믿는다 |
+
+찾은 방법
+- export 목록: 2026-11-24 Mac에서 `dyld_info -exports /System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices`. 밝기 관련 export 16개 가운데 `_DisplayServicesSetBrightness`가 있다.
+- 공개 자료: `nriley/brightness` README(https://github.com/nriley/brightness). Apple Silicon에서는 문서 없는 방법이 필요하다는 설명과 이슈 링크가 있다.
+- `…Smooth`, `…WithType`, `…SetLinearBrightness`와 알림 등록 함수(`…RegisterForBrightnessChangeNotifications`)는 쓰지 않는다. 알림 등록은 R5 리셋 정책(4.3) 후보로 기록만 한다.
+
+### DisplayServicesCanChangeBrightness
+
+| 항목 | 내용 |
+|---|---|
+| 프레임워크 | 위와 같다 |
+| 선언 | `bool DisplayServicesCanChangeBrightness(CGDirectDisplayID display)`. 참이면 슬라이더를 바꿀 수 있다. **가설**: 반환 형식은 확인되지 않았다 |
+| 불러오는 방법 | `dlopen` 다음 `dlsym`. 링크하지 않는다 |
+| 쓰는 곳 | BoostEngines `DisplayServicesSlider` → `direct-lab` 시작 조건 (#34) |
+| 확인한 macOS | 27.2.1 (26B131). export 목록에 있음만 확인했다 |
+
+찾은 방법: `DisplayServicesSetBrightness`와 같은 2026-11-24 `dyld_info -exports`에서 `_DisplayServicesCanChangeBrightness`를 찾았다.
+
+### IORegistry 속성 쓰기: `IOMFBBrightnessLevel`, `BLNitsCap`
+
+비공개 심볼이 아니라 **공개 IOKit 함수로 문서 없는 키를 쓴다**. 쓰는 곳은 BoostEngines `RegistryFramebuffer`(#34)이고, `direct-lab`에서만 부른다.
+
+| 항목 | 내용 |
+|---|---|
+| 함수 | `IORegistryEntrySetCFProperty`(공개, IOKit). 헤더 설명: 속성을 레지스트리 항목의 객체에 넘기고 객체가 해석하며, 반환값은 객체가 돌려준 `kern_return_t`다. 항목에 속성 쓰기가 일반적으로 지원되지는 않는다고 적혀 있다 |
+| 대상 | `disp0` 아래 `AppleCLCD2`(내장 프레임버퍼) |
+| 키 | `IOMFBBrightnessLevel`(현재 레벨), `BLNitsCap`(레벨 상한). 이 둘만 쓴다. 쓸 수 있는 키는 코드에서 닫힌 열거형(`FramebufferKey`)이고, 키 이름을 바깥에서 받지 않는다 |
+| 값 | 16.16 고정소수: nit × 65536을 정수로 쓴다. 쓸 때 CFNumber 형식은 읽은 값의 `CFNumberGetType`과 같게 맞춘다 |
+| 확인한 macOS | 27.2.1 (26B131). 키 이름과 읽기는 R3(#30) 관찰이다. **쓰기를 DCP가 받는지, 받은 값이 실제 빛으로 가는지는 R4(#34)에서 처음 본다** |
+
+- 근거: `brightness-chain.md` §7.3–7.4. 이름표는 위 "0-6 R2에서 확인한 이름"의 `IOMFB::getRuntimePropertyName` 항목이다.
+- 반환값이 성공이어도 DCP가 받았다는 뜻은 아니다. 늘 다시 읽는다.
+- 같은 이름표에 있는 온도 보정 키(`IOMFBTemperatureCompensationEnable`, `DisableTempComp` 등)는 **쓰지 않는다**(P2). 코드에도 이름을 넣지 않는다.
+
 ## 읽는 키
 
 모두 읽기만 한다. 값은 변환하지 않고 기록한다. 키는 위 확인 환경에서 Apple 도구(`corebrightnessdiag status-info`, `ioreg -l`)의 출력으로 확인했다.
