@@ -1,4 +1,5 @@
 import BoostEngines
+import LabSupport
 
 /// 시작 인자를 해석한 결과 (#22 Claude 제안 2, 6)
 ///
@@ -16,10 +17,6 @@ struct LabOptions: Equatable {
     var configuration = OverlayConfiguration()
     /// nil이면 ~/bright-data/overlay-lab/<YYYYMMDD-HHMMSS>/
     var outputFolder: String?
-}
-
-struct UsageError: Error, Equatable, CustomStringConvertible {
-    let description: String
 }
 
 extension LabInvocation {
@@ -107,21 +104,4 @@ extension OverlayConfiguration {
     }
 
     var insetArgument: String { inset ? "1" : "0" }
-}
-
-/// 종료 코드 (Claude가 정함, PR에 적는다)
-enum LabExitCode {
-    /// `quit` 명령, 표준 입력 EOF, patterns 완료, 도움말
-    static let normal: Int32 = 0
-    /// 실행 실패: 기록 파일, 단축키 등록, 내장 화면 없음, 기록 쓰기 실패
-    static let failure: Int32 = 1
-    /// 자동 종료(마지막 명령 뒤 120초)
-    static let timeout: Int32 = 2
-    /// 긴급 키 ⌃⌥⌘B
-    static let hotkey: Int32 = 3
-    /// 시작 인자 오류 (sysexits.h EX_USAGE)
-    static let usage: Int32 = 64
-
-    /// 신호로 끝날 때는 셸 관례대로 128 + 신호 번호(SIGINT 130, SIGTERM 143)
-    static func signal(_ number: Int32) -> Int32 { 128 + number }
 }

@@ -1,5 +1,6 @@
 import BoostEngines
 import Foundation
+import LabSupport
 
 /// events.csv의 사건 종류 (#22)
 enum LabEvent: String, CaseIterable {
@@ -70,48 +71,13 @@ struct EventRow: Equatable {
     }
 }
 
-/// events.csv 파일. 한 줄씩 바로 쓴다(버퍼에 쌓지 않음). 줄 끝은 LF다.
-final class EventLogFile {
-    enum OpenError: Error, CustomStringConvertible {
-        case alreadyExists(String)
-        case cannotCreate(String, underlying: String)
-
-        var description: String {
-            switch self {
-            case .alreadyExists(let path): "이미 있는 기록 파일은 덮어쓰지 않는다: \(path)"
-            case .cannotCreate(let path, let underlying): "기록 파일을 만들 수 없다: \(path) (\(underlying))"
-            }
-        }
-    }
-
-    let url: URL
-    private let handle: FileHandle
-    private let formatter = TimestampFormatter()
-
-    /// 폴더를 만들고 events.csv를 새로 연 뒤 헤더를 쓴다. 파일이 이미 있으면 거부한다.
-    init(folder: URL) throws(OpenError) {
-        url = folder.appendingPathComponent("events.csv")
-        let fileManager = FileManager.default
-        guard !fileManager.fileExists(atPath: url.path) else { throw .alreadyExists(url.path) }
-        do {
-            try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
-        } catch {
-            throw .cannotCreate(url.path, underlying: error.localizedDescription)
-        }
-        guard fileManager.createFile(atPath: url.path, contents: nil),
-              let handle = FileHandle(forWritingAtPath: url.path)
-        else {
-            throw .cannotCreate(url.path, underlying: "파일을 열지 못했다")
-        }
-        self.handle = handle
-        do {
-            try handle.write(contentsOf: Data((EventRow.header + "\n").utf8))
-        } catch {
-            throw .cannotCreate(url.path, underlying: error.localizedDescription)
-        }
+extension EventLogFile {
+    /// overlay-lab의 헤더로 연다.
+    convenience init(folder: URL) throws(OpenError) {
+        try self.init(folder: folder, columns: EventRow.columns)
     }
 
     func write(_ row: EventRow) throws {
-        try handle.write(contentsOf: Data((row.line(formatter: formatter) + "\n").utf8))
+        try write(line: row.line(formatter: formatter))
     }
 }

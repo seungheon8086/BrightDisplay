@@ -4,15 +4,17 @@ import Carbon
 ///
 /// Carbon 이벤트는 메인 스레드의 실행 루프(NSApplication)가 전달한다.
 @MainActor
-final class EmergencyHotKey {
+package final class EmergencyHotKey {
     private var hotKeyRef: EventHotKeyRef?
     private var handlerRef: EventHandlerRef?
 
     /// C 콜백은 값을 붙잡을(capture) 수 없어서, 누를 때 할 일을 타입 속성에 둔다. 단축키는 하나뿐이다.
     private static var onPress: (@MainActor () -> Void)?
 
+    package init() {}
+
     /// 등록한다. 실패하면 OSStatus를 돌려준다(성공은 noErr).
-    func register(onPress: @escaping @MainActor () -> Void) -> OSStatus {
+    package func register(onPress: @escaping @MainActor () -> Void) -> OSStatus {
         Self.onPress = onPress
 
         var eventType = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))

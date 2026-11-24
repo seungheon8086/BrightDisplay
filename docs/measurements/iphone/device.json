@@ -1,0 +1,1228 @@
+{
+  "active_format" : {
+    "global_tone_mapping_supported" : true,
+    "height" : 3024,
+    "max_exposure_s" : 1,
+    "max_iso" : 7392,
+    "media_subtype" : "420f",
+    "min_exposure_s" : 1.5e-05,
+    "min_iso" : 33,
+    "photo_dimensions" : [
+      {
+        "height" : 3024,
+        "width" : 4032
+      },
+      {
+        "height" : 4284,
+        "width" : 5712
+      },
+      {
+        "height" : 6048,
+        "width" : 8064
+      }
+    ],
+    "video_hdr_supported" : true,
+    "width" : 4032
+  },
+  "app_version" : "1.0",
+  "bayer_pixel_formats" : [
+    "bgg4"
+  ],
+  "controls" : {
+    "custom_exposure" : true,
+    "custom_wb_gains" : true,
+    "locked_lens_position" : true,
+    "locked_white_balance" : true
+  },
+  "device_model" : "iPhone18,4",
+  "error" : null,
+  "formats" : [
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 144,
+      "max_exposure_s" : 1,
+      "max_iso" : 4125,
+      "media_subtype" : "420v",
+      "min_exposure_s" : 1.5e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 144,
+          "width" : 192
+        },
+        {
+          "height" : 3024,
+          "width" : 4032
+        }
+      ],
+      "video_hdr_supported" : true,
+      "width" : 192
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 144,
+      "max_exposure_s" : 1,
+      "max_iso" : 4125,
+      "media_subtype" : "420f",
+      "min_exposure_s" : 1.5e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 144,
+          "width" : 192
+        },
+        {
+          "height" : 3024,
+          "width" : 4032
+        }
+      ],
+      "video_hdr_supported" : true,
+      "width" : 192
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 288,
+      "max_exposure_s" : 1,
+      "max_iso" : 4125,
+      "media_subtype" : "420v",
+      "min_exposure_s" : 1.5e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 288,
+          "width" : 352
+        },
+        {
+          "height" : 3024,
+          "width" : 3696
+        }
+      ],
+      "video_hdr_supported" : true,
+      "width" : 352
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 288,
+      "max_exposure_s" : 1,
+      "max_iso" : 4125,
+      "media_subtype" : "420f",
+      "min_exposure_s" : 1.5e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 288,
+          "width" : 352
+        },
+        {
+          "height" : 3024,
+          "width" : 3696
+        }
+      ],
+      "video_hdr_supported" : true,
+      "width" : 352
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 360,
+      "max_exposure_s" : 1,
+      "max_iso" : 4125,
+      "media_subtype" : "420v",
+      "min_exposure_s" : 1.5e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 360,
+          "width" : 480
+        },
+        {
+          "height" : 3024,
+          "width" : 4032
+        }
+      ],
+      "video_hdr_supported" : true,
+      "width" : 480
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 360,
+      "max_exposure_s" : 1,
+      "max_iso" : 4125,
+      "media_subtype" : "420f",
+      "min_exposure_s" : 1.5e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 360,
+          "width" : 480
+        },
+        {
+          "height" : 3024,
+          "width" : 4032
+        }
+      ],
+      "video_hdr_supported" : true,
+      "width" : 480
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 480,
+      "max_exposure_s" : 1,
+      "max_iso" : 4125,
+      "media_subtype" : "420v",
+      "min_exposure_s" : 1.5e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 480,
+          "width" : 640
+        },
+        {
+          "height" : 3024,
+          "width" : 4032
+        }
+      ],
+      "video_hdr_supported" : true,
+      "width" : 640
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 480,
+      "max_exposure_s" : 1,
+      "max_iso" : 4125,
+      "media_subtype" : "420f",
+      "min_exposure_s" : 1.5e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 480,
+          "width" : 640
+        },
+        {
+          "height" : 3024,
+          "width" : 4032
+        }
+      ],
+      "video_hdr_supported" : true,
+      "width" : 640
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 480,
+      "max_exposure_s" : 1,
+      "max_iso" : 4125,
+      "media_subtype" : "420v",
+      "min_exposure_s" : 2.5000000000000001e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 480,
+          "width" : 640
+        },
+        {
+          "height" : 1512,
+          "width" : 2016
+        }
+      ],
+      "video_hdr_supported" : true,
+      "width" : 640
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 480,
+      "max_exposure_s" : 1,
+      "max_iso" : 4125,
+      "media_subtype" : "420f",
+      "min_exposure_s" : 2.5000000000000001e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 480,
+          "width" : 640
+        },
+        {
+          "height" : 1512,
+          "width" : 2016
+        }
+      ],
+      "video_hdr_supported" : true,
+      "width" : 640
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 540,
+      "max_exposure_s" : 1,
+      "max_iso" : 4125,
+      "media_subtype" : "420v",
+      "min_exposure_s" : 1.5e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 540,
+          "width" : 960
+        },
+        {
+          "height" : 2376,
+          "width" : 4224
+        }
+      ],
+      "video_hdr_supported" : true,
+      "width" : 960
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 540,
+      "max_exposure_s" : 1,
+      "max_iso" : 4125,
+      "media_subtype" : "420f",
+      "min_exposure_s" : 1.5e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 540,
+          "width" : 960
+        },
+        {
+          "height" : 2376,
+          "width" : 4224
+        }
+      ],
+      "video_hdr_supported" : true,
+      "width" : 960
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 768,
+      "max_exposure_s" : 1,
+      "max_iso" : 4125,
+      "media_subtype" : "420v",
+      "min_exposure_s" : 1.5e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 768,
+          "width" : 1024
+        },
+        {
+          "height" : 3024,
+          "width" : 4032
+        }
+      ],
+      "video_hdr_supported" : true,
+      "width" : 1024
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 768,
+      "max_exposure_s" : 1,
+      "max_iso" : 4125,
+      "media_subtype" : "420f",
+      "min_exposure_s" : 1.5e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 768,
+          "width" : 1024
+        },
+        {
+          "height" : 3024,
+          "width" : 4032
+        }
+      ],
+      "video_hdr_supported" : true,
+      "width" : 1024
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 768,
+      "max_exposure_s" : 1,
+      "max_iso" : 4125,
+      "media_subtype" : "420v",
+      "min_exposure_s" : 2.5000000000000001e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 768,
+          "width" : 1024
+        },
+        {
+          "height" : 1512,
+          "width" : 2016
+        }
+      ],
+      "video_hdr_supported" : true,
+      "width" : 1024
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 768,
+      "max_exposure_s" : 1,
+      "max_iso" : 4125,
+      "media_subtype" : "420f",
+      "min_exposure_s" : 2.5000000000000001e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 768,
+          "width" : 1024
+        },
+        {
+          "height" : 1512,
+          "width" : 2016
+        }
+      ],
+      "video_hdr_supported" : true,
+      "width" : 1024
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 720,
+      "max_exposure_s" : 1,
+      "max_iso" : 4125,
+      "media_subtype" : "420v",
+      "min_exposure_s" : 1.5e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 720,
+          "width" : 1280
+        },
+        {
+          "height" : 2376,
+          "width" : 4224
+        }
+      ],
+      "video_hdr_supported" : true,
+      "width" : 1280
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 720,
+      "max_exposure_s" : 1,
+      "max_iso" : 4125,
+      "media_subtype" : "420f",
+      "min_exposure_s" : 1.5e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 720,
+          "width" : 1280
+        },
+        {
+          "height" : 2376,
+          "width" : 4224
+        }
+      ],
+      "video_hdr_supported" : true,
+      "width" : 1280
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 720,
+      "max_exposure_s" : 1,
+      "max_iso" : 4125,
+      "media_subtype" : "x420",
+      "min_exposure_s" : 1.5e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 720,
+          "width" : 1280
+        },
+        {
+          "height" : 2376,
+          "width" : 4224
+        }
+      ],
+      "video_hdr_supported" : false,
+      "width" : 1280
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 720,
+      "max_exposure_s" : 1,
+      "max_iso" : 4125,
+      "media_subtype" : "420v",
+      "min_exposure_s" : 1.5e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 720,
+          "width" : 1280
+        },
+        {
+          "height" : 2376,
+          "width" : 4224
+        }
+      ],
+      "video_hdr_supported" : true,
+      "width" : 1280
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 720,
+      "max_exposure_s" : 1,
+      "max_iso" : 4125,
+      "media_subtype" : "420f",
+      "min_exposure_s" : 1.5e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 720,
+          "width" : 1280
+        },
+        {
+          "height" : 2376,
+          "width" : 4224
+        }
+      ],
+      "video_hdr_supported" : true,
+      "width" : 1280
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 720,
+      "max_exposure_s" : 1,
+      "max_iso" : 4125,
+      "media_subtype" : "x420",
+      "min_exposure_s" : 1.5e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 720,
+          "width" : 1280
+        },
+        {
+          "height" : 2376,
+          "width" : 4224
+        }
+      ],
+      "video_hdr_supported" : false,
+      "width" : 1280
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 720,
+      "max_exposure_s" : 1,
+      "max_iso" : 4125,
+      "media_subtype" : "420v",
+      "min_exposure_s" : 2.5000000000000001e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 720,
+          "width" : 1280
+        },
+        {
+          "height" : 1188,
+          "width" : 2112
+        }
+      ],
+      "video_hdr_supported" : true,
+      "width" : 1280
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 720,
+      "max_exposure_s" : 1,
+      "max_iso" : 4125,
+      "media_subtype" : "420f",
+      "min_exposure_s" : 2.5000000000000001e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 720,
+          "width" : 1280
+        },
+        {
+          "height" : 1188,
+          "width" : 2112
+        }
+      ],
+      "video_hdr_supported" : true,
+      "width" : 1280
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 720,
+      "max_exposure_s" : 1,
+      "max_iso" : 3432,
+      "media_subtype" : "420v",
+      "min_exposure_s" : 2.5000000000000001e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 720,
+          "width" : 1280
+        }
+      ],
+      "video_hdr_supported" : false,
+      "width" : 1280
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 720,
+      "max_exposure_s" : 1,
+      "max_iso" : 3432,
+      "media_subtype" : "420f",
+      "min_exposure_s" : 2.5000000000000001e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 720,
+          "width" : 1280
+        }
+      ],
+      "video_hdr_supported" : false,
+      "width" : 1280
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 1080,
+      "max_exposure_s" : 1,
+      "max_iso" : 4125,
+      "media_subtype" : "420v",
+      "min_exposure_s" : 2.5000000000000001e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 1080,
+          "width" : 1440
+        },
+        {
+          "height" : 1512,
+          "width" : 2016
+        }
+      ],
+      "video_hdr_supported" : true,
+      "width" : 1440
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 1080,
+      "max_exposure_s" : 1,
+      "max_iso" : 4125,
+      "media_subtype" : "420f",
+      "min_exposure_s" : 2.5000000000000001e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 1080,
+          "width" : 1440
+        },
+        {
+          "height" : 1512,
+          "width" : 2016
+        }
+      ],
+      "video_hdr_supported" : true,
+      "width" : 1440
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 1080,
+      "max_exposure_s" : 1,
+      "max_iso" : 4125,
+      "media_subtype" : "420v",
+      "min_exposure_s" : 1.5e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 1080,
+          "width" : 1920
+        },
+        {
+          "height" : 2376,
+          "width" : 4224
+        }
+      ],
+      "video_hdr_supported" : true,
+      "width" : 1920
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 1080,
+      "max_exposure_s" : 1,
+      "max_iso" : 4125,
+      "media_subtype" : "420f",
+      "min_exposure_s" : 1.5e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 1080,
+          "width" : 1920
+        },
+        {
+          "height" : 2376,
+          "width" : 4224
+        }
+      ],
+      "video_hdr_supported" : true,
+      "width" : 1920
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 1080,
+      "max_exposure_s" : 1,
+      "max_iso" : 4125,
+      "media_subtype" : "x420",
+      "min_exposure_s" : 1.5e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 1080,
+          "width" : 1920
+        },
+        {
+          "height" : 2376,
+          "width" : 4224
+        }
+      ],
+      "video_hdr_supported" : false,
+      "width" : 1920
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 1080,
+      "max_exposure_s" : 1,
+      "max_iso" : 4125,
+      "media_subtype" : "420v",
+      "min_exposure_s" : 1.5e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 1080,
+          "width" : 1920
+        },
+        {
+          "height" : 2376,
+          "width" : 4224
+        }
+      ],
+      "video_hdr_supported" : true,
+      "width" : 1920
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 1080,
+      "max_exposure_s" : 1,
+      "max_iso" : 4125,
+      "media_subtype" : "420f",
+      "min_exposure_s" : 1.5e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 1080,
+          "width" : 1920
+        },
+        {
+          "height" : 2376,
+          "width" : 4224
+        }
+      ],
+      "video_hdr_supported" : true,
+      "width" : 1920
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 1080,
+      "max_exposure_s" : 1,
+      "max_iso" : 4125,
+      "media_subtype" : "x420",
+      "min_exposure_s" : 1.5e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 1080,
+          "width" : 1920
+        },
+        {
+          "height" : 2376,
+          "width" : 4224
+        }
+      ],
+      "video_hdr_supported" : false,
+      "width" : 1920
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 1080,
+      "max_exposure_s" : 1,
+      "max_iso" : 4125,
+      "media_subtype" : "420v",
+      "min_exposure_s" : 2.5000000000000001e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 1080,
+          "width" : 1920
+        },
+        {
+          "height" : 1188,
+          "width" : 2112
+        }
+      ],
+      "video_hdr_supported" : true,
+      "width" : 1920
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 1080,
+      "max_exposure_s" : 1,
+      "max_iso" : 4125,
+      "media_subtype" : "420f",
+      "min_exposure_s" : 2.5000000000000001e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 1080,
+          "width" : 1920
+        },
+        {
+          "height" : 1188,
+          "width" : 2112
+        }
+      ],
+      "video_hdr_supported" : true,
+      "width" : 1920
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 1080,
+      "max_exposure_s" : 1,
+      "max_iso" : 1716,
+      "media_subtype" : "420v",
+      "min_exposure_s" : 1.5e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 1080,
+          "width" : 1920
+        }
+      ],
+      "video_hdr_supported" : false,
+      "width" : 1920
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 1080,
+      "max_exposure_s" : 1,
+      "max_iso" : 1716,
+      "media_subtype" : "420f",
+      "min_exposure_s" : 1.5e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 1080,
+          "width" : 1920
+        }
+      ],
+      "video_hdr_supported" : false,
+      "width" : 1920
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 1080,
+      "max_exposure_s" : 1,
+      "max_iso" : 3432,
+      "media_subtype" : "420v",
+      "min_exposure_s" : 2.5000000000000001e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 1080,
+          "width" : 1920
+        }
+      ],
+      "video_hdr_supported" : false,
+      "width" : 1920
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 1080,
+      "max_exposure_s" : 1,
+      "max_iso" : 3432,
+      "media_subtype" : "420f",
+      "min_exposure_s" : 2.5000000000000001e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 1080,
+          "width" : 1920
+        }
+      ],
+      "video_hdr_supported" : false,
+      "width" : 1920
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 1440,
+      "max_exposure_s" : 1,
+      "max_iso" : 4125,
+      "media_subtype" : "420v",
+      "min_exposure_s" : 1.5e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 1440,
+          "width" : 1920
+        },
+        {
+          "height" : 3024,
+          "width" : 4032
+        }
+      ],
+      "video_hdr_supported" : true,
+      "width" : 1920
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 1440,
+      "max_exposure_s" : 1,
+      "max_iso" : 4125,
+      "media_subtype" : "420f",
+      "min_exposure_s" : 1.5e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 1440,
+          "width" : 1920
+        },
+        {
+          "height" : 3024,
+          "width" : 4032
+        }
+      ],
+      "video_hdr_supported" : true,
+      "width" : 1920
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 1440,
+      "max_exposure_s" : 1,
+      "max_iso" : 4125,
+      "media_subtype" : "x420",
+      "min_exposure_s" : 1.5e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 1440,
+          "width" : 1920
+        },
+        {
+          "height" : 3024,
+          "width" : 4032
+        }
+      ],
+      "video_hdr_supported" : false,
+      "width" : 1920
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 1440,
+      "max_exposure_s" : 1,
+      "max_iso" : 4125,
+      "media_subtype" : "420v",
+      "min_exposure_s" : 2.5000000000000001e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 1440,
+          "width" : 1920
+        },
+        {
+          "height" : 1512,
+          "width" : 2016
+        }
+      ],
+      "video_hdr_supported" : true,
+      "width" : 1920
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 1440,
+      "max_exposure_s" : 1,
+      "max_iso" : 4125,
+      "media_subtype" : "420f",
+      "min_exposure_s" : 2.5000000000000001e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 1440,
+          "width" : 1920
+        },
+        {
+          "height" : 1512,
+          "width" : 2016
+        }
+      ],
+      "video_hdr_supported" : true,
+      "width" : 1920
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 1944,
+      "max_exposure_s" : 1,
+      "max_iso" : 3168,
+      "media_subtype" : "420v",
+      "min_exposure_s" : 1.5e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 1944,
+          "width" : 2592
+        },
+        {
+          "height" : 3024,
+          "width" : 4032
+        }
+      ],
+      "video_hdr_supported" : true,
+      "width" : 2592
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 1944,
+      "max_exposure_s" : 1,
+      "max_iso" : 3168,
+      "media_subtype" : "420f",
+      "min_exposure_s" : 1.5e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 1944,
+          "width" : 2592
+        },
+        {
+          "height" : 3024,
+          "width" : 4032
+        }
+      ],
+      "video_hdr_supported" : true,
+      "width" : 2592
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 2448,
+      "max_exposure_s" : 1,
+      "max_iso" : 3168,
+      "media_subtype" : "420v",
+      "min_exposure_s" : 1.5e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 2448,
+          "width" : 3264
+        },
+        {
+          "height" : 3024,
+          "width" : 4032
+        }
+      ],
+      "video_hdr_supported" : true,
+      "width" : 3264
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 2448,
+      "max_exposure_s" : 1,
+      "max_iso" : 3168,
+      "media_subtype" : "420f",
+      "min_exposure_s" : 1.5e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 2448,
+          "width" : 3264
+        },
+        {
+          "height" : 3024,
+          "width" : 4032
+        }
+      ],
+      "video_hdr_supported" : true,
+      "width" : 3264
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 2160,
+      "max_exposure_s" : 1,
+      "max_iso" : 4125,
+      "media_subtype" : "420v",
+      "min_exposure_s" : 1.5e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 2160,
+          "width" : 3840
+        },
+        {
+          "height" : 2376,
+          "width" : 4224
+        }
+      ],
+      "video_hdr_supported" : true,
+      "width" : 3840
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 2160,
+      "max_exposure_s" : 1,
+      "max_iso" : 4125,
+      "media_subtype" : "420f",
+      "min_exposure_s" : 1.5e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 2160,
+          "width" : 3840
+        },
+        {
+          "height" : 2376,
+          "width" : 4224
+        }
+      ],
+      "video_hdr_supported" : true,
+      "width" : 3840
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 2160,
+      "max_exposure_s" : 1,
+      "max_iso" : 4125,
+      "media_subtype" : "x420",
+      "min_exposure_s" : 1.5e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 2160,
+          "width" : 3840
+        },
+        {
+          "height" : 2376,
+          "width" : 4224
+        }
+      ],
+      "video_hdr_supported" : false,
+      "width" : 3840
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 2160,
+      "max_exposure_s" : 1,
+      "max_iso" : 4125,
+      "media_subtype" : "420v",
+      "min_exposure_s" : 1.5e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 2160,
+          "width" : 3840
+        }
+      ],
+      "video_hdr_supported" : true,
+      "width" : 3840
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 2160,
+      "max_exposure_s" : 1,
+      "max_iso" : 4125,
+      "media_subtype" : "420f",
+      "min_exposure_s" : 1.5e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 2160,
+          "width" : 3840
+        }
+      ],
+      "video_hdr_supported" : true,
+      "width" : 3840
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 2160,
+      "max_exposure_s" : 1,
+      "max_iso" : 4125,
+      "media_subtype" : "x420",
+      "min_exposure_s" : 1.5e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 2160,
+          "width" : 3840
+        }
+      ],
+      "video_hdr_supported" : false,
+      "width" : 3840
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 3024,
+      "max_exposure_s" : 1,
+      "max_iso" : 7392,
+      "media_subtype" : "420v",
+      "min_exposure_s" : 1.5e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 3024,
+          "width" : 4032
+        },
+        {
+          "height" : 4284,
+          "width" : 5712
+        },
+        {
+          "height" : 6048,
+          "width" : 8064
+        }
+      ],
+      "video_hdr_supported" : true,
+      "width" : 4032
+    },
+    {
+      "global_tone_mapping_supported" : true,
+      "height" : 3024,
+      "max_exposure_s" : 1,
+      "max_iso" : 7392,
+      "media_subtype" : "420f",
+      "min_exposure_s" : 1.5e-05,
+      "min_iso" : 33,
+      "photo_dimensions" : [
+        {
+          "height" : 3024,
+          "width" : 4032
+        },
+        {
+          "height" : 4284,
+          "width" : 5712
+        },
+        {
+          "height" : 6048,
+          "width" : 8064
+        }
+      ],
+      "video_hdr_supported" : true,
+      "width" : 4032
+    }
+  ],
+  "git_commit" : null,
+  "ios_version" : "27.2.1",
+  "raw_pixel_formats" : [
+    "bgg4"
+  ],
+  "test_capture" : {
+    "black_level" : [
+      2112
+    ],
+    "black_level_source" : "photo.metadata.{DNG}.BlackLevel",
+    "cfa_pattern" : "BGGR",
+    "cfa_source" : "raw_pixel_format",
+    "raw_height" : 3024,
+    "raw_pixel_format" : "bgg4",
+    "raw_width" : 4224,
+    "white_level" : 16383,
+    "white_level_source" : "photo.metadata.{DNG}.WhiteLevel"
+  }
+}
