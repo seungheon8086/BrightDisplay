@@ -36,6 +36,7 @@ cd Packages/BoostEngines
 swift run overlay-lab                       # 기본 변형: metal, match, multiply, full, root, immediate, 0
 swift run overlay-lab --path layer --headroom unset --compositing over --area left
 swift run overlay-lab --area left --filter-on sublayer   # 흰 화면 원인 시험: 옵션을 하나씩 바꿔 비교
+swift run overlay-lab --area left --redraw continuous    # 다시 그리기 재시험(#26): 켜진 동안 화면 갱신마다 다시 그린다
 swift run overlay-lab patterns ~/bright-data/patterns   # 시험 패턴 PNG(화면을 바꾸지 않음)
 ```
 
@@ -50,6 +51,7 @@ swift run overlay-lab patterns ~/bright-data/patterns   # 시험 패턴 PNG(화�
 | `--filter-on` | `root` \| `sublayer` | `root` | 흰 화면 원인 후보 1 시험. `root`: layer-hosting 뷰의 레이어(그리는 레이어)에 곱하기 필터를 건다. `sublayer`: 뷰의 레이어는 투명한 일반 `CALayer`(필터 없음)로 두고, 그리는 레이어(`CAMetalLayer` 또는 `CALayer`)를 하위 레이어로 넣어 거기에 건다. `--compositing over`에서는 필터가 없으므로 레이어 구성만 바뀐다 |
 | `--reveal` | `immediate` \| `deferred` | `immediate` | 흰 화면 원인 후보 2 시험. `immediate`: 바로 띄운다. `deferred`: 창을 새로 만들 때 `alphaValue` 0으로 띄우고, 첫 화면이 화면에 나간 뒤 1로 바꾼다(Metal은 drawable의 presented 처리기, Core Animation은 `CATransaction` 완료 블록). 첫 화면 신호가 끝내 오지 않으면 창은 투명한 채 남는다(시간 제한 없음. 120초 자동 종료, ⌃⌥⌘B, `off`가 정리한다). 이미 떠 있는 창의 값만 바꿀 때는 해당 없다 |
 | `--inset` | `0` \| `1` | `0` | 흰 화면 원인 후보 3 시험. `1`이면 창을 덮는 범위(전체·왼쪽 절반)보다 가장자리마다 1pt씩 작게 만든다 |
+| `--redraw` | `once` \| `continuous` \| `burst` | `once` | 켜진 동안 같은 내용을 다시 그리는 방법(#26). 화면 갱신 신호는 내장 화면의 `CADisplayLink`다. `once`: 값을 바꿀 때만 그린다(0-5 동작 그대로). `continuous`: 화면 갱신마다 다시 그린다. `burst`: 값을 바꾼 뒤 0.5초는 화면 갱신마다, 그 뒤에는 4Hz로 다시 그린다. 0.5초와 4Hz는 고정이다. 다시 그릴 때는 마지막 내용을 그대로 그린다(metal: 새 drawable에 그리고 present, layer: 새 `CATransaction`에서 배경색을 다시 넣음) |
 | `--out` | 폴더 | `~/bright-data/overlay-lab/<YYYYMMDD-HHMMSS>/` | `events.csv`를 쓸 폴더. 이미 `events.csv`가 있으면 덮어쓰지 않고 종료한다 |
 
 - 시작하면 터미널에 pid, 기록 파일 경로, 변형, 명령 목록을 보여 준다.
@@ -93,10 +95,10 @@ swift run overlay-lab patterns ~/bright-data/patterns   # 시험 패턴 PNG(화�
 | `time` | ISO 8601, 밀리초, 지역 시간대(`probe watch`와 같음). 예: `2026-11-24T14:30:05.123+09:00` |
 | `event` | `start`, `apply`, `edr`, `reset`, `error`, `timeout`, `hotkey`, `signal`, `extend`, `quit`, `status`, `screen_params`, `sample`, `note` |
 | `target_nits`, `factor` | `apply`·`edr`·`error`(apply 거부)는 명령이 요청한 값. `sample`·`status`·`screen_params`는 켜져 있을 때 현재 값. 그 밖에는 빈 칸. `factor` = `target_nits` ÷ 500 |
-| `edr_path`, `headroom_mode`, `compositing`, `area`, `filter_on`, `reveal`, `inset` | 실행 변형. 늘 채운다. 값은 시작 인자 값 그대로다(`inset`은 `0` 또는 `1`) |
+| `edr_path`, `headroom_mode`, `compositing`, `area`, `filter_on`, `reveal`, `inset`, `redraw` | 실행 변형. 늘 채운다. 값은 시작 인자 값 그대로다(`inset`은 `0` 또는 `1`, `redraw`는 `once`·`continuous`·`burst`) |
 | `content` | `factor` 또는 `headroom-only`. `target_nits`와 같은 규칙으로 채운다 |
 | `screen_edr_current`, `screen_edr_potential`, `screen_edr_reference` | 그 줄을 쓰는 순간의 내장 화면 NSScreen 값(`maximum…`, `maximumPotential…`, `maximumReference…ExtendedDynamicRangeColorComponentValue`). 내장 화면이 없으면 빈 칸 |
-| `detail` | 자유 글. `note` 사건에서는 사용자가 친 글이다. 켜져 있는 줄에서 k > `screen_edr_current`이면 `k > NSScreen EDR current`(4.4, 0-5에서는 기록만 함). 종료 줄에는 이유와 종료 코드 |
+| `detail` | 자유 글. `note` 사건에서는 사용자가 친 글이다. 켜져 있는 줄에서 k > `screen_edr_current`이면 `k > NSScreen EDR current`(4.4, 0-5에서는 기록만 함). 종료 줄에는 이유와 종료 코드. `sample` 줄은 맨 앞에 지난 1초 동안 그린 횟수와 건너뛴 횟수를 `draws=N skipped=M`으로 쓰고(처음 그리기 포함, drawable을 얻지 못한 프레임이 건너뛴 것), 뒤에 위 내용이 있으면 `; `로 잇는다. 예: `draws=120 skipped=0; k > NSScreen EDR current`. `start` 줄 `detail`에는 `redraw=<값>`도 있다 |
 
 - 숫자는 Swift 기본 표기다(예: `625.0`, `1.25`). NaN·∞는 `nan`, `inf`, `-inf`로 쓰며 Python `float()`가 읽는다.
 - `sample`은 오버레이가 켜진 동안 1초마다, `screen_params`는 `NSApplicationDidChangeScreenParametersNotification`이 올 때마다 쓴다.

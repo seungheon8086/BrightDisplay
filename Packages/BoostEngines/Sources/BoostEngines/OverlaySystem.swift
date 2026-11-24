@@ -6,6 +6,12 @@ protocol OverlaySystem: AnyObject {
     func builtInScreen() -> ScreenEDRValues?
     /// 오버레이를 띄우거나 내용을 바꾼다. 실패하면 던지고, 정리는 엔진이 `hide()`로 한다.
     func show(_ frame: OverlayFrame, configuration: OverlayConfiguration) throws(BoostEngineError)
+    /// 화면 갱신마다 불리는 처리기. 엔진이 정한다. nil이면 화면 갱신 신호를 받지 않는다(`once`).
+    /// 처리기를 정한 뒤 `show`가 성공하면 신호가 시작되고, `hide()`가 멈춘다.
+    var onRefresh: (@MainActor () -> Void)? { get set }
+    /// 마지막으로 띄운 내용을 같은 모양으로 다시 그린다. 그렸으면 true, 건너뛰었으면(drawable 없음 등) false.
+    /// 던지지 않는다. 띄운 것이 없으면 false다.
+    func redraw(_ frame: OverlayFrame) -> Bool
     /// 오버레이를 없앤다. 아무것도 띄우지 않았을 때도 안전해야 한다.
     func hide()
 }
