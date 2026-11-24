@@ -1,5 +1,6 @@
 import AppKit
 import BoostEngines
+import LabSupport
 
 /// overlay-lab 실행 중 상태와 안전 장치 (#22)
 ///
@@ -37,7 +38,7 @@ final class Lab {
         app.setActivationPolicy(.accessory)
 
         let folder = options.outputFolder.map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath, isDirectory: true) }
-            ?? defaultOutputFolder(now: Date())
+            ?? EventLogFile.defaultFolder(tool: "overlay-lab", now: Date())
         let log: EventLogFile
         do {
             log = try EventLogFile(folder: folder)
@@ -51,14 +52,6 @@ final class Lab {
         Task { await lab.start() }
         app.run()
         exit(LabExitCode.normal)  // run()은 돌아오지 않지만 타입을 맞추려고 둔다.
-    }
-
-    static func defaultOutputFolder(now: Date) -> URL {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyyMMdd-HHmmss"
-        return FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("bright-data/overlay-lab/\(formatter.string(from: now))", isDirectory: true)
     }
 
     // MARK: - 시작
@@ -307,16 +300,5 @@ final class Lab {
             "current \($0.current), potential \($0.potential), reference \($0.reference)"
         } ?? "내장 화면 없음"
         return "상태: \(state)\n설정: \(Self.describe(configuration))\nNSScreen EDR: \(screen)"
-    }
-}
-
-/// 표준 출력·오류에 한 줄씩 바로 쓴다.
-enum Console {
-    static func line(_ text: String) {
-        try? FileHandle.standardOutput.write(contentsOf: Data((text + "\n").utf8))
-    }
-
-    static func error(_ text: String) {
-        try? FileHandle.standardError.write(contentsOf: Data((text + "\n").utf8))
     }
 }

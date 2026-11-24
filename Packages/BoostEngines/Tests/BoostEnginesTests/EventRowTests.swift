@@ -1,5 +1,6 @@
 import BoostEngines
 import Foundation
+import LabSupport
 import Testing
 @testable import overlay_lab
 

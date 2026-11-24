@@ -1,4 +1,5 @@
 import Foundation
+import LabSupport
 
 /// B 엔진 시험 도구. 화면을 바꾸므로 사용자가 화면을 보며 직접 실행한다. (#22)
 ///
