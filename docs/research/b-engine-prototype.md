@@ -22,8 +22,9 @@
   4. 120초 기다린다(자동 종료).
   5. 로그아웃한다(⌥⇧⌘Q).
   6. 전원 버튼을 길게 눌러 끈다.
-- 흰 화면 현상: 오버레이를 켜는 순간(`k 1.25` 등) 화면 전체가 흰 단색으로 덮일 수 있다. 잠깐 하얬다가 곱하기로 돌아오기도 하지만, 120초 자동 종료까지 계속 남은 적도 있다(Issue #22 화면 확인, `lab-check-7`). 그동안 컴퓨터를 쓸 수 없고, 앱은 흰 화면을 알아채지 못한다. 원인 후보 셋과 시험 옵션은 §1.2에 있다.
-- 원인을 알 때까지 규칙: 처음 시험하는 조합은 `--area left`로 하고, 터미널을 화면 오른쪽 절반에 둔다. 그러면 흰 화면이 떠도 터미널이 보인다.
+- 흰 화면 현상: 곱하기(`--compositing multiply`) 오버레이는 다른 앱 창과 섞이지 않아 켜는 순간(`k 1.25` 등)부터 **늘** 배율 색의 불투명한 면으로 덮인다(§2). `--area full`이면 화면 전체가 흰 단색이 되어 컴퓨터를 쓸 수 없고(`lab-check-7`에서 120초), 앱은 흰 화면을 알아채지 못한다. 시험 옵션(§1.2)으로는 고쳐지지 않았다.
+- 흰 화면이어도 ⌃⌥⌘B와, 화면을 보지 않고 치는 `off`는 먹는다. 오버레이가 클릭 통과라 키보드 입력이 터미널로 가기 때문이다(§2.4에서 확인).
+- 규칙: 처음 시험하는 조합은 `--area left`로 하고, 터미널을 화면 오른쪽 절반에 둔다. 그러면 흰 화면이 떠도 터미널이 보인다.
 - 시작할 때 ⌃⌥⌘B 등록에 실패하면 오버레이를 띄우기 전에 종료한다. 실행 중 `events.csv`를 쓰지 못하면 reset 후 종료한다.
 - 오버레이는 클릭 통과라 터미널에 계속 입력할 수 있다.
 - 밝은 흰 화면을 오래 띄우는 시험은 기록만 한다. 앱은 열 제한("limited brightness")에 개입하지 않는다(P1·P2).
@@ -53,7 +54,7 @@ swift run overlay-lab patterns ~/bright-data/patterns   # 시험 패턴 PNG(화�
 
 - 시작하면 터미널에 pid, 기록 파일 경로, 변형, 명령 목록을 보여 준다.
 - 변형은 실행 중에 바꿀 수 없다. 다른 변형은 다시 실행한다.
-- 흰 화면 원인 후보(모두 추론)와 옵션: ① 루트 레이어에 건 `compositingFilter`가 가끔 빠진다(`--filter-on`). ② 필터가 걸린 합성 결과가 준비되기 전에 창이 첫 화면으로 뜬다(`--reveal`). ③ 화면 전체를 덮는 창을 macOS가 합성을 건너뛰는 직접 출력으로 보내 필터가 무시된다(`--inset`). 세 옵션의 기본값은 옵션을 넣기 전의 동작 그대로다. 하나씩 켜서 비교한다.
+- 흰 화면 원인 후보(모두 추론)와 옵션: ① 루트 레이어에 건 `compositingFilter`가 가끔 빠진다(`--filter-on`). ② 필터가 걸린 합성 결과가 준비되기 전에 창이 첫 화면으로 뜬다(`--reveal`). ③ 화면 전체를 덮는 창을 macOS가 합성을 건너뛰는 직접 출력으로 보내 필터가 무시된다(`--inset`). 세 옵션의 기본값은 옵션을 넣기 전의 동작 그대로다. 하나씩 켜서 비교한다. 결과: 세 옵션 모두 흰 화면을 고치지 못했다(§2.2).
 
 실행 중 명령. 명령 이름은 대소문자를 가리지 않는다.
 
@@ -101,7 +102,7 @@ swift run overlay-lab patterns ~/bright-data/patterns   # 시험 패턴 PNG(화�
 - `sample`은 오버레이가 켜진 동안 1초마다, `screen_params`는 `NSApplicationDidChangeScreenParametersNotification`이 올 때마다 쓴다.
 - 종료할 때는 먼저 reset하고, 이유 사건(`timeout`, `hotkey`, `signal`, `quit`, `error`) 한 줄을 쓴 뒤 끝낸다.
 - 엔진은 같은 NSScreen 값과 4.4 경우를 통합 로그에도 남긴다: `log stream --predicate 'subsystem == "AlwaysBrightDisplay"' --level info`
-- 실측 세션 기록은 결과 PR 때 `docs/measurements/<세션>/`로 옮긴다.
+- 0-5 시험 기록은 `docs/measurements/b-overlay-20261124/`에 있다(§2).
 
 ### 1.4 시험 패턴
 `swift run overlay-lab patterns <폴더>`는 내장 화면의 현재 화면 모드 화소 크기(예: 3456 × 2234)로 PNG를 만든다. 화면을 바꾸지 않는다. 같은 이름의 파일은 덮어쓴다. 미리보기 앱으로 전체 화면에 띄운다.
@@ -127,4 +128,53 @@ swift run overlay-lab patterns ~/bright-data/patterns   # 시험 패턴 PNG(화�
 
 ## 2. 시험 결과
 
-(결과 Issue가 채운다: T1–T3, 최소 실측, 1단계에 넘길 것)
+시험일 2026-11-24. macOS 27.2.1(26B131), MacBookPro18,1. 기록: `docs/measurements/b-overlay-20261124/`(실행 목록은 그 폴더의 README.md). 시험 조건(True Tone, 자동 밝기, 전원 등)은 맞추지 않았다. 육안 확인과 기록용이다.
+
+### 2.1 결론
+- 공개 API `CALayer.compositingFilter`(`CIMultiplyBlendMode`) 곱하기 오버레이는 macOS 27.2.1(26B131), MacBookPro18,1에서 다른 앱 창과 섞이지 않았다.
+- 오버레이는 늘 배율 색(k)의 불투명한 면으로 그려졌다. k를 올리면 그 면이 더 밝아졌다.
+- 그래서 B(공개 API EDR 곱하기 오버레이)는 이 환경에서 SDR 콘텐츠를 k배로 밝히지 못한다. T2에서 막혀 T1·T3과 BrightMeter 최소 실측은 하지 않았다.
+- EDR 요청과 1.0을 넘는 화소 표시는 됐다(2.3).
+
+### 2.2 흰 화면 시험
+- 두 경로에서 모두 흰 면이었다.
+  - 기본 변형(metal, match, multiply, full, root, immediate, inset 0)
+  - 아래 시험 옵션을 하나씩 바꾼 다섯 변형을 화면 전체(`white-f1`–`f5`)와 왼쪽 절반(`white-1`–`5`)에서 각각 돌림
+- 시험 옵션: `--filter-on sublayer`, `--reveal deferred`, `--inset 1`, `--path layer`
+- 변형마다 한 번씩 했고 모두 같은 결과였다.
+- 사용자 확인: 지금까지 어느 실행에서도 오버레이 너머로 내용이 보인 적이 없다.
+- 반투명 덧칠(`--compositing over`, 색 k·불투명도 0.5, `white-6-over`)에서는 뒤의 창이 비쳐 보였다(사용자 `note ok`).
+  - 창끼리의 투명도 합성은 되고 곱하기 필터만 다른 앱 창에 적용되지 않는다는 뜻이다.
+  - 덧칠은 검정이 뜨고 대비가 줄어 NFR-2를 지키지 못한다(b-engine-public B2-11). 대안이 아니다.
+- 흰 화면의 원인 후보 셋(필터 위치, 띄우는 순서, 화면 전체 직접 출력)은 모두 해당하지 않았다. 옵션을 바꿔도 결과가 같았기 때문이다.
+- 해석 정정: 처음 화면 확인(새벽 `lab-check-2`–`7`)을 "잠깐 하얬다가 곱하기로 돌아왔다"로 읽고 원인 시험을 했다. 사용자 확인으로 처음부터 늘 흰 면이었음이 드러났다.
+- 공개 자료: Apple Developer Forums 850208(2026-10, M1 Max 내장 XDR)
+  - DTS는 다른 앱의 SDR 콘텐츠 휘도를 바꾸는 공개 API나 공개 API 조합을 알지 못한다고 답했다.
+  - EDR 설정(`CAMetalLayer.wantsExtendedDynamicRangeContent` 등)은 앱이 만든 레이어에만 적용된다고 했다.
+  - https://developer.apple.com/forums/thread/850208 [열람 2026-11-24]
+
+### 2.3 NSScreen EDR 값 (lab 프로세스, NSApplication 이벤트 루프 있음)
+- 꺼진 상태: current 1.0(밝기 키 OSD 뒤에는 1.2), potential 16.0, reference 0.0
+  - 0-4 `probe`(이벤트 루프 없는 명령줄)에서는 늘 1.2였다. 이벤트 루프 유무 때문일 수 있다(추론).
+- `--headroom match`(`contentsHeadroom` = k)에서 current가 약 2초에 걸쳐 오르다가 k에서 정확히 멈췄다(1.25, 2.0). 16까지 가지 않았다(`lab-check-2`, `white-*`).
+- 오버레이를 끈 뒤 current가 약 15초 그대로였다가 약 2초에 걸쳐 1.0으로 내려왔다(`lab-check-2` 03:33:13 끔 → 03:33:28–30 내려옴).
+- current가 바뀌는 동안 `screen_params` 알림이 약 8ms마다 왔다(초당 약 120줄).
+- 실제 백라이트 지시(`IOMFBBrightnessLevel`)는 이번에 `probe watch`를 같이 돌리지 않아 보지 않았다. "headroom = k"는 NSScreen 값으로만 본 것이다.
+
+### 2.4 안전 장치 확인 (Issue #22 완료 기준 5)
+
+| 확인 | 기록 | 결과 |
+|---|---|---|
+| 켜기·끄기 | `lab-check-2` | `k 1.25`·`k 2`로 켜지고, `off`·`k 1`로 꺼짐 |
+| 120초 자동 종료 | `lab-check-6`, `lab-check-7` | 마지막 명령 120초 뒤 끄고 종료, 코드 2 |
+| ⌃⌥⌘B | `lab-check-3`, `white-7-hotkey`(흰 화면 상태) | 끄고 종료, 코드 3 |
+| Ctrl+C | `lab-check-2`, `lab-check-5`, `white-*` | 끄고 종료, 코드 130 |
+| `kill -9` | `white-8-kill` | 흰 면이 사라졌다(사용자). 기록은 종료 줄 없이 끝난다 |
+| 흰 화면 중 조작 | `lab-check-7` | 사용자가 화면이 안 보여 2분간 조작하지 못했고, 자동 종료로 돌아왔다. 키보드 입력은 터미널로 가므로 ⌃⌥⌘B나 보지 않고 치는 `off`로 끌 수 있다 |
+
+### 2.5 0-7에 넘길 것
+- B를 어떻게 할지: 비공개 API B(WindowServer 창 필터 등, 조사 필요), 화면 캡처 후 곱해 다시 그리기(ScreenCaptureKit), B 없이 D만
+  - 요구사항 §3 "B 대체 엔진, 함께 구현"과 기획서 리스크 표의 "B로 전환"에 걸린다.
+- M7(반반 비교, B 전용)은 이 방식으로 할 수 없다.
+- `BoostEngine` 프로토콜과 overlay-lab(안전 장치, `events.csv`, 시험 패턴)은 0-6 D 시제품에서 다시 쓸 수 있다.
+- PR #23 처리(머지, 닫기, 이어 가기)
