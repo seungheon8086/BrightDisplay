@@ -35,14 +35,14 @@
 - 출력을 파이프로 받으면 `</plist>` 뒤에 군더더기가 붙을 때가 있다(2026-11-18). Swift `PropertyListSerialization`은 받아 주지만 Python `plistlib`은 거부하므로, 다른 도구로 읽을 때는 `</plist>`까지만 잘라 읽는다.
 
 바뀌는 값 (watch, snapshot)
-- `Display.`: `DisplayServicesBrightness`, `DisplayServicesLinearBrightness`, `DisplayNitsKey`, `NitsPhysical`, `BrightnessLimit`
+- `Display.`: `DisplayServicesBrightness`, `DisplayServicesLinearBrightness`, `DisplayNitsKey`, `NitsPhysical`, `BrightnessLimit`, `DisplayBrightnessCap` (열·전력 상한, nit. R3 #30)
 - `Display.AppliedCompensations.`: `HarmonyComp`, `HarmonyEnabled`, `BLRComp`, `BLREnabled`
 - `Display.EDRState.`: `SDR`, `Headroom`, `RequestedHeadroom`, `AvailableHeadroom`, `MaxHeadroom`, `PanelMax`, `BrightnessCap`
 - `AutoBrightness.`: `AggregatedLux`, `CBAutoBrightnessEnabled`
 - `ColorModule.ColorModule.`: `ColorAdaptationEnabled`, `ColorAdaptationActive`, `ColorAdaptationStrength`, `ColorRamp.ColorRampWhitePointTarget` (원소 2개짜리 배열)
 
 고정값 (snapshot에만)
-- `BrightnessControlCapabilities.`: `MaxNits`, `MinNits`, `NitsToUserBrightnessTable` (원소 17개짜리 배열)
+- `BrightnessControlCapabilities.`: `MaxNits`, `MinNits`, `NitsToUserBrightnessTable` (원소 17개짜리 배열), `ThermalMitigation`, `ThermalMitigationMinCap` (열 제한 방식과 하한. R3 #30)
 - `Display.Slider` 아래 전부 (`L_Min`, `L_Mid`, `L_Max`, `M1`, `M2`, `B1`, `B2`, `S_Min`, `S_Mid`, `S_Max`, `Type`)
 
 ### IORegistry (`ioreg.`)
@@ -51,9 +51,11 @@
 
 | 항목 | 찾는 방법 | 바뀌는 값 (watch, snapshot) | 고정값 (snapshot에만) |
 |---|---|---|---|
-| `AppleCLCD2` (내장 프레임버퍼) | 이름이 `disp0`인 서비스의 자식 중 `AppleCLCD2` | `IOMFBBrightnessLevel`, `BLNitsCap`, `limit_max_physical_brightness`, `Brightness_Scale`, `brightnessCorrection`, `brightnessCorrectionB`, `IOMFBBrightnessCompensationEnable`, `AmbientBrightness`, `IOMFBIndicatorNitsCap`, `IOMFBIndicatorBrightnessNits` | |
+| `AppleCLCD2` (내장 프레임버퍼) | 이름이 `disp0`인 서비스의 자식 중 `AppleCLCD2` | `IOMFBBrightnessLevel`, `BLNitsCap`, `limit_max_physical_brightness`, `Brightness_Scale`, `brightnessCorrection`, `brightnessCorrectionB`, `IOMFBBrightnessCompensationEnable`, `AmbientBrightness`, `IOMFBIndicatorNitsCap`, `IOMFBIndicatorBrightnessNits`, `IOMFBBrightnessLevelIDAC`, `IOMFBBrightnessLevelMA`, `BLMPLimitCfg`, `IOMFBDigitalDimmingLevel`, `BLMVLEDManual`, `IOMFBTemperatureCompensationEnable`, `DisableTempComp`, `PDCGlobalTemp`, `set0DTempSensorValue` | |
 | `AppleARMBacklight` | 클래스 `AppleARMBacklight`인 서비스 | `IODisplayParameters` 아래 전부 (`BrightnessMilliNits`, `BrightnessMicroAmps`, `brightness`, `rawBrightness`의 `min`·`max`·`value` 등) | `backlight-calibration-parameters` 아래 전부 |
 | `backlight` | `AppleARMBacklight`의 부모 (IOService 평면) | | `user-accessible-max-nits`, `nits2mAmps`로 시작하는 키, `mA2Nits`로 시작하는 키 |
+
+R3(#30)에서 더한 프레임버퍼 키 9개는 읽기만 한다. 특히 온도 보정 키 4개(`IOMFBTemperatureCompensationEnable`, `DisableTempComp`, `PDCGlobalTemp`, `set0DTempSensorValue`)는 R4에서도 쓰지 않는다(P2: 패널·OS 보호를 바꾸지 않음).
 
 실시간 값이 아닌 키
 - `AppleARMBacklight`의 `IODisplayParameters` 아래 값(`BrightnessMilliNits`, `BrightnessMicroAmps`, `brightness`, `rawBrightness`)과 `AppleCLCD2`의 `AmbientBrightness`는 위 확인 환경에서 밝기를 16칸 바꾸는 3분 동안 한 번도 바뀌지 않았다(2026-11-18). 기록은 계속하지만 밝기 값으로 쓰지 않는다. 자세한 관찰은 `macos-brightness-observations.md`.
