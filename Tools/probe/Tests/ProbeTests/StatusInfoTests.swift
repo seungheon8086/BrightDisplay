@@ -33,6 +33,7 @@ private let sampleOutput = Data("""
             <dict>
                 <key>DisplayNitsKey</key><real>222.12345678901234</real>
                 <key>BrightnessLimit</key><integer>300</integer>
+                <key>DisplayBrightnessCap</key><real>1200.5</real>
                 <key>EDRState</key>
                 <dict>
                     <key>SDR</key><real>0.75</real>
@@ -45,6 +46,11 @@ private let sampleOutput = Data("""
                     <key>M1</key><real>2.5</real>
                     <key>B1</key><real>-1.25</real>
                 </dict>
+            </dict>
+            <key>BrightnessControlCapabilities</key>
+            <dict>
+                <key>ThermalMitigation</key><integer>2</integer>
+                <key>ThermalMitigationMinCap</key><integer>300</integer>
             </dict>
             <key>ColorModule</key>
             <dict>
@@ -105,6 +111,28 @@ struct StatusInfoTests {
         #expect(result.values["cbd.Display.BrightnessLimit"] == .integer(300))
         #expect(result.values["cbd.Display.EDRState.Headroom"] == .real(1.5))
         #expect(result.values["cbd.Display.AppliedCompensations.HarmonyEnabled"] == .bool(true))
+    }
+
+    @Test("열·전력 상한 키 (R3): 표본 plist에서 경로로 꺼낸다")
+    func thermalCapKeys() {
+        let result = reading(
+            "Display.DisplayBrightnessCap",
+            "BrightnessControlCapabilities.ThermalMitigation",
+            "BrightnessControlCapabilities.ThermalMitigationMinCap")
+        #expect(result.values == [
+            "cbd.Display.DisplayBrightnessCap": .real(1200.5),
+            "cbd.BrightnessControlCapabilities.ThermalMitigation": .integer(2),
+            "cbd.BrightnessControlCapabilities.ThermalMitigationMinCap": .integer(300),
+        ])
+        #expect(result.problems.isEmpty)
+    }
+
+    @MainActor
+    @Test("열·전력 상한 키 (R3): 바뀌는 값과 고정값 목록에 들어 있다")
+    func thermalCapKeysAreListed() {
+        #expect(CoreBrightnessSource.liveKeys.contains(["Display", "DisplayBrightnessCap"]))
+        #expect(CoreBrightnessSource.constantKeys.contains(["BrightnessControlCapabilities", "ThermalMitigation"]))
+        #expect(CoreBrightnessSource.constantKeys.contains(["BrightnessControlCapabilities", "ThermalMitigationMinCap"]))
     }
 
     @Test("배열은 원소마다 열 하나 (.0, .1)")
