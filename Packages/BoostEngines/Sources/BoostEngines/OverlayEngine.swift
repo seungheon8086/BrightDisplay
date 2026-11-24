@@ -1,4 +1,5 @@
 import os
+import QuartzCore
 
 /// B 엔진: 내장 화면에 EDR 오버레이를 덮어 SDR 흰색을 배율 k만큼 밝게 보이게 한다. (#22, 0-5 시제품)
 ///
@@ -29,14 +30,31 @@ public final class OverlayEngine: BoostEngine {
     /// 지금 화면에 띄운 내용. nil이면 꺼짐이다.
     private(set) var shownFrame: OverlayFrame?
 
+    /// 켠 뒤 그린 횟수(처음 그리기 포함). `reset()`에서 0으로 돌아간다. (#26)
+    public private(set) var framesDrawn = 0
+    /// 켠 뒤 다시 그리려다 건너뛴 횟수(drawable을 얻지 못한 프레임 등). `reset()`에서 0으로 돌아간다. (#26)
+    public private(set) var framesSkipped = 0
+
+    /// 마지막 값 변경 시각과 마지막으로 그린 시각(`clock` 기준). 꺼져 있으면 nil.
+    private var redrawTimes: (changedAt: TimeInterval, lastDrawnAt: TimeInterval)?
+    private let clock: @MainActor () -> TimeInterval
+
     public convenience init(configuration: OverlayConfiguration = OverlayConfiguration()) {
-        self.init(configuration: configuration, system: WindowOverlaySystem())
+        self.init(configuration: configuration, system: WindowOverlaySystem(), clock: { CACurrentMediaTime() })
     }
 
-    /// 테스트는 가짜 system을 넣는다.
-    init(configuration: OverlayConfiguration, system: any OverlaySystem) {
+    /// 테스트는 가짜 system과 가짜 시계를 넣는다.
+    init(
+        configuration: OverlayConfiguration,
+        system: any OverlaySystem,
+        clock: @escaping @MainActor () -> TimeInterval = { CACurrentMediaTime() }
+    ) {
         self.configuration = configuration
         self.system = system
+        self.clock = clock
+        if configuration.redraw != .once {
+            system.onRefresh = { [weak self] in self?.refresh() }
+        }
     }
 
     /// 내장 디스플레이가 있으면 `.available`. 화면을 바꾸지 않는다.
@@ -81,6 +99,9 @@ public final class OverlayEngine: BoostEngine {
             throw error
         }
         shownFrame = frame
+        framesDrawn += 1
+        let now = clock()
+        redrawTimes = (changedAt: now, lastDrawnAt: now)
 
         // 4.4: k가 그 순간 가능한 headroom보다 크면 0-5에서는 기록만 한다.
         if let screen = system.builtInScreen(), factor > screen.edrCurrent {
@@ -91,6 +112,25 @@ public final class OverlayEngine: BoostEngine {
     public func reset() {
         system.hide()
         shownFrame = nil
+        redrawTimes = nil
+        framesDrawn = 0
+        framesSkipped = 0
+    }
+
+    /// 화면 갱신 신호를 받았을 때. 일정(`RedrawSchedule`)이 허락하면 마지막 내용을 다시 그린다.
+    /// 꺼져 있으면 아무것도 하지 않는다. 다시 그리기 실패는 건너뛰고 세며, 오류로 끄지 않는다.
+    private func refresh() {
+        guard let frame = shownFrame, let times = redrawTimes else { return }
+        let now = clock()
+        guard let interval = RedrawSchedule.interval(redraw: configuration.redraw, elapsed: now - times.changedAt),
+              now - times.lastDrawnAt >= interval
+        else { return }
+        if system.redraw(frame) {
+            framesDrawn += 1
+            redrawTimes?.lastDrawnAt = now
+        } else {
+            framesSkipped += 1
+        }
     }
 
     /// 목표 nit의 배율. 받는 범위(500–1000, 유한한 값) 밖이면 nil이다.

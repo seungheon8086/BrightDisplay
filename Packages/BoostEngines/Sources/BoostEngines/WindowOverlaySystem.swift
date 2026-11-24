@@ -19,6 +19,10 @@ final class WindowOverlaySystem: OverlaySystem {
     private var metalDevice: (any MTLDevice)?
     private var commandQueue: (any MTLCommandQueue)?
 
+    var onRefresh: (@MainActor () -> Void)?
+    private var displayLink: CADisplayLink?
+    private var refreshTarget: RefreshTarget?
+
     func builtInScreen() -> ScreenEDRValues? {
         Self.findBuiltInScreen().map(Self.edrValues)
     }
@@ -51,7 +55,7 @@ final class WindowOverlaySystem: OverlaySystem {
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
 
-        let layer = contentLayer ?? makeLayer(path: configuration.path, compositing: configuration.compositing)
+        let layer = contentLayer ?? makeLayer(configuration)
         if contentLayer == nil {
             contentLayer = layer
             let root: CALayer
@@ -84,9 +88,11 @@ final class WindowOverlaySystem: OverlaySystem {
             }
         }
         panel.orderFrontRegardless()
+        startRefreshing(on: screen)
     }
 
     func hide() {
+        stopRefreshing()
         guard let panel else {
             rootLayer = nil
             contentLayer = nil
@@ -99,6 +105,38 @@ final class WindowOverlaySystem: OverlaySystem {
         rootLayer = nil
         contentLayer = nil
         CATransaction.flush()  // 창 제거를 바로 WindowServer에 보낸다.
+    }
+
+    // MARK: - 다시 그리기 (#26)
+
+    /// 내장 화면의 화면 갱신 신호를 받기 시작한다. 처리기가 없으면(`once`) 만들지 않는다. 이미 있으면 그대로 둔다.
+    private func startRefreshing(on screen: NSScreen) {
+        guard displayLink == nil, let onRefresh else { return }
+        let target = RefreshTarget(handler: onRefresh)
+        let link = screen.displayLink(target: target, selector: #selector(RefreshTarget.fire))
+        link.add(to: .main, forMode: .common)
+        refreshTarget = target
+        displayLink = link
+    }
+
+    /// 신호를 멈춘다. 켜져 있지 않아도 안전하다.
+    private func stopRefreshing() {
+        displayLink?.invalidate()  // CADisplayLink는 target을 강하게 쥐므로 반드시 무효화한다.
+        displayLink = nil
+        refreshTarget = nil
+    }
+
+    func redraw(_ frame: OverlayFrame) -> Bool {
+        guard panel != nil, let layer = contentLayer else { return false }
+        if let metalLayer = layer as? CAMetalLayer {
+            // 새 drawable에 그리고 present한다. 얻지 못하면 건너뛴다.
+            return (try? renderMetal(frame, in: metalLayer, onPresented: nil)) != nil
+        }
+        // 새 CATransaction에서 배경색을 다시 넣는다.
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        return (try? drawColor(frame, in: layer)) != nil
     }
 
     // MARK: - 창
@@ -147,22 +185,26 @@ final class WindowOverlaySystem: OverlaySystem {
 
     // MARK: - 레이어
 
-    private func makeLayer(path: OverlayConfiguration.EDRPath, compositing: OverlayConfiguration.Compositing) -> CALayer {
+    private func makeLayer(_ configuration: OverlayConfiguration) -> CALayer {
         let layer: CALayer
-        switch path {
+        switch configuration.path {
         case .metal:
             let metalLayer = CAMetalLayer()
             metalLayer.pixelFormat = .rgba16Float
             metalLayer.wantsExtendedDynamicRangeContent = true
             metalLayer.colorspace = Self.extendedLinearSpace
             metalLayer.framebufferOnly = true
+            if configuration.redraw != .once {
+                // 다시 그리는 중에는 메인 스레드를 막지 않는다. drawable이 없으면 바로 nil을 받아 건너뛴다.
+                metalLayer.allowsNextDrawableTimeout = false
+            }
             layer = metalLayer
         case .layer:
             layer = CALayer()
             layer.preferredDynamicRange = .high
         }
         layer.isOpaque = false
-        switch compositing {
+        switch configuration.compositing {
         case .multiply: layer.compositingFilter = CIFilter(name: "CIMultiplyBlendMode")
         case .over: layer.compositingFilter = nil  // nil이면 source-over
         }
@@ -179,12 +221,21 @@ final class WindowOverlaySystem: OverlaySystem {
             metalDevice = MTLCreateSystemDefaultDevice()
             commandQueue = metalDevice?.makeCommandQueue()
         }
-        guard let device = metalDevice, let queue = commandQueue else {
+        guard let device = metalDevice, commandQueue != nil else {
             throw .systemFailure(reason: "Metal 장치를 만들지 못했다")
         }
         layer.device = device
         layer.drawableSize = CGSize(width: layer.bounds.width * scale, height: layer.bounds.height * scale)
+        try renderMetal(frame, in: layer, onPresented: onPresented)
+    }
 
+    /// 새 drawable 하나에 한 색으로 칠하고 present한다. 장치 준비와 크기 설정은 `drawMetal`이 한다.
+    private func renderMetal(
+        _ frame: OverlayFrame, in layer: CAMetalLayer, onPresented: (@Sendable () -> Void)?
+    ) throws(BoostEngineError) {
+        guard let queue = commandQueue else {
+            throw .systemFailure(reason: "Metal 명령 대기열이 없다")
+        }
         guard let drawable = layer.nextDrawable() else {
             throw .systemFailure(reason: "CAMetalLayer drawable을 얻지 못했다")
         }
@@ -240,5 +291,19 @@ final class WindowOverlaySystem: OverlaySystem {
             edrPotential: Double(screen.maximumPotentialExtendedDynamicRangeColorComponentValue),
             edrReference: Double(screen.maximumReferenceExtendedDynamicRangeColorComponentValue)
         )
+    }
+}
+
+/// `CADisplayLink`는 `@objc` 메서드를 가진 NSObject를 target으로 받는다. 신호를 처리기로 넘기는 얇은 껍데기다.
+@MainActor
+private final class RefreshTarget: NSObject {
+    private let handler: @MainActor () -> Void
+
+    init(handler: @escaping @MainActor () -> Void) {
+        self.handler = handler
+    }
+
+    @objc func fire() {
+        handler()
     }
 }

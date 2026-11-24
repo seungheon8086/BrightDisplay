@@ -4,7 +4,7 @@ import BoostEngines
 ///
 ///     overlay-lab [--path metal|layer] [--headroom unset|match] [--compositing multiply|over]
 ///                 [--area full|left] [--filter-on root|sublayer] [--reveal immediate|deferred]
-///                 [--inset 0|1] [--out <폴더>]
+///                 [--inset 0|1] [--redraw once|continuous|burst] [--out <폴더>]
 ///     overlay-lab patterns <폴더>
 enum LabInvocation: Equatable {
     case run(LabOptions)
@@ -26,9 +26,10 @@ extension LabInvocation {
     static let usage = """
         사용법:
           swift run overlay-lab [--path metal|layer] [--headroom unset|match] [--compositing multiply|over] [--area full|left]
-                                [--filter-on root|sublayer] [--reveal immediate|deferred] [--inset 0|1] [--out <폴더>]
+                                [--filter-on root|sublayer] [--reveal immediate|deferred] [--inset 0|1]
+                                [--redraw once|continuous|burst] [--out <폴더>]
           swift run overlay-lab patterns <폴더>
-        기본값: --path metal --headroom match --compositing multiply --area full --filter-on root --reveal immediate --inset 0
+        기본값: --path metal --headroom match --compositing multiply --area full --filter-on root --reveal immediate --inset 0 --redraw once
         --out 기본값: ~/bright-data/overlay-lab/<YYYYMMDD-HHMMSS>/
         """
 
@@ -47,7 +48,7 @@ extension LabInvocation {
         var index = 0
         while index < arguments.count {
             let name = arguments[index]
-            guard ["--path", "--headroom", "--compositing", "--area", "--filter-on", "--reveal", "--inset", "--out"].contains(name) else {
+            guard ["--path", "--headroom", "--compositing", "--area", "--filter-on", "--reveal", "--inset", "--redraw", "--out"].contains(name) else {
                 return .failure(UsageError(description: "모르는 인자: \(name)"))
             }
             guard index + 1 < arguments.count else {
@@ -79,6 +80,9 @@ extension LabInvocation {
             case "--inset":
                 guard let inset = OverlayConfiguration.inset(argument: value) else { return invalid(name, value) }
                 options.configuration.inset = inset
+            case "--redraw":
+                guard let redraw = OverlayConfiguration.Redraw(rawValue: value) else { return invalid(name, value) }
+                options.configuration.redraw = redraw
             default:  // --out
                 options.outputFolder = value
             }

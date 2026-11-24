@@ -58,6 +58,16 @@ public struct OverlayConfiguration: Sendable, Equatable {
         case deferred
     }
 
+    /// 켜져 있는 동안 같은 내용을 다시 그리는 방법. 다시 그리지 않으면 필터가 풀린다는 공개 보고를 시험한다. (#26)
+    public enum Redraw: String, Sendable, Equatable, CaseIterable {
+        /// 값을 바꿀 때만 그린다(0-5 동작 그대로).
+        case once
+        /// 켜진 동안 화면 갱신마다 다시 그린다.
+        case continuous
+        /// 값을 바꾼 뒤 0.5초는 화면 갱신마다, 그 뒤에는 4Hz로 다시 그린다.
+        case burst
+    }
+
     public var path: EDRPath
     public var headroom: HeadroomMode
     public var compositing: Compositing
@@ -69,9 +79,10 @@ public struct OverlayConfiguration: Sendable, Equatable {
     public var reveal: Reveal
     /// true이면 창을 덮는 범위(`area`)보다 가장자리마다 1pt씩 작게 만든다. 흰 화면 원인 후보 3 시험용
     public var inset: Bool
+    public var redraw: Redraw
 
     /// 기본값: Metal 레이어, `contentsHeadroom` = k, 곱하기, 화면 전체, 배율 k (#22 Claude 제안 1).
-    /// `filterOn`, `reveal`, `inset`의 기본값은 시험 옵션을 넣기 전의 동작 그대로다.
+    /// `filterOn`, `reveal`, `inset`, `redraw`의 기본값은 시험 옵션을 넣기 전의 동작 그대로다.
     public init(
         path: EDRPath = .metal,
         headroom: HeadroomMode = .match,
@@ -80,7 +91,8 @@ public struct OverlayConfiguration: Sendable, Equatable {
         content: Content = .factor,
         filterOn: FilterTarget = .root,
         reveal: Reveal = .immediate,
-        inset: Bool = false
+        inset: Bool = false,
+        redraw: Redraw = .once
     ) {
         self.path = path
         self.headroom = headroom
@@ -90,5 +102,6 @@ public struct OverlayConfiguration: Sendable, Equatable {
         self.filterOn = filterOn
         self.reveal = reveal
         self.inset = inset
+        self.redraw = redraw
     }
 }

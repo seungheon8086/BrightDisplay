@@ -23,6 +23,8 @@ final class Lab {
     private var sampleTimer: Timer?
     /// 켜져 있으면 목표 nit와 내용. 엔진에 성공한 호출로만 바뀐다.
     private var current: (targetNits: Double, content: OverlayConfiguration.Content)?
+    /// 지난 sample 때의 엔진 카운터. 1초 동안 그린·건너뛴 횟수를 구하는 기준이다.
+    private var lastSampleCounts = (drawn: 0, skipped: 0)
 
     init(engine: OverlayEngine, log: EventLogFile) {
         self.engine = engine
@@ -88,7 +90,7 @@ final class Lab {
         }
 
         let pid = ProcessInfo.processInfo.processIdentifier
-        record(.start, detail: "pid=\(pid) probe=available out=\(log.url.path)")
+        record(.start, detail: "pid=\(pid) probe=available redraw=\(configuration.redraw.rawValue) out=\(log.url.path)")
         Console.line("""
             overlay-lab 시작 (pid \(pid))
             기록: \(log.url.path)
@@ -216,12 +218,13 @@ final class Lab {
     /// 켜짐 상태를 바꾸고, 켜진 동안만 1초마다 sample을 기록한다.
     private func setCurrent(_ value: (targetNits: Double, content: OverlayConfiguration.Content)?) {
         current = value
+        if value == nil { lastSampleCounts = (0, 0) }  // 엔진 reset이 카운터를 0으로 돌린다.
         if value == nil {
             sampleTimer?.invalidate()
             sampleTimer = nil
         } else if sampleTimer == nil {
             sampleTimer = Timer.scheduledTimer(withTimeInterval: Self.sampleSeconds, repeats: true) { [self] _ in
-                MainActor.assumeIsolated { recordState(.sample) }
+                MainActor.assumeIsolated { recordSample() }
             }
         }
     }
@@ -229,13 +232,21 @@ final class Lab {
     // MARK: - 기록
 
     /// 현재 상태(켜져 있으면 목표 nit·배율·내용)와 NSScreen 값을 기록한다.
-    private func recordState(_ event: LabEvent) {
+    private func recordState(_ event: LabEvent, detail: String = "") {
         guard let current else {
             record(event, detail: "꺼짐")
             return
         }
         record(event, targetNits: current.targetNits, factor: current.targetNits / Self.sliderNits,
-               content: current.content, overlayOn: true)
+               content: current.content, detail: detail, overlayOn: true)
+    }
+
+    /// 1초마다. 지난 1초 동안 그린 횟수와 건너뛴 횟수를 detail 맨 앞에 쓴다(`draws=N skipped=M`).
+    private func recordSample() {
+        let counts = (drawn: engine.framesDrawn, skipped: engine.framesSkipped)
+        let detail = "draws=\(counts.drawn - lastSampleCounts.drawn) skipped=\(counts.skipped - lastSampleCounts.skipped)"
+        lastSampleCounts = counts
+        recordState(.sample, detail: detail)
     }
 
     /// 한 줄을 바로 쓴다. NSScreen 값은 쓰는 순간에 읽는다. 쓰기가 실패하면 reset 후 종료한다(기록 없는 측정을 막는다).
@@ -279,7 +290,7 @@ final class Lab {
         "path \(configuration.path.rawValue), headroom \(configuration.headroom.rawValue), "
             + "compositing \(configuration.compositing.rawValue), area \(configuration.area.rawValue), "
             + "filter-on \(configuration.filterOn.rawValue), reveal \(configuration.reveal.rawValue), "
-            + "inset \(configuration.insetArgument)"
+            + "inset \(configuration.insetArgument), redraw \(configuration.redraw.rawValue)"
     }
 
     static func describe(_ error: BoostEngineError) -> String {

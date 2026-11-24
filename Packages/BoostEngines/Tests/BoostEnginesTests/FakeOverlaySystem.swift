@@ -12,6 +12,15 @@ final class FakeOverlaySystem: OverlaySystem {
     private(set) var displayed: OverlayFrame?
     private(set) var showCount = 0
     private(set) var hideCount = 0
+    /// 다시 그리기 횟수. 정하면 redraw가 false(건너뜀)를 돌려준다.
+    private(set) var redrawCount = 0
+    var redrawSucceeds = true
+    var onRefresh: (@MainActor () -> Void)?
+
+    /// 화면 갱신 신호 하나를 흉내 낸다. 진짜와 달리 꺼진 뒤에도 처리기를 부른다(엔진이 스스로 멈추는지 보려고).
+    func simulateRefresh() {
+        onRefresh?()
+    }
 
     func builtInScreen() -> ScreenEDRValues? { screen }
 
@@ -19,6 +28,12 @@ final class FakeOverlaySystem: OverlaySystem {
         showCount += 1
         if let showError { throw showError }
         displayed = frame
+    }
+
+    func redraw(_ frame: OverlayFrame) -> Bool {
+        guard redrawSucceeds else { return false }
+        redrawCount += 1
+        return true
     }
 
     func hide() {

@@ -13,7 +13,7 @@ struct EventRowTests {
     @Test("헤더는 Issue의 열 순서다")
     func header() {
         #expect(EventRow.header == "time,event,target_nits,factor,edr_path,headroom_mode,compositing,area,"
-            + "filter_on,reveal,inset,content,screen_edr_current,screen_edr_potential,screen_edr_reference,detail")
+            + "filter_on,reveal,inset,redraw,content,screen_edr_current,screen_edr_potential,screen_edr_reference,detail")
     }
 
     @Test("모든 칸을 채운 줄")
@@ -24,7 +24,7 @@ struct EventRowTests {
             screen: ScreenEDR(current: 1.2, potential: 16, reference: 0), detail: "메모"
         )
         #expect(row.line(formatter: formatter)
-            == "2026-11-24T14:30:05.250+09:00,apply,625.0,1.25,metal,match,multiply,full,root,immediate,0,factor,1.2,16.0,0.0,메모")
+            == "2026-11-24T14:30:05.250+09:00,apply,625.0,1.25,metal,match,multiply,full,root,immediate,0,once,factor,1.2,16.0,0.0,메모")
     }
 
     @Test("시험 옵션 열은 설정 값을 그대로 쓴다")
@@ -32,14 +32,14 @@ struct EventRowTests {
         let configuration = OverlayConfiguration(filterOn: .sublayer, reveal: .deferred, inset: true)
         let row = EventRow(time: time, event: .reset, configuration: configuration)
         #expect(row.line(formatter: formatter)
-            == "2026-11-24T14:30:05.250+09:00,reset,,,metal,match,multiply,full,sublayer,deferred,1,,,,,")
+            == "2026-11-24T14:30:05.250+09:00,reset,,,metal,match,multiply,full,sublayer,deferred,1,once,,,,,")
     }
 
     @Test("값이 없는 칸은 빈 칸, 설정 열은 늘 채운다")
     func emptyColumns() {
         let configuration = OverlayConfiguration(path: .layer, headroom: .unset, compositing: .over, area: .left)
         let row = EventRow(time: time, event: .reset, configuration: configuration)
-        #expect(row.line(formatter: formatter) == "2026-11-24T14:30:05.250+09:00,reset,,,layer,unset,over,left,root,immediate,0,,,,,")
+        #expect(row.line(formatter: formatter) == "2026-11-24T14:30:05.250+09:00,reset,,,layer,unset,over,left,root,immediate,0,once,,,,,")
     }
 
     @Test("사건 이름: Issue 목록, Claude 제안 3·4, note")
@@ -57,6 +57,13 @@ struct EventRowTests {
         #expect(OverlayConfiguration.Reveal.allCases.map(\.rawValue) == ["immediate", "deferred"])
         #expect(OverlayConfiguration().insetArgument == "0")
         #expect(OverlayConfiguration(inset: true).insetArgument == "1")
+    }
+
+    @Test("redraw 열은 inset 다음에 설정 값을 그대로 쓴다")
+    func redrawColumn() {
+        let row = EventRow(time: time, event: .sample, configuration: OverlayConfiguration(redraw: .burst), detail: "draws=3 skipped=0")
+        #expect(row.line(formatter: formatter)
+            == "2026-11-24T14:30:05.250+09:00,sample,,,metal,match,multiply,full,root,immediate,0,burst,,,,,draws=3 skipped=0")
     }
 
     @Test("NaN·∞는 Python float()가 읽는 nan, inf, -inf로 쓴다")

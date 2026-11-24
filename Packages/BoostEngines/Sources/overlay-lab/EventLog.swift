@@ -25,7 +25,7 @@ struct ScreenEDR: Equatable {
 struct EventRow: Equatable {
     static let columns = [
         "time", "event", "target_nits", "factor",
-        "edr_path", "headroom_mode", "compositing", "area", "filter_on", "reveal", "inset", "content",
+        "edr_path", "headroom_mode", "compositing", "area", "filter_on", "reveal", "inset", "redraw", "content",
         "screen_edr_current", "screen_edr_potential", "screen_edr_reference",
         "detail",
     ]
@@ -55,6 +55,7 @@ struct EventRow: Equatable {
             configuration.filterOn.rawValue,
             configuration.reveal.rawValue,
             configuration.insetArgument,
+            configuration.redraw.rawValue,
             content?.rawValue ?? "",
             Self.number(screen?.current),
             Self.number(screen?.potential),
