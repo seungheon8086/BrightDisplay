@@ -12,8 +12,9 @@ final class FakeOverlaySystem: OverlaySystem {
     private(set) var displayed: OverlayFrame?
     private(set) var showCount = 0
     private(set) var hideCount = 0
-    /// 다시 그리기 횟수. 정하면 redraw가 false(건너뜀)를 돌려준다.
+    /// 다시 그리기 횟수
     private(set) var redrawCount = 0
+    /// false로 정하면 redraw가 false(건너뜀)를 돌려준다.
     var redrawSucceeds = true
     var onRefresh: (@MainActor () -> Void)?
 

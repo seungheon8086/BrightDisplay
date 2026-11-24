@@ -18,6 +18,10 @@ final class WindowOverlaySystem: OverlaySystem {
     private var windowGeneration = 0
     private var metalDevice: (any MTLDevice)?
     private var commandQueue: (any MTLCommandQueue)?
+    /// 화면에 아직 나가지 않은 drawable 수. 메인 액터에서만 바꾼다.
+    private var drawablesInFlight = 0
+    /// 창을 닫을 때마다 1 늘린다. 닫기 전에 보낸 drawable의 늦은 신호가 새 수를 깎지 않게 한다.
+    private var drawableGeneration = 0
 
     var onRefresh: (@MainActor () -> Void)?
     private var displayLink: CADisplayLink?
@@ -93,6 +97,8 @@ final class WindowOverlaySystem: OverlaySystem {
 
     func hide() {
         stopRefreshing()
+        drawableGeneration += 1
+        drawablesInFlight = 0
         guard let panel else {
             rootLayer = nil
             contentLayer = nil
@@ -129,7 +135,9 @@ final class WindowOverlaySystem: OverlaySystem {
     func redraw(_ frame: OverlayFrame) -> Bool {
         guard panel != nil, let layer = contentLayer else { return false }
         if let metalLayer = layer as? CAMetalLayer {
-            // 새 drawable에 그리고 present한다. 얻지 못하면 건너뛴다.
+            // nextDrawable()은 drawable이 없으면 최대 1초 메인 스레드를 막는다.
+            // 나가지 않은 drawable이 (최대 개수 - 1)개 이상이면 부르지 않고 건너뛴다.
+            guard drawablesInFlight < metalLayer.maximumDrawableCount - 1 else { return false }
             return (try? renderMetal(frame, in: metalLayer, onPresented: nil)) != nil
         }
         // 새 CATransaction에서 배경색을 다시 넣는다.
@@ -194,10 +202,6 @@ final class WindowOverlaySystem: OverlaySystem {
             metalLayer.wantsExtendedDynamicRangeContent = true
             metalLayer.colorspace = Self.extendedLinearSpace
             metalLayer.framebufferOnly = true
-            if configuration.redraw != .once {
-                // 다시 그리는 중에는 메인 스레드를 막지 않는다. drawable이 없으면 바로 nil을 받아 건너뛴다.
-                metalLayer.allowsNextDrawableTimeout = false
-            }
             layer = metalLayer
         case .layer:
             layer = CALayer()
@@ -253,11 +257,20 @@ final class WindowOverlaySystem: OverlaySystem {
             throw .systemFailure(reason: "Metal 명령 버퍼를 만들지 못했다")
         }
         encoder.endEncoding()
-        if let onPresented {
-            drawable.addPresentedHandler { _ in onPresented() }
+        drawablesInFlight += 1
+        let generation = drawableGeneration
+        drawable.addPresentedHandler { [weak self] _ in
+            // 어느 스레드에서 불릴지 모르므로 상태는 메인 액터에서 바꾼다.
+            Task { @MainActor in self?.drawablePresented(generation: generation) }
+            onPresented?()
         }
         buffer.present(drawable)
         buffer.commit()
+    }
+
+    private func drawablePresented(generation: Int) {
+        guard generation == drawableGeneration else { return }
+        drawablesInFlight = max(0, drawablesInFlight - 1)
     }
 
     /// (나) Core Animation: headroom 태그(= k)가 붙은 배경색으로 그린다.
