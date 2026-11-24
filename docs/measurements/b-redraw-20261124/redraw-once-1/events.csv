@@ -1,0 +1,585 @@
+time,event,target_nits,factor,edr_path,headroom_mode,compositing,area,filter_on,reveal,inset,redraw,content,screen_edr_current,screen_edr_potential,screen_edr_reference,detail
+2026-11-24T15:14:16.882+09:00,start,,,metal,match,multiply,left,root,immediate,0,once,,1.2000000476837158,16.0,0.0,pid=27325 probe=available redraw=once out=/Users/seungheon/bright-data/overlay-lab/redraw-once-1/events.csv
+2026-11-24T15:14:35.117+09:00,apply,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2000000476837158,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.143+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2001557350158691,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.157+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.20035982131958,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.163+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2005641460418701,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.171+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.200768232345581,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.180+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.200972557067871,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.188+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2011767625808716,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.197+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2013810873031616,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.205+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2015855312347412,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.214+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2017898559570312,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.223+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2019942998886108,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.231+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2021987438201904,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.239+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2024033069610596,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.247+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2026078701019287,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.258+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2028124332427979,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.259+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.203016996383667,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.272+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2032215595245361,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.280+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2034262418746948,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.288+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2036309242248535,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.301+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2038358449935913,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.304+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.20404052734375,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.313+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2042453289031982,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.322+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.204450249671936,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.331+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2046550512313843,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.338+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.204859972000122,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.347+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2050648927688599,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.354+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2052699327468872,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.364+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.205474853515625,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.372+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.205680012702942,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.380+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2058851718902588,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.388+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2060902118682861,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.397+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2062954902648926,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.405+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.20650053024292,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.414+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2067058086395264,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.422+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2069110870361328,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.430+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2071163654327393,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.438+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2073216438293457,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.446+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2075271606445312,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.455+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2077325582504272,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.465+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2079379558563232,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.472+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2081433534622192,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.480+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2083489894866943,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.488+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2085545063018799,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.497+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2087600231170654,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.505+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2089656591415405,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.514+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2091712951660156,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.522+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2093770503997803,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.530+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.209582805633545,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.538+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.20978844165802,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.547+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2099943161010742,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.554+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2102001905441284,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.564+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2104060649871826,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.573+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2106118202209473,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.581+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2108176946640015,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.589+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2110236883163452,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.598+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.211229681968689,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.607+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2114357948303223,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.615+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.211641788482666,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.622+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2118480205535889,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.630+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2120541334152222,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.639+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2122602462768555,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.647+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2124664783477783,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.656+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2126728296279907,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.664+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2128790616989136,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.673+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.213085412979126,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.681+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2132916450500488,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.690+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2134981155395508,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.698+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2137044668197632,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.706+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2139109373092651,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.718+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2141175270080566,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.722+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2143239974975586,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.730+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.21453058719635,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.738+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2147371768951416,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.767+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2153571844100952,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.783+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2157707214355469,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.784+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2158739566802979,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.803+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2162877321243286,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.808+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2164946794509888,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.816+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2167015075683594,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.825+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.216908574104309,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.833+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2171155214309692,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.841+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.217322587966919,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.850+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2175296545028687,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.858+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.217736840248108,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.866+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2179439067840576,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.877+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2181510925292969,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.883+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2183582782745361,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.892+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2185654640197754,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.900+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2187727689743042,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.908+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.218980073928833,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.916+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2191874980926514,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.925+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2193949222564697,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.933+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.219602346420288,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.942+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2198097705841064,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.949+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2200171947479248,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.959+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2202247381210327,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.967+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2204322814941406,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.975+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.220639944076538,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.983+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2208476066589355,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:35.991+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.221055269241333,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.000+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.22126305103302,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.008+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2214707136154175,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.016+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2216784954071045,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.025+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2218862771987915,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.033+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.222094178199768,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.041+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.222301959991455,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.050+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2225099802017212,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.059+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2227178812026978,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.066+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2229259014129639,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.076+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2231340408325195,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.084+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.223341941833496,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.092+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2235500812530518,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.100+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2237582206726074,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.109+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.223966360092163,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.115+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2241744995117188,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.118+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2241744995117188,16.0,0.0,draws=1 skipped=0; k > NSScreen EDR current
+2026-11-24T15:14:36.126+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2243828773498535,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.133+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2245911359786987,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.144+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.224799394607544,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.150+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2250077724456787,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.158+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2252161502838135,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.166+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2254245281219482,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.174+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.225632905960083,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.182+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2258415222167969,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.191+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2260499000549316,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.199+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2262585163116455,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.208+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.226467251777649,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.217+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2266757488250732,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.226+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2268844842910767,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.232+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.22709321975708,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.242+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2273019552230835,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.249+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.227510690689087,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.258+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2277195453643799,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.266+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2279284000396729,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.274+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2281372547149658,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.283+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2283461093902588,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.290+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2285550832748413,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.300+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2287640571594238,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.307+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2289730310440063,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.316+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2291820049285889,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.326+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2293912172317505,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.332+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2296003103256226,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.341+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2298095226287842,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.350+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2300186157226562,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.357+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2302279472351074,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.366+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.230437159538269,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.374+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2306464910507202,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.382+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2308557033538818,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.391+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2310651540756226,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.400+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2312746047973633,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.407+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.231484055519104,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.417+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2316935062408447,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.426+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.231903076171875,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.433+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2321126461029053,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.440+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2323222160339355,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.450+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2325317859649658,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.457+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2327414751052856,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.467+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2329511642456055,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.476+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2331608533859253,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.483+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2333705425262451,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.491+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.233580470085144,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.499+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2337902784347534,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.508+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2340002059936523,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.517+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2342100143432617,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.524+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2344200611114502,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.533+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2346299886703491,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.541+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2348400354385376,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.549+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2350499629974365,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.558+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2352601289749146,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.566+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2354702949523926,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.574+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2356804609298706,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.583+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2358906269073486,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.592+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2361009120941162,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.600+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2363111972808838,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.609+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2365214824676514,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.617+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.236731767654419,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.624+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.236942172050476,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.633+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2371525764465332,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.641+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2373629808425903,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.650+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2375733852386475,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.657+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2377840280532837,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.666+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2379945516586304,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.674+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2382051944732666,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.683+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2384157180786133,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.692+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.238626480102539,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.699+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2388371229171753,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.709+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.239047884941101,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.717+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2392585277557373,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.726+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2394694089889526,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.734+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.239680290222168,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.741+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2398911714553833,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.750+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2401020526885986,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.757+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2403130531311035,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.766+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2405240535736084,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.776+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2407350540161133,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.782+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2409460544586182,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.791+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2411571741104126,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.799+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.241368293762207,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.807+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2415794134140015,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.816+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.241790533065796,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.824+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2420018911361694,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.833+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2422131299972534,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.842+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.242424488067627,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.849+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2426358461380005,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.857+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.242847204208374,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.866+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2430585622787476,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.875+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2432700395584106,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.882+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2434816360473633,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.891+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2436929941177368,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.899+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2439045906066895,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.908+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.244116187095642,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.916+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2443279027938843,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.924+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.244539499282837,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.933+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.244751214981079,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.941+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2449629306793213,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.949+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.245174765586853,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.958+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2453864812850952,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.967+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.245598316192627,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.974+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2458105087280273,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.983+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2460222244262695,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.991+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2462341785430908,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:36.999+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.246446132659912,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:37.007+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.246658205986023,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:37.016+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2468701601028442,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:37.024+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2470823526382446,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:37.033+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2472944259643555,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:37.041+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2475066184997559,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:37.050+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2477188110351562,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:37.058+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2479310035705566,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:37.065+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2481433153152466,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:37.074+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2483556270599365,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:37.083+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.248568058013916,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:37.091+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.248780369758606,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:37.100+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2489928007125854,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:37.109+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.2492053508758545,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:37.116+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.249417781829834,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:37.118+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.249417781829834,16.0,0.0,draws=0 skipped=0; k > NSScreen EDR current
+2026-11-24T15:14:37.124+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.249630331993103,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:37.133+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.249842882156372,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:14:37.141+09:00,screen_params,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,
+2026-11-24T15:14:38.118+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:14:39.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:14:40.118+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:14:40.976+09:00,note,,,metal,match,multiply,left,root,immediate,0,once,,1.25,16.0,0.0,white
+2026-11-24T15:14:41.118+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:14:42.118+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:14:43.118+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:14:44.118+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:14:45.117+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:14:46.118+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:14:47.118+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:14:48.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:14:49.118+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:14:50.118+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:14:51.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:14:52.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:14:53.118+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:14:54.118+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:14:55.118+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:14:56.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:14:57.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:14:58.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:14:59.118+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:00.118+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:01.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:02.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:03.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:04.118+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:05.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:06.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:07.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:08.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:09.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:10.118+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:11.118+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:12.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:13.118+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:14.118+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:15.118+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:16.118+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:17.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:18.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:19.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:20.118+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:21.118+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:22.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:23.118+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:24.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:25.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:26.118+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:27.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:28.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:29.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:30.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:31.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:32.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:33.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:34.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:35.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:36.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:37.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:38.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:39.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:40.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:41.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:42.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:43.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:44.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:45.118+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:46.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:47.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:48.120+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:49.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:50.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:51.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:52.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:53.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:54.118+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:55.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:56.118+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:57.118+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:58.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:15:59.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:16:00.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:16:01.118+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:16:02.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:16:03.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:16:03.280+09:00,note,,,metal,match,multiply,left,root,immediate,0,once,,1.25,16.0,0.0,white
+2026-11-24T15:16:04.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:16:05.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:16:06.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:16:07.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:16:08.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:16:09.119+09:00,sample,625.0,1.25,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:16:09.373+09:00,apply,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.25,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.393+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.2541327476501465,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.406+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.2590545415878296,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.416+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.261522650718689,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.424+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.2639954090118408,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.433+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.2664732933044434,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.443+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.268955945968628,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.450+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.2714433670043945,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.458+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.2739357948303223,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.469+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.2764328718185425,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.474+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.2789350748062134,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.483+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.2814421653747559,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.492+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.28395414352417,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.503+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.286470890045166,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.509+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.2889927625656128,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.518+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.2915195226669312,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.525+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.2940512895584106,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.536+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.2965879440307617,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.541+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.299129605293274,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.550+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.3016761541366577,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.560+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.3042277097702026,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.567+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.3067842721939087,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.575+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.3093459606170654,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.585+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.3119126558303833,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.593+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.3144843578338623,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.601+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.3170610666275024,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.608+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.3196427822113037,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.618+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.3222296237945557,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.626+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.3248215913772583,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.633+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.327418565750122,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.641+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.330020546913147,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.651+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.332627773284912,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.657+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.335240125656128,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.666+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.3378574848175049,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.676+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.3404799699783325,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.683+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.34310781955719,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.692+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.345740556716919,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.700+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.3483785390853882,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.709+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.351021647453308,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.717+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.3536701202392578,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.725+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.3563237190246582,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.733+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.3589823246002197,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.742+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.3616464138031006,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.750+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.3643155097961426,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.759+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.3669898509979248,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.767+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.3696695566177368,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.774+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.372354507446289,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.783+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.375044584274292,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.791+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.3777400255203247,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.800+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.3804407119750977,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.809+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.3831467628479004,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.816+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.3858580589294434,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.824+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.3885747194290161,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.834+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.391296625137329,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.843+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.3940240144729614,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.852+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.396756649017334,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.859+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.3994946479797363,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.868+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.4022380113601685,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.874+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.4049866199493408,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.883+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.407740831375122,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.893+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.410500407218933,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.899+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.413265347480774,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.909+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.416035771369934,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.916+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.418811559677124,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.925+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.4215927124023438,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.934+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.4243793487548828,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.942+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.4271714687347412,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.951+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.4299691915512085,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.958+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.4327722787857056,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.968+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.435580849647522,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.976+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.4383949041366577,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.984+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.441214680671692,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.992+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.4440398216247559,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:09.999+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.4468704462051392,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.010+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.4497066736221313,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.016+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.4525485038757324,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.025+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.4553958177566528,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.034+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.4582488536834717,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.042+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.4611072540283203,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.050+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.4639713764190674,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.059+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.466841220855713,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.067+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.4697165489196777,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.075+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.472597599029541,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.083+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.4754842519760132,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.092+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.4783765077590942,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.101+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.4812744855880737,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.107+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.4841783046722412,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.118+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.487087607383728,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.119+09:00,sample,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.487087607383728,16.0,0.0,draws=1 skipped=0; k > NSScreen EDR current
+2026-11-24T15:16:10.124+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.4900027513504028,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.134+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.4929234981536865,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.142+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.4958499670028687,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.150+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.4987821578979492,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.159+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.5017201900482178,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.166+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.5046639442443848,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.176+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.5076135396957397,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.183+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.5105688571929932,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.192+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.513529896736145,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.200+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.5164968967437744,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.212+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.5194696187973022,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.219+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.5224480628967285,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.224+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.5254324674606323,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.233+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.5284227132797241,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.241+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.531418800354004,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.252+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.5344208478927612,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.258+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.537428617477417,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.266+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.5404424667358398,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.274+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.5434620380401611,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.283+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.5464876890182495,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.292+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.5495191812515259,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.300+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.5525566339492798,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.309+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.5556000471115112,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.316+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.5586494207382202,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.325+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.5617047548294067,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.333+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.5647660493850708,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.343+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.567833423614502,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.351+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.5709067583084106,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.358+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.5739860534667969,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.366+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.5770715475082397,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.376+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.5801630020141602,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.384+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.583260416984558,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.392+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.5863640308380127,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.401+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.5894737243652344,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.407+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.5925896167755127,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.416+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.5957114696502686,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.425+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.598839521408081,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.433+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.6019736528396606,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.442+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.6051138639450073,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.451+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.6082602739334106,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.459+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.6114128828048706,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.468+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.6145716905593872,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.474+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.6177366971969604,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.484+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.6209077835083008,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.493+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.6240851879119873,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.499+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.6272687911987305,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.507+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.6304587125778198,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.517+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.6336548328399658,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.524+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.636857271194458,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.533+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.6400659084320068,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.541+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.6432808637619019,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.550+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.6465020179748535,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.558+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.649729609489441,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.566+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.652963399887085,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.576+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.6562037467956543,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.583+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.6594502925872803,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.592+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.662703275680542,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.599+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.6659624576568604,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.609+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.669228196144104,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.616+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.6725003719329834,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.625+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.675778865814209,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.633+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.6790639162063599,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.641+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.682355284690857,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.650+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.6856532096862793,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.659+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.6889573335647583,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.667+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.6922682523727417,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.675+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.6955853700637817,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.684+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.6989092826843262,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.692+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.7022395133972168,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.700+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.7055763006210327,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.708+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.7089197635650635,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.718+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.71226966381073,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.726+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.7156261205673218,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.733+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.7189891338348389,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.742+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.7223589420318604,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.750+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.725735068321228,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.759+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.7291178703308105,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.768+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.7325074672698975,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.775+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.7359036207199097,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.783+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.7393064498901367,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.793+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.7427159547805786,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.800+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.7461321353912354,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.809+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.749554991722107,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.816+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.752984642982483,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.824+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.7564208507537842,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.833+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.7598639726638794,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.842+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.7633137702941895,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.851+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.7667701244354248,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.859+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.7702335119247437,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.867+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.773703694343567,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.876+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.777180552482605,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.884+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.780664324760437,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.891+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.7841547727584839,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.901+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.7876522541046143,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.910+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.791156530380249,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.916+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.7946677207946777,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.924+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.7981855869293213,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.933+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.801710605621338,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.942+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.8052423000335693,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.950+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.8087810277938843,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.958+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.8123267889022827,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.969+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.8158793449401855,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.974+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.8194389343261719,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.984+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.8230055570602417,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:10.991+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.8265790939331055,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.000+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.8301595449447632,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.007+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.833747148513794,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.016+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.8373417854309082,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.024+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.8409435749053955,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.034+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.8445521593093872,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.041+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.848167896270752,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.049+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.8517909049987793,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.058+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.8554209470748901,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.067+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.8590580224990845,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.075+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.8627022504806519,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.083+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.8663536310195923,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.091+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.8700121641159058,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.100+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.8736778497695923,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.109+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.8773506879806519,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.117+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.881030797958374,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.118+09:00,sample,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.881030797958374,16.0,0.0,draws=0 skipped=0; k > NSScreen EDR current
+2026-11-24T15:16:11.125+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.8847180604934692,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.133+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.8884124755859375,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.141+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.892114281654358,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.150+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.8958234786987305,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.158+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.8995397090911865,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.167+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.9032632112503052,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.174+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.906994104385376,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.184+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.910732388496399,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.192+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.914477825164795,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.200+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.918230652809143,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.209+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.921990990638733,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.217+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.9257586002349854,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.224+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.9295334815979004,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.234+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.9333158731460571,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.242+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.937105655670166,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.250+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.9409029483795166,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.258+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.9447075128555298,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.268+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.9485197067260742,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.274+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.9523392915725708,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.283+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.9561662673950195,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.292+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.9600008726119995,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.300+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.9638429880142212,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.309+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.9676926136016846,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.316+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.9715498685836792,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.325+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.9754146337509155,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.333+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.979286789894104,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.342+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.9831668138504028,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.350+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.9870542287826538,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.359+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.9909495115280151,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.367+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.9948523044586182,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.376+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,1.998762607574463,16.0,0.0,k > NSScreen EDR current
+2026-11-24T15:16:11.383+09:00,screen_params,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,2.0,16.0,0.0,
+2026-11-24T15:16:12.119+09:00,sample,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,2.0,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:16:13.119+09:00,sample,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,2.0,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:16:13.632+09:00,note,,,metal,match,multiply,left,root,immediate,0,once,,2.0,16.0,0.0,white
+2026-11-24T15:16:14.119+09:00,sample,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,2.0,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:16:15.119+09:00,sample,1000.0,2.0,metal,match,multiply,left,root,immediate,0,once,factor,2.0,16.0,0.0,draws=0 skipped=0
+2026-11-24T15:16:15.423+09:00,reset,,,metal,match,multiply,left,root,immediate,0,once,,2.0,16.0,0.0,off
+2026-11-24T15:16:26.127+09:00,hotkey,,,metal,match,multiply,left,root,immediate,0,once,,2.0,16.0,0.0,⌃⌥⌘B → reset 후 종료(코드 3)
