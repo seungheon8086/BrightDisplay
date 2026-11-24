@@ -42,6 +42,10 @@ struct RegistrySource: Source {
             "IOMFBBrightnessLevel", "BLNitsCap", "limit_max_physical_brightness", "Brightness_Scale",
             "brightnessCorrection", "brightnessCorrectionB", "IOMFBBrightnessCompensationEnable",
             "AmbientBrightness", "IOMFBIndicatorNitsCap", "IOMFBIndicatorBrightnessNits",
+            "IOMFBBrightnessLevelIDAC", "IOMFBBrightnessLevelMA", "BLMPLimitCfg", "IOMFBDigitalDimmingLevel",
+            "BLMVLEDManual",
+            // 패널 온도 보정(P2): 읽기만 한다.
+            "IOMFBTemperatureCompensationEnable", "DisableTempComp", "PDCGlobalTemp", "set0DTempSensorValue",
         ].map(Key.exact)),
         (.backlightDriver, [.exact("IODisplayParameters")]),
     ]

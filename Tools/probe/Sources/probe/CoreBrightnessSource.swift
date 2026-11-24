@@ -17,6 +17,7 @@ struct CoreBrightnessSource: Source {
         "Display.DisplayNitsKey",
         "Display.NitsPhysical",
         "Display.BrightnessLimit",
+        "Display.DisplayBrightnessCap",
         "Display.AppliedCompensations.HarmonyComp",
         "Display.AppliedCompensations.HarmonyEnabled",
         "Display.AppliedCompensations.BLRComp",
@@ -40,6 +41,8 @@ struct CoreBrightnessSource: Source {
         "BrightnessControlCapabilities.MaxNits",
         "BrightnessControlCapabilities.MinNits",
         "BrightnessControlCapabilities.NitsToUserBrightnessTable",
+        "BrightnessControlCapabilities.ThermalMitigation",
+        "BrightnessControlCapabilities.ThermalMitigationMinCap",
         "Display.Slider",
     ].map(propertyPath)
 
