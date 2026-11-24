@@ -1,6 +1,6 @@
 # D 엔진(백라이트 직접 제어) 공개 자료 (0단계 0-4)
 
-확인 날짜: 2026-11-19 (원 보고서 2026-11-19 작성, 같은 날 원문과 다시 대조, #13)
+확인 날짜: 2026-11-19 (원 보고서 2026-11-19 작성, 같은 날 원문과 다시 대조, #13) · 0-6 R1 갱신 2026-11-24 (§7, #24)
 
 이 문서는 macOS 26.3 이후 내장 XDR의 SDR 밝기를 500nit 위로 올리는 방법에 대한 공개 자료를 모은다. 0-6(D 엔진 연구)의 위험 판단에 쓴다.
 
@@ -24,9 +24,10 @@
 |---|---|---|
 | 26.3에서 막힌 것 | 프리셋 경로가 막혔다. beta 1·2에서 범위 밖 프리셋을 받지 않게 됐고, beta 3부터 부팅 때 프리셋을 검증해 실패한 것을 지운다. 거부되는 필드 이름은 공개되지 않았다. Apple 공식 언급은 없다. | 높음(무엇이 막혔나), 낮음(필드) |
 | BetterDisplay direct upscaling (#5242) | 앱이 패널 밝기를 직접 관리하는 실험 기능이다. macOS 26.4에서 M1 Pro부터 M5 Max까지 동작 보고가 있고, 개발자가 M1 Pro로 직접 테스트했다. 원리는 EDR·색표·Metal 없이 피크 밝기를 바꾸는 다른 방법이라고만 밝혔다. | 높음(동작 기종), 낮음(구체 API) |
-| macOS 27 상태 | BetterDisplay 5에 direct 기능이 유지된다. 27.0·M5에서 사용 보고가 있다. PROLED MBP는 지원하지 않는다. M1 Pro + 27.x 공개 보고는 없다. | 중간 |
+| macOS 27 상태 | BetterDisplay 5에 direct 기능이 유지된다. 27.0·M5에서 사용 보고가 있다. PROLED MBP는 지원하지 않는다. M1 Pro + 27.x 공개 보고는 없다. (11-24) macOS에서 M1 Pro + 27.x 보고는 여전히 없다(§7). | 중간 |
 | Apple 공식 자료 | 사용자 레퍼런스 모드로 SDR 피크를 500nit 위로 올릴 수 있다는 언급은 없다. 26.3 이후 변경 설명도 없다. | 중간 |
 | 열·제한 | Apple은 고온·고휘도가 이어지면 밝기를 제한한다고 안내한다. 개발자는 패널이 지속 1000nit 정격이라 그 위에서는 패널 보호가 밝기를 낮춘다고 설명한다. | 높음(제한 존재), 낮음(신호 이름) |
+| 27.2 이후 새 공개 사례 (11-24 추가, §7) | 오픈소스 앱 Overbright는 27.2 이후 기본 방식으로 내장 프레임버퍼의 문서 없는 속성 `BLNitsCap`·`IOMFBBrightnessLevel`을 직접 쓴다고 설명한다. M1 Pro는 시험하지 않았다. Linux에서는 14" M1 Pro의 DCP가 500nit 값 위의 스왑 밝기를 받아 밝아졌다는 보고가 있다(측정 없음). | 중간(방식 설명), 낮음(M1 Pro·macOS) |
 | 그 밖의 D 방식 글 | 2022년 Lunar 개발자 블로그가 밝기 경로를 분석했다(실패 기록). 상용 앱 Solis는 디스플레이 드라이버의 밝기 상한을 올린다고 주장한다(검증 불가). | 중간 |
 
 ## 2. 주장 표
@@ -128,6 +129,7 @@
 - 27.0에서 direct 사용 보고가 있고, 2026-11-18 릴리스에도 기능이 유지된다(D3-1–D3-3).
 - 가설: BetterDisplay가 말한 요구조건 "SDR 피크보다 높은 HDR 피크"는 0-4의 `AvailableHeadroom` = min(16, 1600 ÷ `EDRState.SDR`)과 관계가 있어 보인다(brightness-chain.md §1 단계 5).
 - 0-6 착수 근거는 충분하다(확신도 중간–높음).
+- (11-24) 다른 앱이 같은 종류의 직접 제어를 공개 설명했다. 쓰는 값이 0-4 단계 6·7의 `BLNitsCap`·`IOMFBBrightnessLevel`이다(D7-4). 가설: D 경로 후보 1순위는 이 두 속성 쓰기다(R2 ⑥에서 확인, §7.2).
 
 ### 3.3 위험
 1. Apple이 막을 수 있다. 개발자도 가능성을 인정했다(D1-9, #5242 2026-04-08).
@@ -138,7 +140,9 @@
 6. 복원 실패: macOS가 복원 값을 바로 적용하지 않는 경우가 있다(D2-15).
 7. 자동 밝기·제어 센터 밝기와 함께 쓸 수 없다(D2-2). 밝기 키를 앱이 받아야 한다.
 8. 열: 1000nit 근처에서도 밝은 화면이면 패널 보호가 밝기를 낮출 수 있다(D2-13, D5-1–D5-4). P2에 따라 이 동작은 우회하지 않는다.
-9. M1 Pro 16" + macOS 27.2.1 조합의 공개 확인은 없다(D3-6). 0-6 probe가 첫 확인이 된다.
+9. M1 Pro 16" + macOS 27.2.1 조합의 공개 확인은 없다(D3-6). 0-6 probe가 첫 확인이 된다. (11-24) macOS에서는 여전히 없다. Linux에서 M1 Pro 하드웨어 단서가 하나 있다(D7-10).
+10. (11-24) P2: `BLNitsCap`은 상한이다. macOS 열 제한이 이 값을 거쳐 걸린다면, D가 이 값을 덮어쓰는 것은 OS 보호 우회가 된다. 0-4에서 열 제한 경로는 보지 않았다. Linux 사례는 DCP가 요청하는 패널 온도 값을 펌웨어가 상수로 돌려줘서 높은 밝기에서 열 보호가 작동하지 않는다고 적었다(D7-11). R2 ⑦에서 본다.
+11. (11-24) 문서 없는 프레임버퍼 속성을 쓰는 방식이라 macOS 업데이트로 막힐 수 있다(D7-4 README의 경고). 위 1번(26.3 프리셋 선례)과 같은 종류의 위험이다.
 
 ### 3.4 0-6에서 확인할 것
 - [ ] 27.2.1 M1 Pro 16"에서 패널 밝기를 500nit 위로 올리는 경로가 있는지. 실측 nit.
@@ -150,6 +154,8 @@
 - [ ] 1000nit 흰 화면을 오래 유지할 때 밝기 하강 시점과 폭, 101865 경고 아이콘(관찰만).
 - [ ] EDR 고정이 필요하다면 CPU·전력 영향.
 - [ ] direct 제어 중 `IOMFBBrightnessLevel`·`BLNitsCap` 관찰값의 변화(brightness-chain.md §1 단계 6·7).
+- [ ] (11-24) 프레임버퍼 속성 `IOMFBBrightnessLevel`·`BLNitsCap` 쓰기를 macOS가 받는지, 누가 쓸 수 있는지, macOS가 언제 덮어쓰는지(R2 ⑥, R4).
+- [ ] (11-24) macOS 열 제한이 `BLNitsCap`을 거치는지. 거친다면 열 제한 중에 D가 물러나는 방법(R2 ⑦, P2).
 
 ## 4. 사용자가 정할 설계 선택지
 
@@ -182,15 +188,15 @@
 | 자동 밝기가 켜져 있으면 D를 쓸 수 없다고 알리고 사용자가 끄게 한다. | 앱이 설정을 바꾸지 않는다. | 한 단계가 더 생긴다. |
 
 ## 5. 찾지 못한 것
-- 26.3 프리셋 검증에 대한 Apple 공식 언급. 검색어: "macOS Tahoe 26.3 release notes display preset luminance XDR". Apple 보안 노트는 열지 않았다.
-- 거부되는 필드의 정확한 이름. #4929, #4936, #4983, #5049, #5137에 없다.
-- BetterDisplay direct가 쓰는 구체 API. 개발자가 밝히지 않았다.
-- M1 Pro + macOS 27.x direct 공개 보고. GitHub 이슈 검색 `is:issue direct upscaling updated:>2026-08-01`, Discussions 검색 `direct upscaling 27`.
-- `SLSDisplayIsThermallyLimited`를 다룬 공개 글. 검색어: "SLSDisplayIsThermallyLimited", "\"ThermallyLimited\" display brightness macOS SkyLight".
-- Lunar GitHub 이슈의 26.3 토론. 변경 기록만 봤다.
-- Lunar v7. v6.11.0 변경 기록이 2026-09–10 출시를 예고했지만 상태는 보지 않았다.
-- BetterDisplay Guide "Apple Display Preset" 페이지(direct의 프리셋 처리 세부). 열지 않았다.
-- Apple Developer Forums 819331의 최신 DTS 답 본문. 재확인 때 본문이 표시되지 않았다.
+- 26.3 프리셋 검증에 대한 Apple 공식 언급. 검색어: "macOS Tahoe 26.3 release notes display preset luminance XDR". Apple 보안 노트는 열지 않았다. → (11-24) 여전히 못 찾음. Eclectic Light의 26.3 변경 정리에도 없다[검색 요약]. 검색어: "macOS Tahoe 26.3 release notes custom display preset luminance validation".
+- 거부되는 필드의 정확한 이름. #4929, #4936, #4983, #5049, #5137에 없다. → (11-24) 여전히 못 찾음. 검색어: "\"luminance out of range\" macOS preset XDR".
+- BetterDisplay direct가 쓰는 구체 API. 개발자가 밝히지 않았다. → (11-24) v5.3.2와 Guide에서도 밝히지 않았다. 다른 앱 Overbright가 같은 종류의 방식을 속성 쓰기로 설명했다(D7-4). BetterDisplay가 같은 방식인지는 모른다.
+- M1 Pro + macOS 27.x direct 공개 보고. GitHub 이슈 검색 `is:issue direct upscaling updated:>2026-08-01`, Discussions 검색 `direct upscaling 27`. → (11-24) macOS 보고는 여전히 없다. Overbright는 M1 Pro를 시험하지 않았고 16" M1 Max·27.2는 패널 값만 확인했다(D7-7). Linux M1 Pro 사례가 있다(D7-10). GitHub 이슈 검색 페이지는 robots 규칙으로 열지 못해 웹 검색으로 찾았다. 검색어: "MacBook Pro M1 Pro macOS 27.2 brightness above 500 nits direct backlight BetterDisplay works".
+- `SLSDisplayIsThermallyLimited`를 다룬 공개 글. 검색어: "SLSDisplayIsThermallyLimited", "\"ThermallyLimited\" display brightness macOS SkyLight". → (11-24) 이름이 나온 글은 찾았다(D7-14, 2022년 HN 댓글). 동작을 설명한 글은 여전히 없다.
+- Lunar GitHub 이슈의 26.3 토론. 변경 기록만 봤다. → (11-24) 보지 않았다. GitHub 이슈 검색 페이지가 robots 규칙으로 막혔고, 웹 검색("alin23 Lunar github issue macOS 26.3 XDR brightness preset broken")에서는 변경 기록(D1-6)만 나왔다.
+- Lunar v7. v6.11.0 변경 기록이 2026-09–10 출시를 예고했지만 상태는 보지 않았다. → (11-24) 아직 나오지 않았다(D7-12).
+- BetterDisplay Guide "Apple Display Preset" 페이지(direct의 프리셋 처리 세부). 열지 않았다. → (11-24) 열었다(D7-3).
+- Apple Developer Forums 819331의 최신 DTS 답 본문. 재확인 때 본문이 표시되지 않았다. → (11-24) 열었다(D7-13). 페이지에는 상대 날짜만 있다.
 
 ## 6. 출처
 모두 2026-11-19에 열람했다(표시가 따로 있는 것 제외).
@@ -236,3 +242,88 @@ Apple
 
 저장소 안
 - `docs/research/brightness-chain.md` (0-4 결과)
+
+## 7. 0-6 R1 갱신 (2026-11-24, #24)
+
+확인 날짜: 2026-11-24. 11-19 이후 자료를 찾고 §5 "찾지 못한 것"을 다시 찾았다. 표시 규칙은 머리말과 같다.
+
+- 클린룸: 오픈소스 앱(Overbright 등)도 다른 앱과 같은 규칙으로 README, PR 설명, 이슈 글만 읽었다. 소스 코드와 실행 파일은 보지 않았다(CLAUDE.md "공개된 문서·글·이슈 토론만").
+- GitHub가 연속 열람을 막아(rate limit) 몇 페이지는 여러 번 시도했다. GitHub 이슈 검색 페이지는 robots 규칙으로 열 수 없었다.
+
+### 7.1 주장 표
+
+| # | 주장 | 근거 유형 | 출처 | 날짜·기기·버전 | 확인 |
+|---|---|---|---|---|---|
+| D7-1 | BetterDisplay v5.3.2(pre-release)에는 direct를 끈 뒤 밝기·프리셋 복원을 다시 시도하는 수정(#6084)과, 임시 복원 값을 설정 백업에서 빼는 수정이 있다. direct의 원리 설명은 없다. M1이나 PROLED가 아닌 MBP를 다룬 줄도 없다. | 커뮤니티(릴리스 노트) | Releases v5.3.2 | 2026-11-19 | [열람] |
+| D7-2 | #6084는 개발자가 v5.3.1 마일스톤에 연 수정 기록이다. macOS가 복원 값을 바로 적용하지 못할 때가 있어 다시 시도한다는 내용뿐이고, 기종·OS·실패 모양·이유는 없다. | 커뮤니티(개발자) | #6084 | 2026-11-18 | [열람] |
+| D7-3 | BetterDisplay Guide "Apple Display Preset": Direct XDR Upscaling은 이 메뉴의 한 항목이다. 조건은 Apple 밝기 제어·프리셋 지원, 기본 프리셋의 HDR 한계가 SDR 한계보다 높을 것, Apple 하드웨어 밝기 제어와 내장 direct 제어 권한(앱 설정)이 켜져 있을 것이다. 들어갈 때 프리셋·밝기·자동 밝기 상태를 저장하고 자동 밝기를 끈다. 일반 프리셋을 고르면 빠져나오고, 그 프리셋이 돌아갈 값이 된다. 바로 복원하지 못하면 저장 값을 두고 다시 시도한다. PROLED는 쓸 수 없다. | 커뮤니티(앱 공식 가이드) | Guide "Apple Display Preset" | 날짜 표기 없음 | [열람] |
+| D7-4 | 오픈소스 앱 Overbright(MIT)의 README: macOS 27.2 이후 기본 방식 "direct"는 내장 디스플레이 프레임버퍼의 문서 없는 값 두 개, 상한 `BLNitsCap`과 레벨 `IOMFBBrightnessLevel`을 직접 쓴다. 시스템 백라이트를 읽고 바꾸는 데는 비공개 DisplayServices를 쓴다. 쓴 값은 다시 읽어 보고, macOS가 받지 않으면 오버레이 방식으로 넘어간다. 값을 쓰는 함수 이름은 README에 없다. macOS 업데이트로 막힐 수 있다고 경고한다. | 커뮤니티(오픈소스 README) | Overbright README(원본·포크) | 2026-11-24 열람 · 27.2 이후 | [열람] |
+| D7-5 | 같은 README의 direct 동작: 밝기 %는 표준 흰색의 배수이고 상한 `maxNits`는 기본 1000(700–1300)이다. M1/M2에서 꼭대기는 200%다. HDR이 보이면 headroom만큼 백라이트를 올려 일반 흰색을 유지하되 패널 피크의 81%를 넘지 않는다. macOS는 주변광·HDR 전환 때 약 2초 램프로 백라이트를 다시 쓰고, 앱은 0.25초 조용해진 뒤 한 번 다시 적용한다. 사용자가 밝기를 낮추면 부스트가 끝난다. headroom 1.2짜리 투명 화소 하나를 두어 시스템 배너가 램프를 일으키지 않게 하는 옵션이 있다. | 커뮤니티(오픈소스 README) | 위와 같음 | | [열람] |
+| D7-6 | 복원: 부스트가 끝날 때, 앱을 끝낼 때, 크래시 뒤 다음 실행 때 이전 값을 되돌린다. 바꾸기 전에 복구 표시를 남긴다. 가설: 프로세스가 죽어도 쓴 값이 남는다는 전제의 설계다. | 커뮤니티 + 가설 | 위와 같음 | | [열람] |
+| D7-7 | Overbright 확인 기종: 14" M6(Mac18,1)·27.2.1은 카메라로 실측, 16" M1 Max(MacBookPro18,2)·27.2는 패널 값만 확인(빛 측정 없음). M1 Pro를 포함한 다른 XDR MBP는 "될 것으로 예상, 시험 안 함"이다. M1 Max에서는 내장 패널 서비스가 예상과 달리 `IOMobileFramebufferAP`였다고 PR #4에 적었다. | 커뮤니티 | README; PR #4 | 2026-11-11 – 11-24 | [열람] |
+| D7-8 | (참고, P4로 우리가 쓰지 않는 경로) Overbright PR #4: 27.2에서 감마 표가 내장 패널의 빛을 더 이상 바꾸지 않았다(EDR 유무와 무관). EDR이 시작될 때 표가 있으면 macOS가 일반 콘텐츠를 줄이지 않아 흰색이 백라이트 피크까지 갔다. | 커뮤니티(개발자) | PR #4 | 2026-11-11 · 14" MBP · 27.2.1 | [열람] |
+| D7-9 | (B 참고) 같은 PR의 오버레이: 화면 전체 EDR 레이어에 곱하기 compositing 필터를 걸고 계속 다시 그린다(값을 바꾼 뒤 0.5초는 120fps, 쉴 때 4Hz). 다시 그리지 않은 레이어는 약 1초 뒤 필터를 잃고 불투명한 면이 된다고 적었다. 14" 27.2.1에서 내장 카메라로 확인했다. HDR 피크에서 macOS가 흰색을 약 9% 어둡게 그려 그만큼 보정한다. 끈 뒤 HDR 모드가 약 13–15초 남는다(0-5의 약 15초 관찰과 비슷). | 커뮤니티(개발자 측정) | PR #4; README | 2026-11-11 · 14" MBP · 27.2.1 | [열람] |
+| D7-10 | linux-aurora #459: 14" M1 Pro(j314s, t6000), Linux, DCP 펌웨어 13.5. 커널 모듈로 DCP 스왑 메시지의 밝기 값(부동소수 형식)을 실행 중 고쳐 쓰니, 드라이버의 500nit 값보다 큰 값에서 단계마다 밝아졌다(눈으로 판단, 1600nit 요청까지). 측정기는 쓰지 않았다. | 커뮤니티 | linux-aurora #459 | 2026-11-12 · 14" M1 Pro · Linux | [열람] |
+| D7-11 | 같은 글: 약 550nit 위에서는 펌웨어가 보고하는 전류(iDAC) 코드가 최대값에서 멈추고, DCP 로그에 nit→DBV 변환 범위 밖 오류가 나온다. 작성자는 읽기 값이 실제 출력보다 낮게 보인다고 봤다. DCP가 요청하는 패널 온도 값을 펌웨어가 상수로 돌려줘서 높은 밝기에서 열 보호가 작동하지 않는 상태라고 적었다. 실제 휘도·전력·온도는 시험하지 않았다. macOS 언급은 없다. | 커뮤니티 + 가설 | 위와 같음 | | [열람] |
+| D7-12 | Lunar 최신판은 여전히 v6.11.3이다. v7은 나오지 않았다. 10월 이후 기록에 XDR이나 500nit 초과 관련 줄은 없다. | 커뮤니티(변경 기록) | Lunar changelog | 2026-10-25(v6.11.3) | [열람] |
+| D7-13 | Forums 819331: 가장 최근 DTS 답(약 3주 전)은 27.0.1·M5 Max 내장 디스플레이에서 재현했고 버그가 열려 있다고 했다. 사용자들은 27.2·27.2.1에서도 그대로라고 보고했다(M5 Pro·Max). M1 Pro와 direct 언급은 없다. | 공식(DTS 답변) + 커뮤니티 | Forums 819331 | 2026-11 초–중순(상대 날짜) | [열람] |
+| D7-14 | `SLSDisplayIsThermallyLimited`는 2022년 HN 댓글(Lunar 개발자)에 CoreBrightness `-[CBDisplayModuleSKL hasThermalMitigation]`, `-[CBThermalBrightnessCap getCurrentCap]`, `setJetMode:`와 함께 이름만 나온다. 시스템이 디스플레이 온도를 보고 밝기를 제한한다는 설명뿐이다. | 커뮤니티(이름 목록) | Hacker News 30220144 | 2022-02-05 | [열람] |
+| D7-15 | 다른 오픈소스 앱(overnits는 공개 API만 쓴다고 소개, brightboi, milesjaffee/Overbright, stansful/overbright-swift)이 검색에 나왔다. 열지 않았다. brightboi #18 발췌에는 EDR이 켜진 동안 `IOMFBBrightnessLevel`이 약 1597에 머물렀다는 관찰이 있다. | 커뮤니티 | 검색 결과 | 2026-09 – 11 | [검색 요약] |
+
+### 7.2 0-6에 주는 뜻
+- D 경로(가설): 27.2.1의 D 후보 1순위는 내장 프레임버퍼 서비스의 속성 `IOMFBBrightnessLevel`·`BLNitsCap` 쓰기다.
+  - 서비스: M1 Pro 16"에서는 `disp0` 아래 `AppleCLCD2`다(0-4 확인). Overbright는 M1 Max에서 `IOMobileFramebufferAP`를 봤다(D7-7).
+  - probe가 이미 읽는 키다(`private-apis.md` "IORegistry").
+- 비공개 여부(가설): README는 값을 쓰는 함수를 밝히지 않았다. IORegistry 속성 쓰기라면 공개 IOKit 함수로 문서 없는 키를 쓰는 셈이라 비공개 심볼이 필요 없을 수 있다. 반대로 kext가 권한을 검사하거나 다른 경로가 필요할 수도 있다. R2 ⑥에서 확인한다.
+- P6 관계(가설): 이 경로라면 D가 바꾸는 값은 백라이트 지시(brightness-chain.md 단계 7)다. SDR 화소 배율이 1 ÷ 적용 headroom(단계 8)이므로 SDR 흰색 nit ≈ `IOMFBBrightnessLevel` ÷ 적용 headroom이다(DCP 배율 제외). 09 §4-4(프로토콜) 결정 때 쓴다. Overbright가 HDR 중에 headroom만큼 백라이트를 올린다는 설명(D7-5)도 같은 관계로 읽힌다.
+- 리셋: macOS가 주변광·HDR 전환 때 램프로 다시 쓴다는 설명(D7-5)은 BetterDisplay의 설명(D2-6, D2-11)과 같은 방향이다.
+- 복원: 프로세스가 죽은 뒤에도 값이 남는다는 전제의 설계가 Overbright에도 있다(D7-6). 11-24 안전 수칙 결정(시작 때 원래 값 기록, `restore`, 확인 타이머)과 방향이 같다.
+- M1 Pro: macOS 공개 확인은 여전히 없다. Linux 사례(D7-10)는 M1 Pro DCP 펌웨어가 500nit 위 스왑 밝기를 받았다는 단서다. 다만 펌웨어 판(13.5)이 macOS 27.2.1의 것과 다르다.
+- 측정: Linux 사례에서 펌웨어 읽기 값은 약 550nit 위에서 멈췄다(D7-11). 시스템 값만으로는 실제 빛을 알 수 없다는 0-3 마감 때의 판단과 맞는다.
+- 이 문서의 앞부분: §3.3 위험 1–8은 그대로다. 9번에 덧붙이고 10·11번을 더했다. §3.4에는 두 항목을 더했다. §1 요약에 한 줄을 더했다.
+
+### 7.3 R2·R4에 넘길 단서
+R2 (정적 분석)
+- ⑥ DCP kext의 속성 쓰기 처리(11-24 범위에 더함)
+  - 받는 키(`IOMFBBrightnessLevel`, `BLNitsCap` 등)와 권한 검사
+  - 쓴 값이 DCP로 가는 길. 스왑 밝기(`IOMobileFramebufferSwapSetBrightness`)와 같은 값인지
+  - WindowServer·CoreBrightness가 덮어쓰는 조건
+  - 서비스 이름 차이(`AppleCLCD2`, `IOMobileFramebufferAP`)
+- ⑦ 열 제한 경로(11-24 범위에 더함): CoreBrightness `CBThermalBrightnessCap`(`getCurrentCap`), `-[CBDisplayModuleSKL hasThermalMitigation]`, 0-4에서 이름을 본 `ThermalMitigationMinCap`, SkyLight `SLSDisplayIsThermallyLimited`가 `getBrightnessLimit`(`BLNitsCap`)과 어떻게 이어지는지
+- DisplayServices의 시스템 백라이트 설정: Overbright가 쓴다고 적었다. export 목록은 이미 있다(`private-apis.md`). 새 대상은 아니다.
+
+R4 (쓰기 실험)
+- 안전 수칙을 다듬을 후보
+  - 쓰기 전 원래 값 기록
+  - 쓴 뒤 다시 읽기
+  - macOS 램프 중에는 쓰지 않기(D7-5·D7-6)
+- 화면 꺼짐: BetterDisplay는 경고하고(D2-1), Overbright README에는 언급이 없다. 경고는 그대로 둔다.
+- 재부팅 복구: Linux 사례의 "재부팅 뒤에도 동작"은 모듈이 부팅마다 다시 쓰는 구조라 근거가 되지 않는다. 첫 쓰기 실험에서 직접 확인한다(11-24 안전 수칙 결정).
+- 시스템 읽기 값과 실제 빛이 다를 수 있다(D7-11). 최소 실측에서 카메라로 본다.
+
+### 7.4 B 쪽 단서
+- D7-9는 곱하기 필터 오버레이가 계속 다시 그리면 동작한다는 주장이다.
+- 0-5의 `overlay-lab`은 값을 바꿀 때만 한 번 그렸다(`WindowOverlaySystem`). 0-5에서는 켜는 순간부터 흰 면이었으므로 "약 1초 뒤"와는 모양이 다르다. 원인이 같은지는 모른다(가설).
+- 11-24 결정: 0-6 중에 짧은 B 시험을 끼워 넣는다. 따로 Issue를 만든다.
+
+### 7.5 출처 (2026-11-24 열람)
+BetterDisplay
+- Release v5.3.2(pre-release): https://github.com/waydabber/BetterDisplay/releases/tag/v5.3.2
+- #6084(다시 열람): https://github.com/waydabber/BetterDisplay/issues/6084
+- Guide "Apple Display Preset": https://betterdisplay.pro/guide/interface-reference/app-menu/device-menu/apple-display-preset/
+
+오픈소스 앱 (README·PR 설명만)
+- Overbright README: https://github.com/JJ22007/overbright
+- Overbright 포크 README: https://github.com/nickxma/overbright
+- Overbright PR #4 "One 0–160% brightness scale, one indicator, boost fixed for macOS 27.2": https://github.com/JJ22007/overbright/pull/4
+- [검색 요약] brightboi #18: https://github.com/joaodavidsilva/brightboi/issues/18
+- [검색 요약] overnits: https://github.com/kanapitsas/overnits
+
+Linux
+- linux-aurora #459 "j314s (MacBook Pro 14" M1 Pro): writing a larger bl_value takes the backlight well past 500 nits; the readbacks hide it": https://github.com/omacom/linux-aurora/issues/459
+
+Lunar, Apple, 기타
+- Lunar changelog(다시 열람): https://lunar.fyi/changelog
+- Apple Developer Forums 819331(다시 열람): https://developer.apple.com/forums/thread/819331
+- Hacker News 30220144(2022-02-05): https://news.ycombinator.com/item?id=30220144
+- [검색 요약] Eclectic Light, "What has changed in macOS Tahoe 26.3?"(2026-02-11): https://eclecticlight.co/2026/02/11/what-has-changed-in-macos-tahoe-26-3/
