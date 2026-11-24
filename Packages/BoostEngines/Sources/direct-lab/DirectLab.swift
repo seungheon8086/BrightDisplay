@@ -113,18 +113,12 @@ struct DirectLab {
             say: { Console.line($0) }, sayError: { Console.error($0) }, onExit: { exit($0) }
         )
 
-        // 긴급 키와 신호
-        let hotKey = EmergencyHotKey()
-        let status = hotKey.register { session.terminate(.hotkey) }
+        // 긴급 키와 신호. DirectSafety.installed가 프로세스가 끝날 때까지 붙잡는다.
+        let status = DirectSafety.install(
+            onHotKey: { session.terminate(.hotkey) },
+            onSignal: { session.terminate(.signal($0)) }
+        )
         if status != noErr { fail("⌃⌥⌘B 등록 실패(OSStatus \(status))") }
-        var signalSources: [any DispatchSourceSignal] = []
-        for number in [SIGINT, SIGTERM] {
-            signal(number, SIG_IGN)  // 기본 동작(즉시 종료) 대신 아래 디스패치 소스가 받는다.
-            let source = DispatchSource.makeSignalSource(signal: number, queue: .main)
-            source.setEventHandler { MainActor.assumeIsolated { session.terminate(.signal(number)) } }
-            source.resume()
-            signalSources.append(source)
-        }
 
         // 슬라이더에 같은 값을 다시 쓰고 Get으로 확인한다. 선언이 가설이므로, 이 확인이 통과한 뒤에만 쓰기를 시작한다.
         do {
@@ -144,7 +138,6 @@ struct DirectLab {
             MainActor.assumeIsolated { session.tick() }
         }
         RunLoop.main.add(timer, forMode: .common)
-        _ = signalSources  // 프로세스가 끝날 때까지 붙잡아 둔다.
         readStandardInput(into: session)
     }
 
