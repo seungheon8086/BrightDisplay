@@ -1,6 +1,6 @@
 # macOS 밝기 관리 관찰 (0단계 0-1, 0-2, 0-4)
 
-확인 환경: macOS 27.2.1 (26B131), MacBookPro18,1, 프리셋 Apple XDR Display (P3-1600 nits), 자동 밝기 끔, 2026-11-18–19
+확인 환경: macOS 27.2.1 (26B131), MacBookPro18,1, 프리셋 Apple XDR Display (P3-1600 nits), 자동 밝기 끔, 2026-11-18–19 · 0-6 R3 관찰 2026-11-24 (§10, #30)
 
 macOS는 슬라이더 위치를 nit로 바꾸는 식을 갖고 있고, 패널로 가는 백라이트 값은 그 nit에 EDR headroom을 곱한 값으로 보인다. True Tone은 HDR에서도 켜져 있고, EDR이 기준으로 삼는 SDR 흰색만 1.3배로 잡는다.
 
@@ -110,3 +110,46 @@ macOS는 슬라이더 위치를 nit로 바꾸는 식을 갖고 있고, 패널로
 ## 0-4 결과
 
 단계별 해석, 0-4 질문에 대한 답, 남은 질문은 `docs/research/brightness-chain.md`에 있다.
+
+## 10. D 읽기 키 관찰 (0-6 R3, #30, 2026-11-24)
+
+R3에서 probe에 더한 키를 읽기만 하며 관찰했다. 화면과 밝기는 사용자의 밝기 키와 HDR 동영상으로만 바뀌었다.
+
+- 도구: `Tools/probe`(R3 코드, 0384bb1·2b3de3b). `snapshot` 1번, `watch` 약 82초(15:38:25–15:39:47). ioreg 값은 약 50ms, cbd 값은 약 1초 간격이다.
+- 원본(`snapshot.txt`, `watch.csv`)은 저장소 밖에 둔다. `snapshot`에 공장 보정값이 들어 있다.
+- 조건: True Tone 끔(`HarmonyEnabled` false), Night Shift 끔(`BLREnabled` false), 자동 밝기 끔, 슬라이더 16/16에서 시작
+- 순서(사용자)
+  1. 10초 그대로
+  2. 밝기 키 아래(15:38:40.9)
+  3. 밝기 키 위(15:38:51.0)
+  4. HDR 동영상 열기(15:38:59.4), 재생
+  5. 닫음(시각 모름), watch 끝
+- "키 없음" 문제는 없었다(stderr에는 빌드 줄만).
+
+### 10.1 새 키
+| 키 | 값 | 이번 관찰에서 |
+|---|---|---|
+| `cbd.Display.DisplayBrightnessCap` | 1600 | 밝기 키·HDR 때도 그대로. 짧은 시험이라 열·전력 상한이 내려가지 않았다 |
+| `cbd.BrightnessControlCapabilities.ThermalMitigation`, `…ThermalMitigationMinCap` | 2, 300 (`snapshot`) | 고정값 |
+| `ioreg.IOMFBBrightnessLevelIDAC`, `ioreg.IOMFBBrightnessLevelMA` | −1 | 백라이트 지시가 1600까지 올라가도 −1(채워지지 않음) |
+| `ioreg.BLMPLimitCfg`, `ioreg.IOMFBDigitalDimmingLevel`, `ioreg.BLMVLEDManual` | 1, 65536(1.0), 220 | 그대로 |
+| `ioreg.IOMFBTemperatureCompensationEnable`, `ioreg.DisableTempComp`, `ioreg.PDCGlobalTemp`, `ioreg.set0DTempSensorValue` | true, false, 0, −1 | 그대로 |
+
+### 10.2 밝기 키와 HDR 때 (기존 키)
+- 시작: 슬라이더 1.0, `DisplayNitsKey` 500. 적용 headroom 1.2로 보인다(시작 전 밝기 OSD 뒤 1.2, `brightness-chain.md` 단계별 메모 5). `IOMFBBrightnessLevel` 600–601, `BLNitsCap`·`BrightnessLimit` 600
+- 밝기 키 아래: 슬라이더 0.9374(15/16). 백라이트 지시가 약 0.25초 램프로 600 → 511.7(= 426.4 × 1.2). `BLNitsCap`도 같이 움직였다.
+- 밝기 키 위: 약 0.3초에 600으로 돌아왔다.
+- HDR 동영상
+  - 백라이트 지시가 약 0.8초에 600 → 1600으로 올랐다.
+  - `EDRState.Headroom`(요청) 16, `AvailableHeadroom` 3.2, 지시 1600 = 500 × 3.2(`brightness-chain.md` 단계 5·7과 같음)
+  - `BLNitsCap`·`BrightnessLimit` 1600. `DisplayBrightnessCap` 1600은 그대로였다.
+- watch 끝까지 지시 1600이 유지됐다. 동영상을 닫은 시각을 몰라 유지 시간은 판단하지 않는다.
+- NSScreen current는 probe(이벤트 루프 없음)에서 계속 1.2였다(0-4·0-5와 같음).
+- `Brightness_Scale` 65906–66043(약 1.006–1.008)
+
+### 10.3 R4에 넘길 것
+- `DisplayBrightnessCap`은 짧은 관찰에서 1600 고정이었다. 열·전력 상한이 실제로 내려가는 모습은 아직 보지 못했다. R4·R5의 긴 시험에서 같이 기록한다.
+- `IOMFBBrightnessLevelIDAC`·`MA`는 채워지지 않아 실제 전류를 보여 주지 않는다. 쓰기 실험의 확인 값으로 쓸 수 없다.
+- 온도 보정 키는 이번에 바뀌지 않았다. R4에서는 같이 기록만 하고 쓰지 않는다(P2).
+- 밝기 키 한 번에 백라이트 지시가 0.25–0.3초 램프로 바뀌었다. R4의 "밝기 키로 복구" 확인 때 이 램프가 보이면 macOS가 값을 다시 보낸 것이다.
+- HDR 때 백라이트 지시는 SDR nit × 적용 headroom(3.2)으로 1600까지 갔고, 상한도 1600으로 올라갔다. D가 HDR과 겹칠 때(d-engine-public 4.2)의 기준 자료다.
