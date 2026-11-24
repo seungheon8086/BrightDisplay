@@ -1,0 +1,8 @@
+time,event,target_nits,factor,edr_path,headroom_mode,compositing,area,content,screen_edr_current,screen_edr_potential,screen_edr_reference,detail
+2026-11-24T03:15:14.136+09:00,start,,,metal,match,multiply,full,,1.0,16.0,0.0,pid=17893 probe=available out=/Users/seungheon/Desktop/Bright/Claude outputs/lab-check-1/events.csv
+2026-11-24T03:15:18.593+09:00,extend,,,metal,match,multiply,full,,1.0,16.0,0.0,
+2026-11-24T03:15:20.284+09:00,extend,,,metal,match,multiply,full,,1.0,16.0,0.0,
+2026-11-24T03:15:25.562+09:00,extend,,,metal,match,multiply,full,,1.0,16.0,0.0,
+2026-11-24T03:15:28.143+09:00,extend,,,metal,match,multiply,full,,1.0,16.0,0.0,
+2026-11-24T03:15:30.769+09:00,extend,,,metal,match,multiply,full,,1.0,16.0,0.0,
+2026-11-24T03:15:40.771+09:00,timeout,,,metal,match,multiply,full,,1.0,16.0,0.0,마지막 명령 뒤 10초 → reset 후 종료(코드 2)
