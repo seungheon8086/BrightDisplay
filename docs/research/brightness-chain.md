@@ -1,6 +1,6 @@
 # macOS 밝기 연결 고리 (0단계 0-4)
 
-확인 환경: macOS 27.2.1 (26B131), MacBookPro18,1 (M1 Pro 16"), 프리셋 Apple XDR Display (P3-1600 nits), 자동 밝기 끔, 2026-11-18–19 (#13)
+확인 환경: macOS 27.2.1 (26B131), MacBookPro18,1 (M1 Pro 16"), 프리셋 Apple XDR Display (P3-1600 nits), 자동 밝기 끔, 2026-11-18–19 (#13) · 0-6 R2 갱신 2026-11-24 (§7, #27)
 
 슬라이더 위치에서 패널까지 macOS 쪽 경로는 다음과 같다.
 - CoreBrightness가 SDR nit와 headroom, 상한을 정한다.
@@ -29,8 +29,8 @@
 | 3 | True Tone·Night Shift 보정 | `HarmonyComp`(True Tone, 켬 1.3, 끔 1.0), `BLRComp`(Night Shift로 보임) | CoreBrightness `CBAppliedCompensations` | 확인됨, 코드 확인 |
 | 4 | EDR 기준 SDR | `EDRState.SDR` = min(SDR nit × 보정, 500) | CoreBrightness `updateBrightnessState` → `CBEDR` | 확인됨, 코드 확인 |
 | 5 | headroom | 적용 = min(요청, `AvailableHeadroom`), `AvailableHeadroom` = min(16, 1600 / `EDRState.SDR`) | CoreBrightness `CBEDR` | 확인됨 |
-| 6 | 상한 | `BrightnessLimit` = `BLNitsCap` = max(500, min(보정 × SDR nit × 적용 headroom, 1600)) | CoreBrightness `getBrightnessLimit` → WindowServer → DCP | 확인됨, 코드 확인 |
-| 7 | 백라이트 지시 | `IOMFBBrightnessLevel` = SDR nit × 적용 headroom | QuartzCore `IOMFBDisplay::swap_brightness()` → `IOMobileFramebufferSwapSetBrightness` | 확인됨, 코드 확인 |
+| 6 | 상한 | `BrightnessLimit` = `BLNitsCap` = max(500, min(보정 × SDR nit × 적용 headroom, 1600)). (11-24) 바깥에 min(`DisplayBrightnessCap`, …)이 더 있다(§7.2) | CoreBrightness `getBrightnessLimit` → WindowServer → DCP | 확인됨, 코드 확인 |
+| 7 | 백라이트 지시 | `IOMFBBrightnessLevel` = SDR nit × 적용 headroom. (11-24) 값이 바뀔 때만 보낸다(§7.1 ①) | QuartzCore `IOMFBDisplay::swap_brightness()` → `IOMobileFramebufferSwapSetBrightness` | 확인됨, 코드 확인 |
 | 8 | SDR 픽셀 배율 | 1 / 적용 headroom (로그 "setting display edr to") | QuartzCore → `IOMobileFramebufferSwapSetDisplayEdr` | 확인됨(로그). 실제 휘도는 0-3 |
 | 9 | 색 행렬, 밝기 보정 | True Tone 색 행렬, `brightnessCorrection`(관찰에서 늘 1.0) | QuartzCore `IOMFBDisplay::update_color_matrix` → `IOMobileFramebufferSetMatrix`, `…SetBrightnessCorrection` | 코드 확인. 값의 뜻은 가설 |
 | 10 | DCP 백라이트 배율 | `Brightness_Scale`(1.004–1.022, True Tone 켬일 때 조금 큼) | DCP가 보고하고, kext가 속성으로 내보낸다 | 확인됨(값). 뜻은 가설 |
@@ -70,7 +70,7 @@
   - 0-3에서 12/16칸 True Tone 켬·끔 흰 화면을 비교해 확인한다. 이 가설이면 약 −0.1 EV(비슷하거나 약간 어두움), 백라이트에 1.3이 곱해진다면 약 +0.27 EV다.
 - ④ `BLNitsCap`·`BrightnessLimit`은 무엇이 정하는가?
   - 위 6번 식이다(확인됨, 코드 확인). 배터리와 저전력 모드는 값을 바꾸지 않았다.
-  - 고온 제한(`ThermalMitigationMinCap` 300, Apple의 "limited brightness")은 관찰하지 않았다.
+  - 고온 제한(`ThermalMitigationMinCap` 300, Apple의 "limited brightness")은 관찰하지 않았다. (11-24) 열·전력 상한은 `DisplayBrightnessCap`으로 이 식의 바깥에서 걸린다(§7.2, 코드 확인). 실제로 내려가는 것은 관찰하지 않았다.
 - ⑤ 칸 사이 키 동작의 ε는 얼마인가?
   - 0.07 ≤ ε < 0.25칸이다(확인됨). 앱은 0.125칸을 쓴다(#14).
   - 정확한 값과, 칸 맞추기를 하는 곳은 모른다. CoreBrightness의 "snapping"은 자동 밝기 기능이라 관계없다.
@@ -102,7 +102,8 @@
 | IOKit IORegistry `AppleCLCD2` | `IOMFBBrightnessLevel`, `BLNitsCap`, `Brightness_Scale`, `brightnessCorrection` | 공개 API, 문서 없는 키 | probe `ioreg.`로 읽고 있다. 16.16 고정소수점 |
 | DisplayServices `DisplayServicesGetBrightness` | 슬라이더 위치 | 비공개 | probe `ds.`로 쓰고 있다 |
 | CoreBrightness `BrightnessSystemClient`·`DisplayServicesClient`의 `copyPropertyForKey:` | 로그에 나온 키: `DisplayNitsKey`, `DisplayBrightnessCap`, `EDRState`, `NitsPhysical`, `DisplayServicesLinearBrightness` 등 | 비공개 | 클래스와 메서드 이름만 확인했다 |
-| SkyLight `SLSDisplayGetCurrentHeadroom`, `…GetPotentialHeadroom`, `…GetReferenceHeadroom`, `SLSDisplayIsThermallyLimited` | headroom, 열 제한 여부 | 비공개 | export 이름만 확인했다 |
+| SkyLight `SLSDisplayGetCurrentHeadroom`, `…GetPotentialHeadroom`, `…GetReferenceHeadroom`, `SLSDisplayIsThermallyLimited` | headroom, 열 제한 여부 | 비공개 | export 이름만 확인했다. (11-24) `SLSDisplayIsThermallyLimited`는 WindowServer에 묻는 함수(§7.2) |
+| corebrightnessdiag `Display.DisplayBrightnessCap` (11-24 추가) | 열·전력 상한 nit | 공개(도구 출력), 문서 없는 키 | probe R3(#30)에서 읽기 시작 |
 | NSScreen EDR 값 세 개 | headroom | 공개 | probe에서는 모든 구간(HDR 포함) 1.2로 읽혀서 쓸 수 없었다(원인 모름) |
 | 통합 로그 | SDR nit, headroom, 상한, 보정, 스왑 값 | 공개(`log`) | 숫자가 공개로 찍힌다. 앱이 계속 읽기에는 무겁다 |
 
@@ -113,7 +114,7 @@
 - 정확한 ε와 칸 맞추기 위치(밝기 키를 처리하는 프로세스)
 - NSScreen EDR 값이 1.2로 읽힌 이유
 - 0-4 관찰의 저전력 구간에서 밝기가 0.75 → 0.5 → 0.64로 바뀐 원인(주체가 로그에서 `<private>`)
-- DCP 펌웨어 안의 변환과 열 제한
+- DCP 펌웨어 안의 변환과 열 제한. (11-24) macOS 쪽 열·전력 상한은 §7.2. DCP 쪽 보호는 여전히 모름
 
 ## 6. 출처
 관찰과 분석
@@ -138,3 +139,62 @@
   - WindowServer `commitBrightness` 로그와 CoreBrightness 이름. macOS 27의 로그 모양은 이 글과 다르다.
 - Apple Developer Forums 682834(비공식 답, 2021): https://developer.apple.com/forums/thread/682834
   - 백라이트를 두고 LCD를 어둡게 해 headroom을 만든다는 설명
+
+## 7. D 경로 (0-6 R2, #27)
+
+확인: 2026-11-24. 대상은 0-4와 같은 macOS 27.2.1(26B131) 공유 캐시·kernelcache 사본이다. ipsw 3.1.749로 기호, 문자열, 디스어셈블리를 보았다(이해용). 분석 대상은 사용자가 정한 일곱 곳(①–⑦)이다. 원본 출력은 저장소 밖에 두고, 이 절에는 이름, 값의 관계, 확인한 방법만 적는다. 상태 표기는 머리말과 같다.
+
+### 7.1 대상별 답
+| # | 대상 | 답 | 상태 |
+|---|---|---|---|
+| ① | QuartzCore 밝기 경로 | `IOMFBDisplay::swap_brightness()`는 계산한 밝기(SDR nit × 적용 headroom)가 직전에 보낸 값과 같으면 `SwapSetBrightness`를 부르지 않는다. 상한(`SwapSetBrightnessLimit`)도 같다. `update_color_matrix`는 색 행렬을 보낸 뒤 `SetBrightnessCorrection`(배율 × True Tone 배율, 16.16)을 부른다. 같은 값이면 건너뛰는지는 보지 않았다. | 코드 확인 |
+| ② | IOMobileFramebuffer | 밝기 보정 설정은 프레임버퍼 사용자 클라이언트의 밝기 보정 메서드로 간다(아래 ⑤). 사용자 공간 함수와 메서드의 대응은 이름으로만 맞췄다. | 코드 확인(kext 쪽), 가설(대응) |
+| ③ | CoreBrightness `CBBrightnessBoost` | Swift 클래스다(`CoreBrightness_Internal`). `boostStart`·`boostFull`·`boostFullEnd`·`boostEnd`, `boostScaler`가 있고 주변광 기반 부스트로 보인다. 공개 자료(§7.5의 Greg Benz 글, Apple M4 사양)의 M4 이후 MBP 실외 SDR 1000nit(주변광 밝음 + 자동 밝기 + 슬라이더 최대일 때만)와 맞는다. 깊이 보지 않았다. | 가설 |
+| ④ | BrightnessControl | `BCBrtControlSetNits`·`GetNits`·`GetMaxNits`·`SetProperty`는 내부 객체로 넘기는 얇은 C 함수다. 그 뒤는 보지 않았다. | 모름 |
+| ⑤ | DCP kext 사용자 클라이언트 | `IOMobileFramebufferAP::newUserClient`에 권한 검사가 없다. 밝기 보정 설정(`s_set_brightness_correction`)과 `s_splc_set_brightness`는 둘째 입력이 3일 때만 엔타이틀먼트 `com.apple.private.dfr.brightness-access`를 본다(이름으로 보아 Touch Bar용). 그 밖에는 바로 프레임버퍼의 설정 함수로 넘긴다. | 코드 확인 |
+| ⑥ | DCP kext 속성 쓰기 | 내장 프레임버퍼 `AppleCLCD2`의 속성 설정은 `UnifiedPipeline2::setProperties`가 맡는다. 순서: 런타임 속성 이름표(약 330개)의 이름마다 받은 사전을 찾음 → 값이 있으면 속성 형식에 맞춰 바꿈 → DCP에 applyProperty 요청을 보냄. DCP가 지원하지 않는다고 하면 다음 이름으로 가고, 받으면 끝난다. 이름표에 `IOMFBBrightnessLevel`, `BLNitsCap`, `brightnessCorrection`이 있다. 이 kext 경로에는 권한 검사가 없다. IOKit 일반 층(MAC·샌드박스 정책)과 DCP 펌웨어가 받는지는 보지 않았다. | 코드 확인(kext), 모름(DCP) |
+| ⑦ | 열 제한 경로 | 아래 7.2 | 코드 확인 |
+
+- ⑥의 이름표를 읽으려고 같은 드라이버 묶음의 기본 kext `com.apple.iokit.IOMobileGraphicsFamily`(343.0.0)를 kernelcache에서 하나 더 꺼냈다. 새 경로가 아니라 같은 경로의 이름표다.
+- 이름표의 이름 중 2026-11-24 ioreg에 있는 것은 141개다. `RTPLCBLNitsCap`, `overrideBacklight` 같은 이름은 표에는 있지만 ioreg에는 없었다.
+
+### 7.2 열·전력 상한 (⑦, 결정 §3의 P2 쪽 보충)
+- 단계 6의 식은 바깥에 하나가 더 있다: `BrightnessLimit` = `BLNitsCap` = min(`DisplayBrightnessCap`, max(500, min(보정 × SDR nit × 적용 headroom, 1600))). 0-4 관찰에서는 `DisplayBrightnessCap`이 1600이라 드러나지 않았다(코드 확인).
+- `DisplayBrightnessCap`(CoreBrightness 안의 nit 상한)은 `-[CBDisplayModuleSKL handleCPMSBudgetChange:]`가 정한다(코드 확인).
+  - CPMS 예산의 전력(UPO, 100ms)과 열(CLTM) 상한을 받는다.
+  - 열 제한이 켜진 기종이면 하한을 `ThermalMitigationMinCap`(0-4 때 300)으로 둔다.
+  - 램프로 바꾼다.
+- 같은 상한이 SDR nit 계산(`getSDRNitsCapped`)에도 들어간다. 열 제한 중에는 슬라이더 nit 자체도 낮아진다(코드 확인).
+- 앱이 읽을 수 있는 곳
+  - corebrightnessdiag `Display.DisplayBrightnessCap`(probe R3 #30)
+  - CoreBrightness 속성 키 `DisplayBrightnessCap`, `ThermalMitigationLimitingBrightness`(상한이 밝기를 누르고 있는지)
+  - SkyLight `SLSDisplayIsThermallyLimited`: WindowServer에 열 제한 여부를 묻는 클라이언트 함수(참·거짓). 서버 쪽은 보지 않았다.
+- P2에 주는 뜻: D가 `BLNitsCap`을 `DisplayBrightnessCap` 위로 쓰면 macOS 열·전력 보호를 우회한다. 시스템이 상한을 낮춘 뒤 D가 다시 올려 써도 같다. 대응 방법은 R5 전 설계 결정(d-engine-public 4.3 리셋 정책)에서 정한다.
+
+### 7.3 D 경로 후보
+| 순위 | 후보 | 바꾸는 값 | SDR 흰색 nit와의 관계(P6) | 열·전력 상한(P2) | 프로세스가 죽은 뒤 | macOS가 덮어쓰는 때 |
+|---|---|---|---|---|---|---|
+| 1 | 프레임버퍼 속성 `IOMFBBrightnessLevel`(필요하면 `BLNitsCap`) 쓰기 | 단계 7 백라이트 지시, 단계 6 상한 | SDR 화소가 1 ÷ 적용 headroom(단계 8)이므로 SDR 흰색 ≈ 레벨 ÷ 적용 headroom(DCP 배율 제외, 가설) | `BLNitsCap`을 `DisplayBrightnessCap` 위로 쓰면 안 된다 | 남는다(가설) | WindowServer의 밝기·상한 계산값이 바뀔 때(밝기 키, headroom 램프, HDR 전환, 상한 변화) |
+| 2 | 밝기 보정 배율 `brightnessCorrection`(사용자 클라이언트) | DCP 백라이트 배율(가설) | ≈ 지시 × 배율(가설) | `BLNitsCap` 아래로 제한되는지 모름 | 남는다(가설) | QuartzCore가 색 행렬을 갱신할 때(True Tone 때 자주일 수 있음) |
+| 내림 | CoreBrightness 부스트 | SDR nit | macOS가 관리 | macOS가 관리 | — | — |
+| 내림 | BrightnessControl `SetNits` | 슬라이더 nit로 보임(가설) | — | — | — | — |
+
+- 1순위는 공개 IOKit 함수로 문서 없는 키를 쓰는 방식이다. 0-6 R1의 공개 설명(`d-engine-public.md` D7-4)과 같다.
+- 비공개 심볼은 필요 없을 수 있다(가설). 0-7 ADR의 `dlopen`/`dlsym` 결정과 P3 경계(속성 쓰기를 어느 패키지에 둘지)에 영향이 있다.
+
+### 7.4 R4(쓰기 실험)에 넘길 사실
+- 쓴 값은 macOS가 다시 보낼 때까지 남는다(가설, ①의 "같으면 보내지 않음"에서). 프로세스가 죽어도 남을 수 있으므로 안전 수칙(시작 때 원래 값 기록, `restore`, 확인 타이머, 11-24 결정)이 필요하다.
+- 밝기 키를 한 번 누르면 macOS가 새 값을 보내 D의 값이 덮일 가능성이 크다(가설). 첫 쓰기 실험에서 복구 경로로 확인한다.
+- `BLNitsCap`은 `DisplayBrightnessCap`을 넘지 않게 쓴다. `DisplayBrightnessCap`이 목표보다 낮거나 `ThermalMitigationLimitingBrightness`가 참이면 D는 물러난다(P2. 방법은 4.3에서 정함).
+- 패널 온도 보정 이름(`DisableTempComp`, `IOMFBTemperatureCompensationEnable` 등)도 같은 이름표에 있어 같은 경로로 쓸 수 있어 보인다. 절대 쓰지 않는다(P2).
+- DCP가 속성 쓰기를 받는지, 받은 값이 실제 빛으로 가는지는 정적 분석으로 알 수 없다. R4에서 다시 읽기와 카메라로 본다. Linux 사례(`d-engine-public.md` D7-11)처럼 읽기 값과 실제 빛이 다를 수 있다.
+
+### 7.5 출처
+- Apple 프레임워크(macOS 27.2.1 공유 캐시): CoreBrightness 2300.41.8, QuartzCore 1223.10.17.2, IOMobileFramebuffer 700.50.117, SkyLight 957.8.8, BrightnessControl 2300.41.8
+- 커널 확장(kernelcache): `com.apple.driver.AppleMobileDispT600X-DCP` 140.0, `com.apple.iokit.IOMobileGraphicsFamily-DCP` 343.0.0, `com.apple.iokit.IOMobileGraphicsFamily` 343.0.0
+- 도구: ipsw 3.1.749 (https://github.com/blacktop/ipsw, MIT). VM에서 kext·CoreBrightness, Mac에서 SkyLight 함수 하나
+- ioreg(2026-11-24, `disp0` 아래 `AppleCLCD2`): 저장소 밖
+- 공개 자료
+  - `docs/research/d-engine-public.md` §7(R1)
+  - Greg Benz, "A photographer's review of the new M4 MacBook Pro"(2024-11-17): https://gregbenzphotography.com/photography-reviews/a-photographers-review-of-the-new-m4-macbook-pro
+  - Apple, MacBook Pro (14-inch, M4, 2024) 기술 사양: https://support.apple.com/121552

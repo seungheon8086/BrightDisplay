@@ -83,3 +83,25 @@
 | DisplayServices (433) | `DisplayServicesGetBrightnessIncrement`, `DisplayServicesSetBrightnessWithType`, `DisplayServicesGetLinearBrightness` 등 export 55개 | 슬라이더 위치 관련 |
 | BrightnessControl (2300.41.8) | `BCBrtControlSetNits`, `BCBrtControlGetMaxNits`, `BCBrtControlGetMinNits` | IOMobileFramebuffer가 불러 쓴다. 역할은 확인 안 함 |
 | `com.apple.driver.AppleMobileDispT600X-DCP` (140.0) | 속성 `Brightness_Scale`(DCP가 보고하는 백라이트 배율), `BLNitsCap`, `IOMFBBrightnessLevel` | M1 Pro용 디스플레이 kext. 밝기 계산은 DCP 펌웨어에 있다 |
+
+## 0-6 R2에서 확인한 이름 (아직 쓰지 않음)
+
+0-6 R2(#27)에서 D 경로를 찾으려고 확인한 이름이다. 앱과 도구는 아직 쓰지 않는다. 쓰게 되면 위 "비공개 심볼" 형식으로 옮겨 적는다. 각 이름이 하는 일은 `brightness-chain.md` §7에 있다.
+
+- 확인 환경: macOS 27.2.1 (26B131), 2026-11-24
+- 찾은 방법
+  - 사용자 공간: 0-4의 이름 붙은 디스어셈블리(`ipsw dyld disass`)를 다시 읽었다. SkyLight 함수 하나는 이번에 Mac에서 `ipsw dyld disass --symbol`
+  - kext: kernelcache에서 꺼낸 kext를 `ipsw macho disass`, 클래스와 가상 함수 표는 `ipsw kernel cpp`
+- 원본 출력과 디스어셈블리는 저장소에 올리지 않는다.
+
+| 이미지(판) | 이름 | 뜻(확인한 범위) |
+|---|---|---|
+| CoreBrightness (2300.41.8) | `-[CBDisplayModuleSKL handleCPMSBudgetChange:]`, `getSDRNitsCapped`, `getBrightnessLimit` | CPMS 전력·열 예산에서 nit 상한을 정하고 SDR nit와 밝기 상한에 건다 |
+| CoreBrightness | 속성 키 `DisplayBrightnessCap`, `ThermalMitigationLimitingBrightness`(`copyPropertyForKey:`) | nit 상한, 상한이 밝기를 누르고 있는지 |
+| CoreBrightness | `CBThermalBrightnessCap`(`getCurrentCap`, `setJetMode:`), `-[CBDisplayModuleSKL hasThermalMitigation]` | 열 상한 관련. 깊이 보지 않음 |
+| CoreBrightness | `CoreBrightness_Internal.CBBrightnessBoost`(Swift) | 주변광 기반 SDR 부스트로 보임. 깊이 보지 않음 |
+| SkyLight (957.8.8) | `SLSDisplayIsThermallyLimited` | WindowServer에 열 제한 여부를 묻는다(참·거짓) |
+| `com.apple.driver.AppleMobileDispT600X-DCP` (140.0) | `AppleCLCD2`, `UnifiedPipeline2::setProperties`, `UnifiedPipeline2::applyProperty` | 내장 프레임버퍼 속성 설정을 런타임 속성 이름으로 받아 DCP에 넘긴다 |
+| `com.apple.iokit.IOMobileGraphicsFamily` (343.0.0) | `IOMFB::getRuntimePropertyName`, `getRuntimePropertyType`, `getRuntimePropertyString` | 런타임 속성 이름표(`IOMFBBrightnessLevel`, `BLNitsCap`, `brightnessCorrection` 등) |
+| `com.apple.iokit.IOMobileGraphicsFamily` | `IOMobileFramebufferUserClient::s_set_brightness_correction`, `s_splc_set_brightness` | 둘째 입력이 3일 때만 엔타이틀먼트 `com.apple.private.dfr.brightness-access`를 본다 |
+| `com.apple.iokit.IOMobileGraphicsFamily-DCP` (343.0.0) | `IOMobileFramebufferAP::newUserClient`, `setProperties` | 사용자 클라이언트를 권한 검사 없이 만든다. 이 클래스의 `setProperties`는 밝기 키를 다루지 않는다 |
