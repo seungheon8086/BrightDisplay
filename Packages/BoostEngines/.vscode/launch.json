@@ -1,0 +1,84 @@
+{
+    "configurations": [
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:BoostEngines}",
+            "name": "Debug overlay-lab",
+            "target": "overlay-lab",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug overlay-lab"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:BoostEngines}",
+            "name": "Release overlay-lab",
+            "target": "overlay-lab",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release overlay-lab"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:BoostEngines}",
+            "name": "Debug key-lab",
+            "target": "key-lab",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug key-lab"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:BoostEngines}",
+            "name": "Release key-lab",
+            "target": "key-lab",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release key-lab"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:BoostEngines}",
+            "name": "Debug direct-lab",
+            "target": "direct-lab",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug direct-lab"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:BoostEngines}",
+            "name": "Release direct-lab",
+            "target": "direct-lab",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release direct-lab"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:BoostEngines}",
+            "name": "Debug direct-engine-lab",
+            "target": "direct-engine-lab",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug direct-engine-lab"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:BoostEngines}",
+            "name": "Release direct-engine-lab",
+            "target": "direct-engine-lab",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release direct-engine-lab"
+        }
+    ]
+}
