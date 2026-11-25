@@ -242,3 +242,31 @@ direct-lab(§2)과 같은 표다: 0 `quit`·EOF·도움말, 1 시작 실패(기�
 - (선택) 관찰: 밝기 키 한 번(덮어쓰기·다시 적용 또는 `sliderBelowTop`), HDR 영상 재생(물러남·다시 올림), `resetUnverified`가 없는지
 - 완료 기준(#46): 200%/100% 흰색 비율 2.0 ± 반복 오차, R/G·B/G가 반복 오차 안. 결과는 `docs/measurements/`와 이 절에 적는다
 - N100 500은 R4의 `DisplayNitsKey` 관찰값을 잠정으로 쓴다
+
+## 7. R5 화면 확인 결과 (2026-11-25 20:32–20:38)
+기록: `docs/measurements/d-engine-20261125/`. 순서는 §6.6의 앞 단계(화면 확인, 안전 경로)다.
+
+### 7.1 하지 않은 것
+- BrightMeter 측정(§6.6, #46 완료 기준 3). 셔터음을 낼 수 없는 환경이라 M1은 시작 직후 멈췄다. 흰색 비율과 R/G·B/G는 아직 모른다.
+- 밝기 키, HDR 영상 관찰(§6.6 선택)
+
+### 7.2 결과
+| 확인 | 결과 |
+|---|---|
+| probe | available, `supported`(MacBookPro18,1). `DisplayBrightnessCap` 1600 |
+| 레벨 = 목표 × headroom (Q1) | headroom 1.2에서 600 → 720, 800 → 960, 1000 → 1200. 계산과 같다 |
+| cap (Q2, D3) | min(1200, 1600) = 1200을 한 번 쓰고 레벨만 바뀌었다. `osCapLimited` 없음 |
+| 범위 밖 (D1, P6) | `nits 1200`은 `targetOutOfRange(1200.0)`로 거부, 엔진이 꺼지고 600/600으로 돌아왔다 |
+| 램프 (Q2) | `watch-A.csv`(50ms 간격)에서 960까지 약 0.25초 동안 단계적으로 올랐다 |
+| reset (D4, P5) | `off`·종료 뒤 약 1초에 600/600. 관계식 `BLNitsCap` ≈ max(레벨, N100)이 맞아 `resetUnverified` 없음 |
+| 종료 경로 | Ctrl+C 코드 130, ⌃⌥⌘B 코드 3, `quit` 코드 0. 쓴 뒤에는 흔들기가 끝날 때까지(1.00초) 기다리고 끝났다 |
+| 엔진 사건 | 네 실행 모두 없음 |
+
+사용자가 눈으로 본 것: (사용자 확인 뒤 적는다)
+
+### 7.3 알게 된 것
+1. **첫 쓰기가 CoreBrightness 읽기를 기다린다.** `nits` 뒤 첫 쓰기까지 B-hotkey에서 약 0.3초였다(명령 20:35:02.587, 첫 레벨 변화 02.880). probe()에서 읽은 `DisplayBrightnessCap`이 3초보다 오래돼, 엔진이 주기 읽기의 첫 CoreBrightness 결과를 기다렸다(`DirectEngine.maxCapAge`). 앱은 probe를 시작할 때 한 번만 하므로, 처음 켤 때마다 이만큼 늦는다. NFR-6(100ms)과 맞지 않아 앱 연결 때 정한다.
+2. **흔들기 때 잠깐 어두워진다.** reset의 첫 단계(슬라이더 −1/64)에서 레벨이 약 577nit로 약 0.45초 내려갔다가 600으로 돌아왔다(`watch-A.csv` 20:35:07.176 → 07.626).
+3. 부스트 중 NSScreen headroom과 CoreBrightness `Headroom`·`RequestedHeadroom`은 내내 1.2였다. D가 레벨을 써도 macOS가 보는 headroom은 바뀌지 않았다(R4 가설 3과 같다). HDR 감지 값이 D 쓰기로 흔들리지 않는다는 뜻이다.
+4. **엔진이 꺼진 동안 headroom이 1.0으로 내려간 구간이 있었다.** M1(엔진을 켜지 않음)에서 20:37:26–20:37:51 동안 슬라이더는 1.0 그대로인데 NSScreen headroom이 1.2 → 1.0, 레벨·cap이 600 → 500으로 함께 내려갔다가 돌아왔다. 레벨 = SDR 500 × headroom 관계가 그대로 보인다. 1.2를 요청하던 무언가가 그 사이 사라진 것으로 보이지만(무엇인지는 모름, `hdr-signal-results.md` 1), 이 시각에 화면에서 한 일(`white.png` 전체 화면 등)을 확인해야 한다. headroom이 1.0일 때 D는 레벨 = 목표 × 1.0을 쓰므로, 200%에서 레벨 1000이 되고 SDR 흰색은 그대로 1000nit여야 한다(가설). 측정 때 headroom이 1.2인지 1.0인지에 따라 같은 200%에서 레벨이 달라지므로, 측정 기록에서 함께 본다.
+
