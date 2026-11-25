@@ -208,3 +208,43 @@ swift run overlay-lab patterns ~/bright-data/patterns   # 시험 패턴 PNG(화�
 ### 3.3 0-7에 넘길 것
 - 공개 API B 경로는 다시 그리기로도 열리지 않았다. 남은 B 선택지는 §2.5와 같다(비공개 API B, 화면 캡처 후 다시 그리기, B 없이 D만).
 - `--redraw` 옵션을 남길지는 0-7 결정 뒤 1단계에서 정한다(`OverlayConfiguration` 머리말: 쓰지 않는 변형은 1단계에서 지운다).
+## 4. T-B2: 오버레이와 실제 백라이트 (0-7 준비)
+
+시험일 2026-11-25. macOS 27.2.1(26B131), MacBookPro18,1. 설계: `docs/research/b-engine-options.md` §8 T-B2(새 코드 없음). `overlay-lab`과 `probe watch`를 같이 돌려 시각으로 맞췄다. 기록: `docs/measurements/b-t-b2-20261125/`(`events.csv` 3개). `probe watch` 기록(`watch-1.csv`, `watch-2.csv`)은 저장소 밖(`~/bright-data/t-b2/`)에 둔다.
+
+- 조건: 자동 밝기·True Tone·Night Shift 끔(HarmonyComp 1.0). 육안 확인과 기록용이고 BrightMeter 측정은 없다.
+- `ioreg.IOMFBBrightnessLevel`, `ioreg.BLNitsCap`은 16.16 고정소수점이라 ÷65536으로 nit로 바꿨다.
+
+### 4.1 결론
+- `--headroom match`(`contentsHeadroom` = k)에서 실제 백라이트가 500 × k를 따라갔다. 0-5의 흰 면은 헤드룸이 오르지 않아서가 아니다. 막힌 곳은 곱하기 합성(다른 앱 창과 섞이지 않음)이다(U-1의 한 쪽).
+- `--headroom unset`에서는 k와 상관없이 시스템 요청 headroom이 16이 되고 백라이트가 패널 상한 1600nit까지 갔다. B를 계속한다면 headroom을 늘 지정해야 P6와 부딪치지 않는다(설계 후보, 0-7 ADR에서 정함).
+
+### 4.2 실행 1: `--area left`, headroom match (`run-1`, `watch-1.csv`)
+슬라이더 16/16(DisplayNitsKey 500), AvailableHeadroom 3.2.
+
+| 명령 | 적용 headroom (`cbd.EDRState.Headroom`) | 백라이트 (nit) | `BLNitsCap` | 사용자 눈 |
+|---|---|---|---|---|
+| 시작 전 | 1.2 (밝기 키 OSD 뒤로 보임) | 598.3 | 600 | |
+| `k 1.25` | 1.25 | 624.75 | 625 | |
+| `k 1.5` | 1.5 | 750.0 | 750 | 1.25보다 밝음 |
+| `k 2` | 2.0 | 997.2 | 1000 | 1.5보다 밝음 |
+| `edr 2` | 2.0 | 997.2 | 1000 | k 2보다 어두움 |
+
+- 명령 뒤 약 0.1초에 오르기 시작해 약 2초에 닿았다. §2.3의 NSScreen current 변화와 같다.
+- `off` 뒤 약 15초 그대로였다가 내려가기 시작했다. §2.3과 같다. 1.0까지 내려온 것은 watch가 먼저 끝나 보지 못했다.
+- `edr 2`는 백라이트가 k 2와 같은데 어두웠다. 화소가 1.0이라 백라이트를 다 쓰지 않는다는 해석과 맞는다(추론).
+- `probe watch`의 `screen.` 열은 늘 1.2였다(이벤트 루프 없는 명령줄, §2.3과 같음).
+- 기준선: lab 시작 전(14:10:07–27)에 headroom이 1.2 → 1.0 → 1.2로 바뀌었다. 원인은 확인하지 않았다.
+
+### 4.3 실행 2: headroom unset (`run-2`, `run-2b`, `watch-2.csv`)
+- `run-2`는 `--area full`로 돌았고 같은 시간 `probe watch`가 없다. lab NSScreen current만 3.2(= AvailableHeadroom)로 올랐다.
+- `run-2b`(`--area left`, `watch-2.csv`): 슬라이더 15/16(DisplayNitsKey 426.4), AvailableHeadroom 3.75.
+  - `k 1.25` 직후 `RequestedHeadroom` 16.0, `Headroom` 16.0. 백라이트와 `BLNitsCap`이 약 0.9초 만에 1600에 닿았다.
+  - `k 2`, `edr 2`에서도 1600. 사용자 눈: k 1.25 → k 2에서 밝아지고 k 2 → edr 2에서 어두워졌다. 백라이트가 고정이라 보이는 밝기는 화소 값이 정한다는 해석과 맞는다(추론).
+  - `off` 뒤 watch가 끝난 8초 동안 1600 그대로였다.
+  - lab NSScreen current는 3.75였다. 적용 headroom 16과 다르다. BrightnessCap으로 잘린 값을 보여 주는 것으로 보인다(추론).
+- 뜻: 보이는 흰 면이 1000nit를 넘었는지는 측정하지 않아 모른다(추정 426 × 2 ≈ 853nit). 그러나 백라이트 1600nit는 P6("1600nit 피크는 지원하지 않는다")와 부딪칠 수 있고 전력·발열도 늘 것이다(추론).
+
+### 4.4 0-7에 넘길 것
+- T-B1(비공개 필터 변형)을 하면 백라이트 쪽은 이미 되므로 곱셈이 다른 앱 창에 걸리는지만 보면 된다(추론).
+- B를 유지한다면: headroom을 늘 k로 지정하는 것을 엔진 조건으로 둘지, 엔진이 적용 headroom·백라이트를 읽어 상한을 확인할지(사용자 결정).
