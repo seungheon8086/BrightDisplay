@@ -1,6 +1,7 @@
 import AppKit
 import BoostEngines
 import LabSupport
+import SystemBridge
 
 /// overlay-lab 실행 중 상태와 안전 장치 (#22)
 ///

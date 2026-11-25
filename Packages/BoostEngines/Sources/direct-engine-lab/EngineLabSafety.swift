@@ -1,6 +1,6 @@
 import Carbon
 import Foundation
-import LabSupport
+import SystemBridge
 
 /// 긴급 키 ⌃⌥⌘B와 SIGINT·SIGTERM 소스를 프로세스가 끝날 때까지 붙잡아 둔다. (P5, #46)
 ///

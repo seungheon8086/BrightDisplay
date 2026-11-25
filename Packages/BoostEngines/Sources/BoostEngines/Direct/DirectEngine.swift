@@ -216,6 +216,18 @@ public final class DirectEngine: BoostEngine {
         if touched, wiggle == nil { startWiggle(attempt: 1) }
     }
 
+    /// 앱이 비정상 종료한 뒤 다음 실행에서, 이번 실행에서 쓴 적이 없어도 macOS 값을 되살린다. (R6 C1 Q13)
+    ///
+    /// `reset()`을 부른 뒤, 슬라이더를 흔들어 macOS가 자기 값을 다시 쓰게 한다.
+    /// - `probe()`가 하드웨어를 잡기 전이면 아무것도 하지 않는다. 흔들 슬라이더가 없다.
+    /// - 이미 흔드는 중이면 또 시작하지 않는다(`reset()`이 막 시작했거나 앞선 호출이 시작한 경우).
+    /// - 던지지 않는다. 끝나는 것은 `reset()`처럼 약 1초 뒤이고, 결과는 `resetUnverified` 사건으로만 알린다.
+    public func restoreSystemValues() {
+        guard hardware != nil else { return }
+        reset()
+        if wiggle == nil { startWiggle(attempt: 1) }
+    }
+
     // MARK: - 스냅숏 판단
 
     private func handle(_ snapshot: DisplaySnapshot) {

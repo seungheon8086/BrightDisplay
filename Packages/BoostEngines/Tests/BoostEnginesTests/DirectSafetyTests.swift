@@ -1,6 +1,6 @@
 import Carbon
 import Foundation
-import LabSupport
+import SystemBridge
 import Testing
 @testable import direct_lab
 

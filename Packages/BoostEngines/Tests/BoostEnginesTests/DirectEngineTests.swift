@@ -451,6 +451,26 @@ struct DirectResetTests {
         #expect(h.slider.sets.count == 2)
     }
 
+    @Test("restoreSystemValues: probe 전에는 아무것도 하지 않고, probe 뒤에는 쓴 적이 없어도 흔들고, 흔드는 중에는 한 번만 흔든다 (R6 C1 Q13)")
+    func restoreSystemValues() async {
+        let h = DirectHarness()
+        h.engine.restoreSystemValues()
+        #expect(h.slider.sets.isEmpty)
+        #expect(h.system.pendingWork == 0)
+
+        _ = await h.engine.probe()
+        h.engine.restoreSystemValues()
+        #expect(h.slider.sets == [1 - DirectEngine.sliderDelta])
+        #expect(h.system.pendingWork == 1)
+
+        h.engine.restoreSystemValues()  // 흔드는 중이다
+        #expect(h.slider.sets.count == 1)
+        #expect(h.system.pendingWork == 1)
+
+        h.finishWiggle()
+        #expect(h.slider.sets == [1 - DirectEngine.sliderDelta, 1])
+    }
+
     @Test("관계식이 틀리면 한 번 더 흔들고, 그래도 틀리면 알린다")
     func wiggleUnverified() async throws {
         let h = DirectHarness()
