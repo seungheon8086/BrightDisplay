@@ -10,6 +10,9 @@ build/
 .build/
 .swiftpm/
 
+# VS Code가 자동으로 만드는 실행 설정 (개인 환경)
+.vscode/
+
 # 개인용 Claude Code 메모 (4강)
 CLAUDE.local.md
 
