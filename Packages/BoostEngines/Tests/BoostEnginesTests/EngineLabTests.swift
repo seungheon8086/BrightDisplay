@@ -284,6 +284,57 @@ struct EngineLabSessionTests {
         #expect(rig.session.target == nil)
     }
 
+    @Test("켜진 채 nits를 바꿨는데 첫 램프 단계 다시 읽기가 달라 apply 안에서 꺼지면: 꺼짐, 줄 순서 command → turnedOff")
+    func turnedOffInsideApplyWhileOn() async {
+        let rig = EngineLabRig()
+        await rig.boost()
+        rig.fake.framebuffer.applyWrites = false  // 쓰기는 성공을 돌려주지만 값이 안 바뀐다
+        let before = rig.sink.rows.count
+        rig.session.handle(line: "nits 800")
+        assertTurnedOffInsideApply(rig, from: before, nits: 800, key: "IOMFBBrightnessLevel")
+    }
+
+    @Test("처음 켤 때 cap 쓰기가 apply 안에서 실패해도 같다(소스 첫 틱이 start 안에서 옴)")
+    func turnedOffInsideApplyOnFirstWrite() async {
+        let rig = EngineLabRig()
+        await rig.start()
+        rig.fake.framebuffer.applyWrites = false
+        rig.fake.source.onStart = { rig.push() }
+        let before = rig.sink.rows.count
+        rig.session.handle(line: "nits 1000")
+        assertTurnedOffInsideApply(rig, from: before, nits: 1000, key: "BLNitsCap")
+    }
+
+    private func assertTurnedOffInsideApply(_ rig: EngineLabRig, from start: Int, nits: Double, key: String) {
+        let added = rig.sink.rows[start...].map(\.event.name).filter { $0 != "sample" }
+        #expect(added == ["command", "turnedOff"])
+        #expect(rig.sink.rows[start].event.name == "command")  // apply 안의 sample도 command 뒤
+        #expect(rig.rows("command").last?.targetNits == nits)
+        let off = rig.rows("turnedOff").last
+        #expect(off?.detail.hasPrefix("readbackMismatch key=\(key)") == true)
+        #expect(off?.targetNits == nil)
+        #expect(rig.session.target == nil)
+        let times = rig.sink.rows[start...].map(\.time)
+        #expect(times == times.sorted())
+
+        rig.session.handle(line: "status")
+        #expect(rig.rows("command").last?.detail.hasPrefix("status; 엔진 꺼짐") == true)
+        rig.fake.advance(.milliseconds(1100))
+        let sample = rig.rows("sample").last
+        #expect(sample?.detail == "source=direct")
+        #expect(sample?.targetNits == nil)
+        #expect(sample?.line(formatter: TimestampFormatter()).split(separator: ",", omittingEmptySubsequences: false)[2] == "")
+    }
+
+    @Test("거부되면 reject 한 줄만 남고 command는 없다")
+    func rejectOnly() async {
+        let rig = EngineLabRig()
+        await rig.start()
+        let before = rig.sink.rows.count
+        rig.session.handle(line: "nits 1200")
+        #expect(rig.sink.rows[before...].map(\.event.name) == ["reject"])
+    }
+
     @Test("한 번도 안 썼으면 quit은 기다리지 않고 바로 끝난다")
     func quitIdle() async {
         let rig = EngineLabRig()

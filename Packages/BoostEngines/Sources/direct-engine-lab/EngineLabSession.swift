@@ -106,6 +106,8 @@ final class EngineLabSession {
     private var exitWaitWork: (any ScheduledWork)?
     private var exiting: (reason: ExitReason, since: ContinuousClock.Instant)?
     private var logBroken = false
+    /// `engine.apply` 안에서 나온 줄과 터미널 글. apply가 돌아온 뒤 `command`·`reject` 줄 다음에 쓴다. apply 밖이면 nil
+    private var applyBuffer: (rows: [EngineLabRow], output: [() -> Void])?
     private(set) var isFinished = false
     private(set) var isStarted = false
 
@@ -204,28 +206,43 @@ final class EngineLabSession {
         }
     }
 
+    /// `engine.apply`는 던지지 않고도 그 안에서 엔진을 끌 수 있다(램프 첫 단계·cap 쓰기의 다시 읽기, 소스 첫 틱).
+    /// 그래서 목표는 부르기 **전에** 정하고 `turnedOff`가 지우게 한다. apply 안에서 나온 줄(엔진 사건, sample)은
+    /// 모아 두었다가 `command`(또는 `reject`) 줄 다음에 쓴다. 원인 줄이 결과 줄보다 먼저 오게 하기 위해서다.
     private func apply(_ nits: Double, input: String) {
+        let commandTime = date()
+        if nits > nativeMax {
+            target = nits
+        } else {
+            // N100이면 엔진은 끈다(reset과 같다). NaN도 여기로 오고, 엔진이 거부한다.
+            target = nil
+            backedOffForHDR = false
+        }
+        applyBuffer = ([], [])
+        var failure: BoostEngineError?
         do throws(BoostEngineError) {
             try engine.apply(targetNits: nits)
         } catch {
+            failure = error
+        }
+        let buffered = applyBuffer ?? ([], [])
+        applyBuffer = nil
+
+        if let failure {
             target = nil  // 엔진은 어떤 오류 뒤에도 꺼져 있다.
             backedOffForHDR = false
-            let message = "\(error.caseText): \(error.korean(nativeMax: nativeMax)); 엔진 꺼짐 [입력: \(input)]"
-            record(.reject, targetNits: nits, detail: message)
+            let message = "\(failure.caseText): \(failure.korean(nativeMax: nativeMax)); 엔진 꺼짐 [입력: \(input)]"
+            record(.reject, at: commandTime, targetNits: nits, detail: message)
             sayError("거부: \(message)")
-            return
-        }
-        if nits > nativeMax {
-            target = nits
-            record(.command, targetNits: nits, detail: "nits")
+        } else if nits > nativeMax {
+            record(.command, at: commandTime, targetNits: nits, detail: "nits")
             say("apply \(EngineLabRow.number(nits))nit 받음. 값이 모이면 쓴다(보통 바로, 늦어도 약 1초)")
         } else {
-            // N100과 같으면 엔진은 끈다(reset과 같다).
-            target = nil
-            backedOffForHDR = false
-            record(.command, targetNits: nits, detail: "nits; N100과 같아 끔(reset)")
+            record(.command, at: commandTime, targetNits: nits, detail: "nits; N100과 같아 끔(reset)")
             say("N100과 같아 꺼짐(reset)")
         }
+        for row in buffered.rows { append(row) }
+        buffered.output.forEach { $0() }
     }
 
     // MARK: - 엔진에서 오는 것
@@ -242,8 +259,17 @@ final class EngineLabSession {
         record(.engine(event), targetNits: target, detail: event.valuesText)
         let line = "엔진 사건 \(event.caseName)\(event.valuesText.isEmpty ? "" : " (\(event.valuesText))"): \(event.korean)"
         switch event {
-        case .turnedOff, .resetUnverified, .overwritten: sayError(line)
-        default: say(line)
+        case .turnedOff, .resetUnverified, .overwritten: output { [sayError] in sayError(line) }
+        default: output { [say] in say(line) }
+        }
+    }
+
+    /// 터미널 글. `engine.apply` 안이면 apply 결과 글 뒤로 미룬다.
+    private func output(_ show: @escaping () -> Void) {
+        if applyBuffer != nil {
+            applyBuffer?.output.append(show)
+        } else {
+            show()
         }
     }
 
@@ -349,10 +375,22 @@ final class EngineLabSession {
 
     /// 한 줄을 바로 쓴다. 값 열은 `snapshot`, 없으면 엔진이 켜져 있을 때 마지막 스냅숏, 꺼져 있으면 그 순간 직접 읽은 값이다.
     /// 쓰기가 실패하면 reset 후 종료한다(기록 없는 측정을 막는다).
-    private func record(_ event: EngineLabEvent, targetNits: Double? = nil, snapshot: DisplaySnapshot? = nil, detail: String = "") {
+    /// 값(목표, 스냅숏, 시각)은 부른 순간 정한다. `engine.apply` 안이면 줄을 모아 두기만 한다.
+    private func record(
+        _ event: EngineLabEvent, at time: Date? = nil, targetNits: Double? = nil, snapshot: DisplaySnapshot? = nil, detail: String = ""
+    ) {
         guard !logBroken else { return }
         let values = snapshot ?? (system.sourceIsRunning ? latest : nil) ?? directReading()
-        let row = EngineLabRow(time: date(), event: event, targetNits: targetNits, snapshot: values, detail: detail)
+        let row = EngineLabRow(time: time ?? date(), event: event, targetNits: targetNits, snapshot: values, detail: detail)
+        if applyBuffer != nil {
+            applyBuffer?.rows.append(row)
+            return
+        }
+        append(row)
+    }
+
+    private func append(_ row: EngineLabRow) {
+        guard !logBroken else { return }
         do {
             try sink.append(row)
         } catch {

@@ -83,10 +83,13 @@ final class FakeSnapshotSource: SnapshotSource {
     private(set) var startCount = 0
     private(set) var stopCount = 0
     var isRunning: Bool { handler != nil }
+    /// `start` 안에서 부른다. 실제 `PeriodicSnapshotSource`처럼 첫 틱을 바로 넘기는 경우를 흉내 낸다.
+    var onStart: (@MainActor () -> Void)?
 
     func start(mode: SnapshotMode, onSnapshot: @escaping @MainActor (DisplaySnapshot) -> Void) {
         startCount += 1
         handler = onSnapshot
+        onStart?()
     }
     func stop() {
         stopCount += 1
