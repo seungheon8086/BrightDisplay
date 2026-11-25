@@ -61,7 +61,7 @@ public final class OverlayEngine: BoostEngine {
     /// NSScreen EDR 값은 판단에 쓰지 않고 통합 로그에만 남긴다(믿을 수 있는지 T1에서 본다).
     public func probe() async -> EngineAvailability {
         guard let screen = system.builtInScreen() else {
-            return .unavailable(reason: "내장 디스플레이를 찾지 못했다")
+            return .unavailable(.noBuiltInDisplay)
         }
         Self.logger.info(
             "probe: available, NSScreen EDR current \(screen.edrCurrent) potential \(screen.edrPotential) reference \(screen.edrReference)"
@@ -84,7 +84,7 @@ public final class OverlayEngine: BoostEngine {
         }
         guard hasProbedAvailable else {
             reset()
-            throw .unavailable(reason: "probe()가 available을 돌려준 적이 없다")
+            throw .unavailable(.notProbed)
         }
         guard factor > 1.0 else {
             reset()

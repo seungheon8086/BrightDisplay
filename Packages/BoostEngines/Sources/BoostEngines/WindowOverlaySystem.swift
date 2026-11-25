@@ -33,7 +33,7 @@ final class WindowOverlaySystem: OverlaySystem {
 
     func show(_ frame: OverlayFrame, configuration: OverlayConfiguration) throws(BoostEngineError) {
         guard let screen = Self.findBuiltInScreen() else {
-            throw .unavailable(reason: "내장 디스플레이를 찾지 못했다")
+            throw .unavailable(.noBuiltInDisplay)
         }
         if NSApplication.shared.activationPolicy() != .accessory {
             NSApplication.shared.setActivationPolicy(.accessory)

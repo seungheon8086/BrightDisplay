@@ -31,7 +31,7 @@
 | 프레임워크 | `/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices` |
 | 선언 | `int DisplayServicesSetBrightness(CGDirectDisplayID display, float brightness)`. 반환값 0이 성공이고, `brightness`는 슬라이더 위치(0–1)다. **가설**: `DisplayServicesGetBrightness`와 짝으로 본 선언이라 확인되지 않았다 |
 | 불러오는 방법 | `dlopen`(RTLD_LAZY \| RTLD_LOCAL) 다음 `dlsym`. 링크하지 않는다 |
-| 쓰는 곳 | BoostEngines `DisplayServicesSlider` → `direct-lab`의 `restore`(슬라이더를 살짝 움직였다가 제자리로) (#34) |
+| 쓰는 곳 | SystemBridge `DisplayServicesSlider` → `direct-lab`의 `restore`(슬라이더를 살짝 움직였다가 제자리로) (#34) |
 | 확인한 macOS | 27.2.1 (26B131). 심볼이 export 목록에 있음만 확인했다. 호출 결과는 direct-lab 시작 때의 "같은 값 다시 쓰기 → Get으로 확인"이 통과해야 믿는다 |
 
 찾은 방법
@@ -46,14 +46,14 @@
 | 프레임워크 | 위와 같다 |
 | 선언 | `bool DisplayServicesCanChangeBrightness(CGDirectDisplayID display)`. 참이면 슬라이더를 바꿀 수 있다. **가설**: 반환 형식은 확인되지 않았다 |
 | 불러오는 방법 | `dlopen` 다음 `dlsym`. 링크하지 않는다 |
-| 쓰는 곳 | BoostEngines `DisplayServicesSlider` → `direct-lab` 시작 조건 (#34) |
+| 쓰는 곳 | SystemBridge `DisplayServicesSlider` → `direct-lab` 시작 조건 (#34) |
 | 확인한 macOS | 27.2.1 (26B131). export 목록에 있음만 확인했다 |
 
 찾은 방법: `DisplayServicesSetBrightness`와 같은 2026-11-24 `dyld_info -exports`에서 `_DisplayServicesCanChangeBrightness`를 찾았다.
 
 ### IORegistry 속성 쓰기: `IOMFBBrightnessLevel`, `BLNitsCap`
 
-비공개 심볼이 아니라 **공개 IOKit 함수로 문서 없는 키를 쓴다**. 쓰는 곳은 BoostEngines `RegistryFramebuffer`(#34)이고, `direct-lab`에서만 부른다.
+비공개 심볼이 아니라 **공개 IOKit 함수로 문서 없는 키를 쓴다**. 쓰는 곳은 SystemBridge `RegistryFramebuffer`(#34, R5에서 BoostEngines에서 옮김)이고, `direct-lab`에서만 부른다.
 
 | 항목 | 내용 |
 |---|---|

@@ -22,10 +22,7 @@ struct RejectionTests {
     func requiresProbe() async {
         let system = FakeOverlaySystem()
         let engine = OverlayEngine(configuration: OverlayConfiguration(), system: system)
-        guard case .unavailable? = applyError(engine, 750) else {
-            Issue.record("unavailable이 아니다")
-            return
-        }
+        #expect(applyError(engine, 750) == .unavailable(.notProbed))
         #expect(isOff(engine, system))
         #expect(system.showCount == 0)
     }
@@ -35,14 +32,8 @@ struct RejectionTests {
         let system = FakeOverlaySystem()
         system.screen = nil
         let engine = OverlayEngine(configuration: OverlayConfiguration(), system: system)
-        guard case .unavailable = await engine.probe() else {
-            Issue.record("probe가 unavailable이 아니다")
-            return
-        }
-        guard case .unavailable? = applyError(engine, 750) else {
-            Issue.record("apply가 unavailable이 아니다")
-            return
-        }
+        #expect(await engine.probe() == .unavailable(.noBuiltInDisplay))
+        #expect(applyError(engine, 750) == .unavailable(.notProbed))
         #expect(isOff(engine, system))
     }
 
@@ -56,7 +47,7 @@ struct RejectionTests {
         "시스템이 실패하면 그 오류를 그대로 던지고 꺼진 상태다",
         arguments: [
             BoostEngineError.systemFailure(reason: "가짜 Metal 실패"),
-            BoostEngineError.unavailable(reason: "가짜 내장 디스플레이 없음"),
+            BoostEngineError.unavailable(.noBuiltInDisplay),
         ]
     )
     func systemFailureTurnsOff(error: BoostEngineError) async throws {
