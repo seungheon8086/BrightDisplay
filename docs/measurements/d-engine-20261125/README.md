@@ -18,4 +18,4 @@
 
 - 네 실행 모두 엔진 사건(`turnedOff`, `resetUnverified`, `overwritten` 등)이 한 번도 없다.
 - `DisplayBrightnessCap`은 내내 1600이었다. cap은 min(1200, 1600) = 1200이라 `osCapLimited`도 없다.
-- M1에서 20:37:26–51 동안 엔진이 꺼진 채 headroom 1.0, 레벨·cap 500이 된 구간이 있다(`d-engine-lab.md` §7.3의 4).
+- M1에서 20:37:26–51 동안 엔진이 꺼진 채 headroom 1.0, 레벨·cap 500이 된 구간이 있다(`d-engine-lab.md` §7.3의 4). 사용자 기억으로는 그때 Space를 옮겨 다녔다.
