@@ -1,9 +1,10 @@
-import Foundation
+import AppKit
 
 /// 밝기 관련 값을 화면을 바꾸지 않고 읽어 기록하는 관찰 도구. (#8)
 ///
 ///     swift run probe snapshot
 ///     swift run probe watch > 파일.csv
+///     swift run probe watch --cbd-ms 250 > 파일.csv   (cbd.를 0.25초마다. 기본 1000)
 @main
 struct Probe {
     @MainActor
@@ -13,10 +14,25 @@ struct Probe {
         case ["snapshot"]:
             Snapshot.run(sources: [DisplayServicesSource(), ScreenSource(), RegistrySource(), CoreBrightnessSource()])
         case ["watch"]:
-            Watch.run(fast: [DisplayServicesSource(), ScreenSource(), RegistrySource()], slow: CoreBrightnessSource())
+            watch(slowInterval: Watch.defaultSlowInterval)
+        case let a where a.count == 3 && a[0] == "watch" && a[1] == "--cbd-ms":
+            guard let ms = Int(a[2]), (100...10_000).contains(ms) else {
+                Output.errorLine("probe: --cbd-ms는 100–10000 사이 정수(밀리초)")
+                exit(64)
+            }
+            watch(slowInterval: .milliseconds(ms))
         default:
-            Output.errorLine("사용법: probe snapshot | probe watch > 파일.csv")
+            Output.errorLine("사용법: probe snapshot | probe watch [--cbd-ms 밀리초] > 파일.csv")
             exit(64)
         }
+    }
+
+    /// NSApplication을 만들어 두어야 런 루프에서 화면 변경 알림을 받는다. Dock 아이콘은 띄우지 않는다.
+    @MainActor
+    private static func watch(slowInterval: Duration) {
+        let app = NSApplication.shared
+        app.setActivationPolicy(.prohibited)
+        app.finishLaunching()
+        Watch.run(fast: [DisplayServicesSource(), ScreenSource(), RegistrySource()], slow: CoreBrightnessSource(), slowInterval: slowInterval)
     }
 }
