@@ -1,0 +1,333 @@
+import BoostEngines
+import BrightnessCore
+import Foundation
+import Observation
+import SystemBridge
+
+/// 메뉴 화면에 보일 엔진 상태 한 줄. 문장은 화면(앱)이 만든다. (S2, FR-5)
+public enum EngineStatus: Equatable, Sendable {
+    /// 시작 직후 `probe()`를 기다리는 중
+    case checking
+    case ready
+    case boosting
+    /// 부스트 중 HDR 때문에 물러나 있다 (FR-6)
+    case yieldedToHDR
+    case unavailable(UnavailableReason)
+}
+
+/// 메뉴의 "최근 알림" 한 줄 (Q15)
+public enum MenuNotice: Equatable, Sendable {
+    case brightness(BrightnessNotice)
+    /// 지난번 비정상 종료 뒤 밝기를 되돌렸다 (Q13)
+    case crashRecovered
+}
+
+/// 앱의 중심. 사건을 받아 상태 머신에 넣고, 낸 할 일을 실행기에 넘기고, 메뉴에 보일 값을 든다. (R6 C1 Q1)
+///
+/// ## 모양
+/// - `send(_:)`로 들어온 사건은 줄에 넣고 한 번에 하나씩 상태 머신에 넣는다. 처리 중(할 일을 실행하는 동안)에 생긴 사건은
+///   줄에만 들어가고, 지금 배열이 끝난 뒤 차례로 처리된다 (Q7-1).
+/// - 밝기 키 처리 함수는 계산만 한다. 엔진·슬라이더 쓰기는 하지 않고, 삼킨 키는 다음 메인 루프 차례에 사건으로 넣는다 (Q3).
+/// - 시스템(엔진, 키 탭, 슬라이더, 시계, 저장소)은 모두 프로토콜로 받는다. 테스트는 가짜를 넣는다.
+///
+/// 배터리·전원·발열을 이유로 밝기를 낮추지 않는다(P1). 1000nit 상한은 여기서 계산하지 않는다. nit는 상태 머신 값 그대로 엔진에 간다(P6).
+@MainActor
+@Observable
+public final class BrightnessController {
+    // MARK: - 메뉴가 보는 값
+
+    public internal(set) var state: BrightnessState
+    public internal(set) var engineAvailable = false
+    public internal(set) var autoBrightnessOn = false
+    /// 마지막 `probe()`가 사용 불가라고 한 이유. 사용할 수 있으면 nil
+    public internal(set) var engineUnavailableReason: UnavailableReason?
+    /// 첫 `probe()` 결과를 기다리는 중
+    public internal(set) var isCheckingEngine = true
+    public internal(set) var latestNotice: MenuNotice?
+    /// 알림이 온 뒤 3초 동안 true. 메뉴바 아이콘이 바뀐다 (Q15)
+    public internal(set) var isNoticeFlashing = false
+    public internal(set) var keyStatus: BrightnessKeyTapStatus = .stopped
+    public internal(set) var settings: AppSettings
+    /// N100 칸 옆에 보일 이유. 마지막 입력이 받아들여지면 nil
+    public internal(set) var nativeMaxNitsError: NativeMaxNitsError?
+
+    /// 메뉴 슬라이더 위치(0.0–2.0). 화면에 숫자로 보이지 않는다 (FR-1).
+    public var position: Double { state.position }
+
+    public var engineStatus: EngineStatus {
+        if case .boosting(_, let yielding) = state { return yielding ? .yieldedToHDR : .boosting }
+        if engineAvailable { return .ready }
+        if isCheckingEngine { return .checking }
+        return .unavailable(engineUnavailableReason ?? .notProbed)
+    }
+
+    // MARK: - 내부 상태 (화면이 읽지 않는다)
+
+    @ObservationIgnored var machine: BrightnessStateMachine
+    @ObservationIgnored var runner: BrightnessActionRunner!
+    @ObservationIgnored var engine: any BoostEngineDriver
+    /// 설정을 바꿔 새 엔진으로 갈아탄 옛 엔진. 되돌리기 흔들기가 끝날 때까지 붙잡아 둔다.
+    /// 엔진은 예약 클로저에 `weak self`로 들어 있어, 놓아 버리면 슬라이더를 되돌리는 단계가 사라진다.
+    @ObservationIgnored var retiredEngines: [any BoostEngineDriver] = []
+
+    let keyInput: any KeyInputSource
+    let statusReader: any CoreBrightnessStatusReading
+    let scheduler: any AppScheduler
+    let settingsStore: any SettingsStore
+    let crashMarker: any CrashMarkerStore
+    let isAccessibilityTrusted: @MainActor () -> Bool
+    let engineFactory: @MainActor (AppSettings) -> any BoostEngineDriver
+    /// 슬라이더를 읽고 쓸 수 있는가. 없으면 엔진을 쓰지 않는다.
+    let sliderIsUsable: Bool
+
+    @ObservationIgnored var eventQueue: [BrightnessEvent] = []
+    @ObservationIgnored var isProcessing = false
+    @ObservationIgnored var hasStarted = false
+    @ObservationIgnored var isShuttingDown = false
+    @ObservationIgnored var shutdownCompletions: [@MainActor () -> Void] = []
+    @ObservationIgnored var shutdownWork: (any ScheduledWork)?
+
+    @ObservationIgnored var deferredWork: [@MainActor () -> Void] = []
+    @ObservationIgnored var deferredHandle: (any ScheduledWork)?
+
+    @ObservationIgnored var probeTask: Task<Void, Never>?
+    @ObservationIgnored var wakeTask: Task<Void, Never>?
+    @ObservationIgnored var lastWarmUpAt: ContinuousClock.Instant?
+    @ObservationIgnored var sleepReasons = SleepReasons()
+
+    @ObservationIgnored var noticeWork: (any ScheduledWork)?
+    @ObservationIgnored var lastBlockerNoticeAt: ContinuousClock.Instant?
+
+    /// 시작 때 크래시 표식이 있었고 아직 되돌리지 못했다 (Q13)
+    @ObservationIgnored var crashRecoveryPending: Bool
+    /// 이 실행에서 표식을 써 둔 상태인가
+    @ObservationIgnored var markerWritten = false
+
+    // MARK: Claude가 정한 내부 값
+
+    /// 같은 이유의 알림을 키 반복으로 이 시간 안에 또 띄우지 않는다. 막는 이유가 있는 채 위 키를 누르고 있어도 아이콘이 깜빡이지 않게 한다.
+    static let blockerNoticeInterval: Duration = .seconds(2)
+    /// 알림 때문에 메뉴바 아이콘이 바뀌는 시간 (Q15)
+    static let noticeFlashDuration: Duration = .seconds(3)
+    /// `probe()`를 이 간격 안에 또 부르지 않는다. 엔진이 읽은 `DisplayBrightnessCap`은 3초 동안 쓰이므로 그 안쪽의 짧은 값이다.
+    static let warmUpMinInterval: Duration = .seconds(1)
+    /// 종료 때 엔진 예약이 끝나기를 기다리는 최대 시간과 확인 간격 (Q12-2)
+    static let shutdownWaitLimit: Duration = .seconds(3)
+    static let shutdownPollInterval: Duration = .milliseconds(50)
+
+    private static let defaultN100: NativeMaxNits = {
+        do {
+            return try NativeMaxNits(AppSettings.defaultNativeMaxNits)
+        } catch {
+            fatalError("기본 N100은 항상 유효하다")
+        }
+    }()
+
+    // MARK: - 만들기
+
+    /// 시작 순서의 앞부분(지시 10번): 슬라이더 동기 읽기 → 설정 읽기 → 상태 머신 생성(엔진 사용 가능 false).
+    /// 상태 머신이 N100을 필요로 해서 설정 읽기가 상태 머신 생성보다 먼저다.
+    /// 나머지(자동 밝기·probe, 크래시 표식, 키 탭)는 `start()`에서 한다.
+    ///
+    /// - Parameters:
+    ///   - slider: 내장 디스플레이 슬라이더. 못 만들었으면 nil이고, 위치 1.0으로 시작하며 엔진 사용 불가로 둔다.
+    ///   - sliderUnavailableReason: `slider`가 nil인 이유. 메뉴에 보인다.
+    public init(
+        slider: (any SliderAccess)?,
+        sliderUnavailableReason: UnavailableReason? = nil,
+        engineFactory: @escaping @MainActor (AppSettings) -> any BoostEngineDriver,
+        keyInput: any KeyInputSource,
+        statusReader: any CoreBrightnessStatusReading,
+        scheduler: any AppScheduler,
+        settingsStore: any SettingsStore,
+        crashMarker: any CrashMarkerStore,
+        isAccessibilityTrusted: @escaping @MainActor () -> Bool
+    ) {
+        // 1. 슬라이더
+        var startPosition = 1.0
+        var usableSlider = slider
+        var sliderReason = sliderUnavailableReason
+        if let slider {
+            do {
+                startPosition = Double(try slider.get())
+            } catch {
+                AppLog.controller.error("시작 때 슬라이더를 읽지 못함: \(String(describing: error), privacy: .public)")
+                usableSlider = nil
+                sliderReason = .missingSymbol(DisplayServicesSlider.getSymbol)
+            }
+        } else if sliderReason == nil {
+            sliderReason = .noBuiltInDisplay
+        }
+
+        // 2. 설정
+        var loaded = AppSettings()
+        do {
+            if let stored = try settingsStore.load() { loaded = stored }
+        } catch {
+            AppLog.settings.error("설정을 읽지 못해 기본값을 씀: \(String(describing: error), privacy: .public)")
+        }
+        var n100 = Self.defaultN100
+        do {
+            n100 = try NativeMaxNits(loaded.nativeMaxNits)
+        } catch {
+            AppLog.settings.error("설정의 N100이 범위 밖이라 기본값을 씀: \(loaded.nativeMaxNits, privacy: .public)")
+            loaded.nativeMaxNits = n100.value
+        }
+
+        // 3. 상태 머신 (엔진 사용 가능 false)
+        let machine = BrightnessStateMachine(
+            n100: n100,
+            followsSystemAutoBrightness: loaded.followsSystemAutoBrightness,
+            systemBrightness: startPosition,
+            autoBrightnessOn: false,
+            engineAvailable: false
+        )
+        self.machine = machine
+        state = machine.state
+        settings = loaded
+        sliderIsUsable = usableSlider != nil
+        if usableSlider == nil {
+            isCheckingEngine = false
+            engineUnavailableReason = sliderReason
+        }
+        self.engineFactory = engineFactory
+        engine = engineFactory(loaded)
+        self.keyInput = keyInput
+        self.statusReader = statusReader
+        self.scheduler = scheduler
+        self.settingsStore = settingsStore
+        self.crashMarker = crashMarker
+        self.isAccessibilityTrusted = isAccessibilityTrusted
+        crashRecoveryPending = crashMarker.isSet
+
+        runner = makeRunner(slider: usableSlider)
+        attach(engine)
+        AppLog.controller.info("시작 위치 \(startPosition, privacy: .public), N100 \(n100.value, privacy: .public), 따름 \(loaded.followsSystemAutoBrightness, privacy: .public), 슬라이더 \(self.sliderIsUsable, privacy: .public), 크래시 표식 \(self.crashRecoveryPending, privacy: .public)")
+    }
+
+    private func makeRunner(slider: (any SliderAccess)?) -> BrightnessActionRunner {
+        BrightnessActionRunner(
+            engine: engine,
+            slider: slider,
+            scheduler: scheduler,
+            hooks: BrightnessActionRunner.Hooks(
+                emit: { [weak self] in self?.send($0) },
+                notice: { [weak self] in self?.showNotice(.brightness($0)) },
+                engineUnavailable: { [weak self] in self?.engineUnavailableReason = $0 },
+                execute: { [weak self] body in
+                    if let self { executing(body) } else { body() }
+                }
+            )
+        )
+    }
+
+    /// 시작의 나머지: 자동 밝기 읽기·probe(비동기) → 크래시 표식 확인 → 키 탭 시작. 긴급 키 등록은 `AppModel`이 한다.
+    public func start() {
+        guard !hasStarted else { return }
+        hasStarted = true
+        AppLog.controller.info("start")
+        warmUp(.start, force: true)
+        startKeyInput()
+    }
+
+    // MARK: - 사건 줄 (Q7-1)
+
+    /// 사건 하나를 넣는다. 처리 중이면 줄에만 들어가고 지금 배열이 끝난 뒤 처리된다.
+    public func send(_ event: BrightnessEvent) {
+        if isShuttingDown, event != .willTerminate {
+            AppLog.controller.info("종료 중이라 사건을 버림: \(String(describing: event), privacy: .public)")
+            return
+        }
+        eventQueue.append(event)
+        guard !isProcessing else { return }
+        drain()
+    }
+
+    private func drain() {
+        isProcessing = true
+        defer { isProcessing = false }
+        while !eventQueue.isEmpty {
+            process(eventQueue.removeFirst())
+        }
+    }
+
+    /// 배열 밖에서 엔진을 부르는 동안 생기는 사건을 줄에 넣게 한 뒤, 끝나면 줄을 처리한다.
+    func executing(_ body: @MainActor () -> Void) {
+        if isProcessing {
+            body()
+            return
+        }
+        isProcessing = true
+        body()
+        isProcessing = false
+        if !eventQueue.isEmpty { drain() }
+    }
+
+    private func process(_ event: BrightnessEvent) {
+        let actions = machine.handle(event)
+        AppLog.controller.info("사건 \(String(describing: event), privacy: .public) → 상태 \(String(describing: self.machine.state), privacy: .public), 할 일 \(actions.count, privacy: .public)개")
+        syncFromMachine()
+        runner.run(actions)
+    }
+
+    /// 상태 머신의 값을 화면용 값으로 옮기고, 크래시 표식을 맞춘다. 같은 값이면 쓰지 않는다(화면이 다시 그려지지 않게).
+    func syncFromMachine() {
+        if state != machine.state { state = machine.state }
+        if engineAvailable != machine.engineAvailable { engineAvailable = machine.engineAvailable }
+        if autoBrightnessOn != machine.autoBrightnessOn { autoBrightnessOn = machine.autoBrightnessOn }
+        updateCrashMarker()
+    }
+
+    /// 부스트가 되면 쓰고 부스트가 아니게 되면 지운다. 바뀔 때만 쓴다. (Q13)
+    private func updateCrashMarker() {
+        let boosting: Bool = if case .boosting = machine.state { true } else { false }
+        guard boosting != markerWritten else { return }
+        markerWritten = boosting
+        crashMarker.set(boosting)
+        AppLog.controller.info("크래시 표식 \(boosting ? "씀" : "지움", privacy: .public)")
+    }
+
+    // MARK: - 엔진 사건
+
+    func attach(_ driver: any BoostEngineDriver) {
+        driver.onEvent = { [weak self, weak driver] event in
+            guard let self, let driver, driver === engine else { return }
+            engineEventReceived(event)
+        }
+    }
+
+    private func engineEventReceived(_ engineEvent: DirectEngineEvent) {
+        let translated = EventTranslation.event(for: engineEvent, sliderValue: { runner.currentSliderValue() })
+        AppLog.engineEvents.info("엔진 사건 \(String(describing: engineEvent), privacy: .public) → \(translated.map { String(describing: $0) } ?? "기록만", privacy: .public)")
+        if let translated { send(translated) }
+    }
+
+    // MARK: - 알림 (Q15)
+
+    func showNotice(_ notice: MenuNotice) {
+        AppLog.controller.info("알림: \(String(describing: notice), privacy: .public)")
+        latestNotice = notice
+        isNoticeFlashing = true
+        noticeWork?.cancel()
+        noticeWork = scheduler.schedule(after: Self.noticeFlashDuration) { [weak self] in
+            self?.isNoticeFlashing = false
+            self?.noticeWork = nil
+        }
+    }
+
+    // MARK: - 미룸
+
+    /// 다음 메인 루프 차례에 한다. 키 처리 함수가 계산만 하게 하려고 쓴다. (Q3)
+    func deferToNextTurn(_ work: @escaping @MainActor () -> Void) {
+        deferredWork.append(work)
+        guard deferredHandle == nil else { return }
+        deferredHandle = scheduler.schedule(after: .zero) { [weak self] in self?.flushDeferred() }
+    }
+
+    private func flushDeferred() {
+        deferredHandle = nil
+        let items = deferredWork
+        deferredWork = []
+        for item in items { item() }
+    }
+}

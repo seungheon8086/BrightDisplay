@@ -1,0 +1,121 @@
+import BrightnessCore
+import Foundation
+import SystemBridge
+
+/// 잠자기·잠금, 긴급 해제, 종료 (R6 C1 Q11, Q12)
+extension BrightnessController {
+    // MARK: - 긴급 해제 (FR-8, P5)
+
+    /// 긴급 해제. 어떤 상태에서도 엔진을 `reset`한다.
+    public func emergencyRelease() {
+        AppLog.controller.info("긴급 해제")
+        send(.emergencyRelease)
+    }
+
+    // MARK: - 잠자기·잠금 (Q12-1)
+
+    /// 시스템 알림 하나를 받는다. 이유가 겹쳐도 `willSleep`/`didWake`는 한 번씩만 상태 머신에 넣는다.
+    public func handle(_ event: SystemEvent) {
+        switch event {
+        case .willSleep: setSleepReason(.systemSleep, active: true)
+        case .didWake: setSleepReason(.systemSleep, active: false)
+        case .screensDidSleep: setSleepReason(.screenSleep, active: true)
+        case .screensDidWake: setSleepReason(.screenSleep, active: false)
+        case .screenLocked: setSleepReason(.screenLocked, active: true)
+        case .screenUnlocked: setSleepReason(.screenLocked, active: false)
+        }
+    }
+
+    func setSleepReason(_ reason: SleepReasons.Reason, active: Bool) {
+        guard !isShuttingDown else { return }
+        let transition = sleepReasons.set(reason, active: active)
+        AppLog.sleep.info("\(String(describing: reason), privacy: .public) \(active ? "걸림" : "풀림", privacy: .public) → 걸린 이유 \(String(describing: self.sleepReasons.active), privacy: .public), 알림 \(transition.map { String(describing: $0) } ?? "없음", privacy: .public)")
+        switch transition {
+        case .becameAsleep:
+            wakeTask?.cancel()
+            wakeTask = nil
+            send(.willSleep)
+        case .becameAwake:
+            wake()
+        case nil:
+            break
+        }
+    }
+
+    /// 모든 이유가 풀렸다. 디스플레이가 바뀌었을 수 있으니 먼저 `probe()`를 한 번 하고 `didWake`를 넣는다.
+    private func wake() {
+        wakeTask?.cancel()
+        wakeTask = Task { [weak self] in
+            guard let self else { return }
+            if let running = probeTask { await running.value }
+            if sliderIsUsable {
+                readAutoBrightness()
+                await startProbe(.wake).value
+            }
+            // 기다리는 동안 다시 잠들었거나 종료가 시작됐다면 깨우지 않는다.
+            guard !Task.isCancelled, !isShuttingDown, sleepReasons.isEmpty else { return }
+            send(.didWake)
+        }
+    }
+
+    // MARK: - 종료 (Q12-2, P5)
+
+    /// 종료 준비. 엔진을 reset하고, 키 탭과 긴급 키를 풀고, 엔진의 되돌리기 예약이 0이 될 때까지(최대 3초) 기다린 뒤 `completion`을 부른다.
+    ///
+    /// 순서: `willTerminate` 사건 처리(→ `resetBoost`) → 미뤄 둔 apply 취소 → 키 탭 `stop()` → `cleanup`(긴급 키 해제) → 예약 0 대기.
+    /// 엔진의 reset 흔들기는 약 1초 걸리고 타이머로 돈다. 앱이 바로 끝나면 슬라이더를 되돌리는 단계가 사라진다.
+    /// 이미 종료 중이면 `completion`만 더해 두고 같은 대기가 끝날 때 함께 부른다.
+    public func shutDown(cleanup: @escaping @MainActor () -> Void = {}, completion: @escaping @MainActor () -> Void) {
+        if isShuttingDown {
+            shutdownCompletions.append(completion)
+            return
+        }
+        isShuttingDown = true
+        shutdownCompletions = [completion]
+        let began = scheduler.now()
+        AppLog.shutdown.info("종료 시작")
+
+        probeTask?.cancel()
+        wakeTask?.cancel()
+        eventQueue.append(.willTerminate)
+        // `send`는 종료 중에 다른 사건을 버리므로 같은 규칙으로 직접 처리한다.
+        if !isProcessing { drainForShutdown() }
+        runner.cancelPending()
+        keyInput.stop()
+        cleanup()
+        waitForEngineWork(since: began)
+    }
+
+    private func drainForShutdown() {
+        isProcessing = true
+        defer { isProcessing = false }
+        while !eventQueue.isEmpty {
+            let event = eventQueue.removeFirst()
+            let actions = machine.handle(event)
+            syncFromMachine()
+            runner.run(actions)
+        }
+    }
+
+    /// 지금 엔진들(새 엔진과 옛 엔진)이 맡긴 예약 수
+    var pendingEngineWork: Int {
+        engine.pendingWorkCount + retiredEngines.reduce(0) { $0 + $1.pendingWorkCount }
+    }
+
+    private func waitForEngineWork(since began: ContinuousClock.Instant) {
+        let waited = scheduler.now() - began
+        let remaining = pendingEngineWork
+        if remaining == 0 || waited >= Self.shutdownWaitLimit {
+            let seconds = Double(waited.components.seconds) + Double(waited.components.attoseconds) / 1e18
+            AppLog.shutdown.info("종료 준비 끝: 남은 예약 \(remaining, privacy: .public)개, 기다린 시간 \(seconds, privacy: .public)초")
+            shutdownWork = nil
+            let completions = shutdownCompletions
+            shutdownCompletions = []
+            for completion in completions { completion() }
+            return
+        }
+        shutdownWork = scheduler.schedule(after: Self.shutdownPollInterval) { [weak self] in
+            self?.waitForEngineWork(since: began)
+        }
+    }
+}

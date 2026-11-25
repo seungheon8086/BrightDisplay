@@ -1,0 +1,102 @@
+import BoostEngines
+import BrightnessCore
+import Foundation
+import SystemBridge
+
+/// 미리 데우기와 엔진 사용 가능 여부 (R6 C1 Q6, Q10, Q13)
+///
+/// 처음 부스트할 때 엔진이 `DisplayBrightnessCap`을 새로 읽느라 약 0.3초 늦는다(d-engine-lab §7.3-1).
+/// 엔진은 `probe()`가 읽은 값을 3초 동안 쓰므로, 부스트할 것 같은 때 `probe()`를 미리 부른다.
+/// 대기 중에는 주기 타이머를 두지 않는다(NFR-6).
+enum WarmUpReason: String, Sendable {
+    case start
+    case keyReachedTop
+    case menuReachedTop
+    case menuOpened
+    case wake
+    case settingsChanged
+}
+
+extension BrightnessController {
+    /// 엔진 `probe()`와 자동 밝기 읽기를 시작한다. 이미 돌고 있거나 짧은 간격 안이면 부르지 않는다.
+    /// - Parameter force: 간격 거르기를 건너뛴다(시작, 설정을 바꾼 뒤).
+    func warmUp(_ reason: WarmUpReason, force: Bool = false) {
+        guard sliderIsUsable, !isShuttingDown else { return }
+        // 부스트 중에는 엔진이 이미 돌고 있어 데울 것이 없다. probe가 한 번 실패하면 부스트가 끝나는 위험도 피한다.
+        if case .boosting = machine.state { return }
+        guard probeTask == nil else {
+            AppLog.prewarm.info("\(reason.rawValue, privacy: .public): probe가 이미 돌고 있음")
+            return
+        }
+        let now = scheduler.now()
+        if !force, let last = lastWarmUpAt, now - last < Self.warmUpMinInterval {
+            AppLog.prewarm.info("\(reason.rawValue, privacy: .public): 방금 데웠음")
+            return
+        }
+        lastWarmUpAt = now
+        AppLog.prewarm.info("미리 데우기: \(reason.rawValue, privacy: .public)")
+        readAutoBrightness()
+        _ = startProbe(reason)
+    }
+
+    /// 엔진 `probe()`를 시작한다. 이미 돌고 있으면 그 작업을 돌려준다.
+    @discardableResult
+    func startProbe(_ reason: WarmUpReason) -> Task<Void, Never> {
+        if let probeTask { return probeTask }
+        let driver = engine
+        let task = Task { [weak self] in
+            let availability = await driver.probe()
+            self?.probeFinished(availability, from: driver, reason: reason)
+        }
+        probeTask = task
+        return task
+    }
+
+    private func probeFinished(_ availability: EngineAvailability, from driver: any BoostEngineDriver, reason: WarmUpReason) {
+        // 설정을 바꿔 엔진을 새로 만들었다면 옛 엔진의 결과는 버린다.
+        guard driver === engine else {
+            AppLog.prewarm.info("옛 엔진의 probe 결과를 버림")
+            return
+        }
+        probeTask = nil
+        isCheckingEngine = false
+        let isAvailable = availability == .available
+        engineUnavailableReason = EventTranslation.unavailableReason(of: availability)
+        AppLog.prewarm.info("probe(\(reason.rawValue, privacy: .public)) → \(String(describing: availability), privacy: .public)")
+        if machine.engineAvailable != isAvailable {
+            send(EventTranslation.event(for: availability))
+        }
+        if isAvailable { recoverFromCrashIfNeeded() }
+    }
+
+    /// 엔진 probe 결과에는 자동 밝기가 보이지 않는다. `CoreBrightnessStatusReader`로 따로 읽어 바뀌었으면 사건으로 넣는다. (질문지 0-9)
+    func readAutoBrightness() {
+        statusReader.read { [weak self] result in
+            guard let self, !isShuttingDown else { return }
+            switch result {
+            case .success(let status):
+                guard let isOn = status.autoBrightnessEnabled else {
+                    AppLog.prewarm.info("자동 밝기 값이 없음")
+                    return
+                }
+                if isOn != machine.autoBrightnessOn { send(.autoBrightnessChanged(isOn: isOn)) }
+            case .failure(let error):
+                AppLog.prewarm.error("자동 밝기를 읽지 못함: \(String(describing: error), privacy: .public)")
+            }
+        }
+    }
+
+    // MARK: - 크래시 복구 (Q13)
+
+    /// 지난 실행이 부스트 중에 죽었다면(표식이 남아 있다면) probe가 available일 때 macOS 값을 되살린다.
+    /// probe가 사용 불가면 표식을 남기고, 다음에 available이 될 때 한다.
+    private func recoverFromCrashIfNeeded() {
+        guard crashRecoveryPending else { return }
+        if case .boosting = machine.state { return }
+        crashRecoveryPending = false
+        AppLog.controller.info("지난번 비정상 종료 뒤 밝기를 되돌림")
+        engine.restoreSystemValues()
+        crashMarker.set(false)
+        showNotice(.crashRecovered)
+    }
+}
