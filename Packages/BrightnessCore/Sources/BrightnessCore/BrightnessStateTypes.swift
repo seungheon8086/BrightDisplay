@@ -69,7 +69,10 @@ public enum BrightnessAction: Equatable, Sendable {
     case applyBoost(nits: Double)
     /// 엔진 `reset()`.
     case resetBoost
-    /// OSD 막대를 이 위치(0.0–2.0)로 보인다 (FR-4). 키 입력과 안전 복귀에서만 낸다 (Q4-2).
+    /// OSD 막대를 이 위치(0.0–2.0)로 보인다 (FR-4).
+    /// 키 입력, 안전 복귀, 그리고 사용자가 메뉴 슬라이더를 움직이지 않았는데 부스트가 끝날 때
+    /// (macOS 슬라이더가 맨 위 아래로 내려감, 자동 밝기, 엔진 사용 불가) 낸다.
+    /// 메뉴 슬라이더 조작에는 내지 않는다. 메뉴 자체가 막대이기 때문이다 (Q4-2, Q4 표).
     case showOSD(position: Double)
     /// 사용자에게 이유를 알린다. 문장은 앱이 만든다.
     case notify(BrightnessNotice)
