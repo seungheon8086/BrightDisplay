@@ -4,7 +4,7 @@ import LabSupport
 import Testing
 @testable import direct_lab
 
-/// 테스트 11 (#34): 명령 해석, 시작 인자, CSV 줄, plist 읽기
+/// 테스트 11 (#34): 명령 해석, 시작 인자, CSV 줄 (plist 읽기는 SystemBridgeTests로 옮김)
 @Suite("direct-lab 해석과 기록")
 struct DirectParseTests {
     @Test("명령마다 해석", arguments: [
@@ -87,25 +87,5 @@ struct DirectParseTests {
             "restore", "restore_check", "detach", "sample", "status", "note", "extend", "timeout", "hotkey", "signal",
             "quit", "error",
         ])
-    }
-
-    @Test("corebrightnessdiag 출력에서 내장 디스플레이의 DisplayBrightnessCap을 꺼낸다")
-    func statusInfo() throws {
-        let plist = """
-            <?xml version="1.0" encoding="UTF-8"?>
-            <plist version="1.0"><dict>
-              <key>CBDisplayInfo</key><array>
-                <dict><key>UUID</key><string>EXT</string><key>builtIn</key><false/></dict>
-                <dict><key>UUID</key><string>BUILTIN</string><key>builtIn</key><true/></dict>
-              </array>
-              <key>CBDisplays</key><dict>
-                <key>EXT</key><dict><key>Display</key><dict><key>DisplayBrightnessCap</key><real>111</real></dict></dict>
-                <key>BUILTIN</key><dict><key>Display</key><dict><key>DisplayBrightnessCap</key><real>1000.5</real></dict></dict>
-              </dict>
-            </dict></plist>
-            junk after plist
-            """
-        #expect(try StatusInfo.displayBrightnessCap(from: Data(plist.utf8)) == 1000.5)
-        #expect(throws: DisplayBrightnessCapError.self) { try StatusInfo.displayBrightnessCap(from: Data("not a plist".utf8)) }
     }
 }

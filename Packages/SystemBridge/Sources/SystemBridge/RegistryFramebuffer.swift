@@ -8,10 +8,10 @@ import IOKit
 /// - 헤더 설명: 이 함수는 속성을 레지스트리 항목의 객체에 넘기고, 속성은 그 객체가 해석하며, 반환값은 객체가 돌려준 `kern_return_t`다.
 ///   항목에 속성 쓰기가 일반적으로 지원되는 것은 아니라고 적혀 있다. 반환값이 성공이어도 값이 저장됐다는 보장은 없으므로 늘 다시 읽는다.
 @MainActor
-package final class RegistryFramebuffer: FramebufferAccess {
+public final class RegistryFramebuffer: FramebufferAccess {
     private let entry: io_registry_entry_t
 
-    package init() throws(FramebufferError) {
+    public init() throws(FramebufferError) {
         guard let entry = Self.findFramebuffer() else { throw .serviceNotFound }
         self.entry = entry
     }
@@ -20,14 +20,14 @@ package final class RegistryFramebuffer: FramebufferAccess {
         IOObjectRelease(entry)
     }
 
-    package func read(_ key: FramebufferKey) throws(FramebufferError) -> Double {
+    public func read(_ key: FramebufferKey) throws(FramebufferError) -> Double {
         let number = try currentNumber(key)
         var raw: Int64 = 0
         guard CFNumberGetValue(number, .sInt64Type, &raw) else { throw .unreadable(key) }
         return FixedPoint1616.nits(fromRaw: raw)
     }
 
-    package func write(_ key: FramebufferKey, nits: Double) throws(FramebufferError) {
+    public func write(_ key: FramebufferKey, nits: Double) throws(FramebufferError) {
         // 읽은 값과 같은 CFNumber 형식으로 쓴다. 정수 형식이 아니면 쓰지 않는다.
         let type = CFNumberGetType(try currentNumber(key))
         guard let raw = FixedPoint1616.raw(fromNits: nits) else { throw .notRepresentable(key, nits: nits) }

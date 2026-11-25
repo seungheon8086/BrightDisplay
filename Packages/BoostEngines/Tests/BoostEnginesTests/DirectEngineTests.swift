@@ -1,0 +1,529 @@
+import SystemBridge
+import Testing
+@testable import BoostEngines
+
+/// D 엔진 시험 도우미: 가짜 시스템, 엔진, 받은 사건
+@MainActor
+final class DirectHarness {
+    let system = FakeDirectSystem()
+    let engine: DirectEngine
+    private(set) var events: [DirectEngineEvent] = []
+
+    var headroom: Double? = 1.2
+    var cbdHeadroom: Double? = 1.2
+    var brightnessCap: Double? = 1600
+    var autoBrightness: Bool? = false
+    var hdrVisible: Bool? = false
+
+    init(nativeMax: Double = 500, follows: Bool = false) {
+        engine = DirectEngine(
+            configuration: DirectEngineConfiguration(nativeMaxNits: nativeMax, followsSystemAutoBrightness: follows),
+            system: system
+        )
+        engine.onEvent = { [unowned self] in events.append($0) }
+    }
+
+    var framebuffer: FakeFramebuffer { system.framebuffer }
+    var slider: FakeSlider { system.slider }
+
+    /// 지금 가짜 시스템 값으로 스냅숏 하나를 넣는다.
+    func push() {
+        let now = system.now()
+        system.source.deliver(DisplaySnapshot(
+            takenAt: now, level: framebuffer.level, nitsCap: framebuffer.cap, screenHeadroom: headroom,
+            sliderPosition: slider.value, hdrVisible: hdrVisible,
+            brightnessCap: brightnessCap.map { Timed($0, readAt: now) },
+            cbdHeadroom: cbdHeadroom.map { Timed($0, readAt: now) },
+            cbdRequestedHeadroom: nil,
+            autoBrightness: autoBrightness.map { Timed($0, readAt: now) }
+        ))
+    }
+
+    /// probe → apply → 스냅숏 → 램프 끝까지
+    func boost(_ target: Double) async throws {
+        #expect(await engine.probe() == .available)
+        try engine.apply(targetNits: target)
+        push()
+        system.advance(.milliseconds(300))
+    }
+
+    func applyError(_ target: Double) -> BoostEngineError? {
+        do throws(BoostEngineError) {
+            try engine.apply(targetNits: target)
+            return nil
+        } catch {
+            return error
+        }
+    }
+
+    /// 흔들기(0.5초 + 0.5초)가 끝날 때까지
+    func finishWiggle() { system.advance(.milliseconds(1100)) }
+}
+
+@MainActor
+@Suite("D 엔진 probe")
+struct DirectProbeTests {
+    @Test("다 갖춰지면 available이고 기종 지원 수준을 남긴다")
+    func available() async {
+        let h = DirectHarness()
+        #expect(await h.engine.probe() == .available)
+        #expect(h.engine.modelSupport == .supported)
+        #expect(h.framebuffer.writes.isEmpty)
+        #expect(h.slider.sets.isEmpty)
+    }
+
+    @Test("기종 허용 목록 (D8)", arguments: [
+        ("MacBookPro18,1", ModelSupport?.some(.supported)), ("MacBookPro18,2", .experimental),
+        ("MacBookPro18,3", .experimental), ("MacBookPro18,4", .experimental), ("Mac15,7", nil), ("MacBookPro17,1", nil),
+    ])
+    func models(model: String, expected: ModelSupport?) {
+        #expect(ModelSupport.of(model: model) == expected)
+    }
+
+    @Test("사용 불가 이유")
+    func reasons() async {
+        func probe(_ change: (DirectHarness) -> Void, nativeMax: Double = 500) async -> EngineAvailability {
+            let h = DirectHarness(nativeMax: nativeMax)
+            change(h)
+            return await h.engine.probe()
+        }
+        #expect(await probe({ $0.system.model = "Mac15,7" }) == .unavailable(.unsupportedModel("Mac15,7")))
+        #expect(await probe({ $0.system.model = nil }) == .unavailable(.unsupportedModel("알 수 없음")))
+        #expect(await probe({ $0.system.display = nil }) == .unavailable(.noBuiltInDisplay))
+        #expect(await probe({ $0.system.framebufferError = .serviceNotFound }) == .unavailable(.registryKeyMissing("AppleCLCD2")))
+        #expect(await probe({ $0.system.sliderError = .symbolMissing("DisplayServicesSetBrightness") })
+            == .unavailable(.missingSymbol("DisplayServicesSetBrightness")))
+        #expect(await probe({ $0.system.sliderError = .frameworkUnavailable("x") }) == .unavailable(.missingSymbol("DisplayServices")))
+        #expect(await probe({ $0.slider.canChangeValue = false }) == .unavailable(.brightnessNotChangeable))
+        #expect(await probe({ $0.system.cbd.result = .failure(.toolFailed("x")) }) == .unavailable(.capUnreadable))
+        #expect(await probe({ $0.system.cbd.result = .success(CoreBrightnessStatus()) }) == .unavailable(.capUnreadable))
+        for bad in [0, -1, 1000, 1200, .nan, .infinity] {
+            #expect(await probe({ _ in }, nativeMax: bad) == .unavailable(.invalidNativeMaxNits))
+        }
+    }
+}
+
+@MainActor
+@Suite("D 엔진 apply 거부")
+struct DirectApplyRejectionTests {
+    @Test("범위 밖이면 targetOutOfRange로 거부하고 아무것도 쓰지 않는다 (D1)", arguments: [499.9, 1000.1, .nan, .infinity, -1])
+    func outOfRange(target: Double) async {
+        let h = DirectHarness()
+        _ = await h.engine.probe()
+        #expect(h.applyError(target).map { if case .targetOutOfRange = $0 { true } else { false } } == true)
+        #expect(h.framebuffer.writes.isEmpty)
+        #expect(!h.system.source.isRunning)
+    }
+
+    @Test("하한은 설정의 N100이다")
+    func lowerBoundIsNativeMax() async {
+        let h = DirectHarness(nativeMax: 450)
+        _ = await h.engine.probe()
+        #expect(h.applyError(460) == nil)
+        #expect(h.applyError(449) == .targetOutOfRange(449))
+    }
+
+    @Test("probe 전에는 notProbed")
+    func notProbed() {
+        let h = DirectHarness()
+        #expect(h.applyError(800) == .unavailable(.notProbed))
+    }
+
+    @Test("N100이면 끔이고 쓰지 않는다")
+    func nativeMaxIsOff() async {
+        let h = DirectHarness()
+        _ = await h.engine.probe()
+        #expect(h.applyError(500) == nil)
+        #expect(!h.system.source.isRunning)
+        #expect(h.framebuffer.writes.isEmpty)
+    }
+
+    @Test("슬라이더가 맨 위가 아니면 sliderNotAtTop")
+    func sliderNotAtTop() async {
+        let h = DirectHarness()
+        _ = await h.engine.probe()
+        h.slider.value = 0.9
+        #expect(h.applyError(800) == .unavailable(.sliderNotAtTop))
+    }
+
+    @Test("자동 밝기가 켜져 있고 따름이 아니면 autoBrightnessOn (D6 ①)")
+    func autoBrightness() async {
+        let h = DirectHarness()
+        h.system.cbd.result = .success(CoreBrightnessStatus(displayBrightnessCap: 1600, headroom: 1.2, autoBrightnessEnabled: true))
+        _ = await h.engine.probe()
+        #expect(h.applyError(800) == .unavailable(.autoBrightnessOn))
+
+        let follows = DirectHarness(follows: true)
+        follows.system.cbd.result = h.system.cbd.result
+        _ = await follows.engine.probe()
+        #expect(follows.applyError(800) == nil)
+    }
+}
+
+@MainActor
+@Suite("D 엔진 쓰기")
+struct DirectWriteTests {
+    @Test("1000nit: cap을 먼저 1200으로 쓰고 레벨을 8단계로 1200까지 올린다 (Q1, Q2)")
+    func fullBoost() async throws {
+        let h = DirectHarness()
+        try await h.boost(1000)
+        let writes = h.framebuffer.writes
+        #expect(writes.first?.key == .cap)
+        #expect(writes.first?.nits == 1200)
+        let levels = writes.filter { $0.key == .level }.map(\.nits)
+        #expect(levels.count == DirectEngine.rampSteps)
+        #expect(levels.last == 1200)
+        #expect(levels == levels.sorted())
+        #expect(writes.allSatisfy { $0.nits <= DirectEngine.levelLimitNits })
+        #expect(h.framebuffer.level == 1200)
+        #expect(h.events.isEmpty)
+    }
+
+    @Test("레벨 = 목표 × headroom, 절대 상한 1200을 넘지 않는다")
+    func levelFormula() async throws {
+        let h = DirectHarness()
+        try await h.boost(750)
+        #expect(h.framebuffer.level == 900)
+
+        let high = DirectHarness()
+        high.headroom = 1.5
+        high.cbdHeadroom = 1.5
+        try await high.boost(1000)
+        #expect(high.framebuffer.level == 1200)
+        #expect(high.framebuffer.writes.allSatisfy { $0.nits <= 1200 })
+    }
+
+    @Test("DisplayBrightnessCap이 레벨보다 낮으면 cap으로 낮춰 쓰고 알린다 (D3 ①)")
+    func osCapLimited() async throws {
+        let h = DirectHarness()
+        h.brightnessCap = 1000
+        try await h.boost(1000)
+        #expect(h.framebuffer.cap == 1000)
+        #expect(h.framebuffer.level == 1000)
+        #expect(h.events == [.osCapLimited(capNits: 1000)])
+    }
+
+    @Test("부스트 중 DisplayBrightnessCap이 내려가면 레벨을 먼저 내리고 cap을 낮춘다 (P2)")
+    func capLoweredWhileBoosting() async throws {
+        let h = DirectHarness()
+        try await h.boost(1000)
+        h.brightnessCap = 900
+        h.push()
+        h.system.advance(.milliseconds(300))
+        #expect(h.framebuffer.level == 900)
+        #expect(h.framebuffer.cap == 900)
+        #expect(h.framebuffer.writes.last?.key == .cap)
+        #expect(h.events == [.osCapLimited(capNits: 900)])
+    }
+
+    @Test("목표가 바뀌면 레벨만 램프로 움직인다")
+    func changeTarget() async throws {
+        let h = DirectHarness()
+        try await h.boost(1000)
+        let before = h.framebuffer.writes.count
+        try h.engine.apply(targetNits: 750)
+        h.system.advance(.milliseconds(300))
+        let after = h.framebuffer.writes.dropFirst(before)
+        #expect(after.allSatisfy { $0.key == .level })
+        #expect(h.framebuffer.level == 900)
+    }
+
+    @Test("headroom이 1%를 넘게 다르면 쓰지 않고, 3번 연속이면 끈다 (D2 ①)")
+    func headroomMismatch() async throws {
+        let h = DirectHarness()
+        h.cbdHeadroom = 1.3
+        _ = await h.engine.probe()
+        try h.engine.apply(targetNits: 1000)
+        h.push()
+        h.push()
+        #expect(h.framebuffer.writes.isEmpty)
+        h.push()
+        #expect(h.events == [.turnedOff(.headroomMismatch)])
+        #expect(!h.system.source.isRunning)
+    }
+
+    @Test("CoreBrightness headroom이 없으면 NSScreen 값만 쓴다")
+    func noCoreBrightnessHeadroom() async throws {
+        let h = DirectHarness()
+        h.cbdHeadroom = nil
+        try await h.boost(1000)
+        #expect(h.framebuffer.level == 1200)
+    }
+
+    @Test("쓸 수 있는 DisplayBrightnessCap이 없으면 기다린다")
+    func waitsForCap() async throws {
+        let h = DirectHarness()
+        h.brightnessCap = nil
+        _ = await h.engine.probe()
+        h.system.advance(.seconds(4))  // probe 값이 오래됨
+        try h.engine.apply(targetNits: 1000)
+        h.push()
+        #expect(h.framebuffer.writes.isEmpty)
+        h.brightnessCap = 1600
+        h.push()
+        h.system.advance(.milliseconds(300))
+        #expect(h.framebuffer.level == 1200)
+    }
+
+    @Test("다시 읽은 값이 다르면 끄고 되돌린다 (Q2)")
+    func readbackMismatch() async throws {
+        let h = DirectHarness()
+        h.framebuffer.applyWrites = false
+        _ = await h.engine.probe()
+        try h.engine.apply(targetNits: 1000)
+        h.push()
+        #expect(h.events == [.turnedOff(.readbackMismatch(key: "BLNitsCap", wrote: 1200, read: 600))])
+        #expect(h.slider.sets.count == 1)  // 흔들기 시작
+    }
+
+    @Test("쓰기 호출이 실패하면 끈다")
+    func writeFailed() async throws {
+        let h = DirectHarness()
+        h.framebuffer.rejectStatus = -1
+        _ = await h.engine.probe()
+        try h.engine.apply(targetNits: 1000)
+        h.push()
+        guard case .turnedOff(.writeFailed)? = h.events.first else {
+            Issue.record("writeFailed가 아니다: \(h.events)")
+            return
+        }
+    }
+}
+
+@MainActor
+@Suite("D 엔진 지켜보기")
+struct DirectWatchTests {
+    /// macOS가 덮어쓴 것처럼 바꾼다
+    func overwrite(_ h: DirectHarness) {
+        h.framebuffer.level = 600
+        h.framebuffer.cap = 600
+    }
+
+    @Test("덮어쓰이면 0.5초 디바운스 뒤 cap부터 다시 적용한다 (D5 ①)")
+    func reapply() async throws {
+        let h = DirectHarness()
+        try await h.boost(1000)
+        overwrite(h)
+        h.push()
+        #expect(h.events == [.overwritten(level: 600, cap: 600)])
+        h.system.advance(.milliseconds(250))
+        h.push()
+        #expect(h.framebuffer.level == 600)
+        h.system.advance(.milliseconds(250))
+        let before = h.framebuffer.writes.count
+        h.push()
+        h.system.advance(.milliseconds(300))
+        #expect(h.events.last == .reapplied(countInWindow: 1))
+        #expect(h.framebuffer.writes.dropFirst(before).first?.key == .cap)
+        #expect(h.framebuffer.level == 1200)
+    }
+
+    @Test("디바운스 중 값이 또 바뀌면 다시 기다린다")
+    func debounceRestarts() async throws {
+        let h = DirectHarness()
+        try await h.boost(1000)
+        overwrite(h)
+        h.push()
+        h.system.advance(.milliseconds(400))
+        h.framebuffer.level = 610
+        h.push()
+        h.system.advance(.milliseconds(400))
+        h.push()
+        #expect(!h.events.contains { if case .reapplied = $0 { true } else { false } })
+        h.system.advance(.milliseconds(100))
+        h.push()
+        #expect(h.events.last == .reapplied(countInWindow: 1))
+    }
+
+    @Test("1분 안에 3번 다시 적용한 뒤 또 덮어쓰이면 끈다")
+    func reapplyLimit() async throws {
+        let h = DirectHarness()
+        try await h.boost(1000)
+        for _ in 0..<4 {
+            overwrite(h)
+            h.push()
+            h.system.advance(.milliseconds(500))
+            h.push()
+            h.system.advance(.milliseconds(300))
+        }
+        #expect(h.events.last == .turnedOff(.reapplyLimit))
+        #expect(h.events.filter { if case .reapplied = $0 { true } else { false } }.count == 3)
+    }
+
+    @Test("1분이 지난 다시 적용은 세지 않는다")
+    func reapplyWindow() async throws {
+        let h = DirectHarness()
+        try await h.boost(1000)
+        for _ in 0..<5 {
+            overwrite(h)
+            h.push()
+            h.system.advance(.milliseconds(500))
+            h.push()
+            h.system.advance(.seconds(25))
+        }
+        #expect(!h.events.contains(.turnedOff(.reapplyLimit)))
+    }
+
+    @Test("슬라이더가 맨 위 아래로 내려가면 다시 적용하지 않고 끈다 (D5)")
+    func sliderBelowTop() async throws {
+        let h = DirectHarness()
+        try await h.boost(1000)
+        h.slider.value = 0.8
+        h.push()
+        #expect(h.events == [.turnedOff(.sliderBelowTop)])
+        #expect(!h.system.source.isRunning)
+    }
+
+    @Test("자동 밝기: 따름이 아니면 켜지는 순간 끄고, 따름이면 한 번 알리고 계속한다 (D6)")
+    func autoBrightness() async throws {
+        let h = DirectHarness()
+        try await h.boost(1000)
+        h.autoBrightness = true
+        h.push()
+        #expect(h.events == [.turnedOff(.autoBrightnessOn)])
+
+        let follows = DirectHarness(follows: true)
+        try await follows.boost(1000)
+        follows.autoBrightness = true
+        follows.push()
+        follows.push()
+        #expect(follows.events == [.autoBrightnessActive])
+        #expect(follows.system.source.isRunning)
+    }
+
+    @Test("HDR이 보이면 물러나고, 3초 동안 안 보이면 다시 올린다 (Q7)")
+    func hdr() async throws {
+        let h = DirectHarness()
+        // 흔든 뒤 macOS가 자기 값을 다시 쓰는 것을 흉내
+        h.slider.onSet = { [unowned h] value in
+            if value == 1 { h.framebuffer.level = 600; h.framebuffer.cap = 600 }
+        }
+        try await h.boost(1000)
+        h.hdrVisible = true
+        h.push()
+        #expect(h.events == [.backedOffForHDR])
+        h.finishWiggle()
+        #expect(h.framebuffer.level == 600)
+
+        h.hdrVisible = false
+        h.headroom = 1.2
+        h.push()
+        h.system.advance(.seconds(2))
+        h.push()
+        #expect(h.framebuffer.level == 600)
+        h.system.advance(.seconds(1))
+        h.push()
+        h.system.advance(.milliseconds(300))
+        #expect(h.events == [.backedOffForHDR, .resumedAfterHDR])
+        #expect(h.framebuffer.level == 1200)
+    }
+}
+
+@MainActor
+@Suite("D 엔진 reset (P5)")
+struct DirectResetTests {
+    @Test("쓴 적이 없으면 흔들지 않는다. 여러 번 불러도 안전하다")
+    func untouched() async {
+        let h = DirectHarness()
+        h.engine.reset()
+        _ = await h.engine.probe()
+        h.engine.reset()
+        h.engine.reset()
+        #expect(h.slider.sets.isEmpty)
+        #expect(h.system.pendingWork == 0)
+    }
+
+    @Test("쓴 뒤에는 슬라이더를 흔들고 관계식으로 확인한다 (D4 ①)")
+    func wiggleVerified() async throws {
+        let h = DirectHarness()
+        h.slider.onSet = { [unowned h] value in
+            if value == 1 { h.framebuffer.level = 600; h.framebuffer.cap = 600 }
+        }
+        try await h.boost(1000)
+        h.engine.reset()
+        #expect(!h.system.source.isRunning)
+        #expect(h.slider.sets == [1 - DirectEngine.sliderDelta])
+        h.finishWiggle()
+        #expect(h.slider.sets == [1 - DirectEngine.sliderDelta, 1])
+        #expect(h.events.isEmpty)
+        // 다시 reset해도 흔들지 않는다
+        h.engine.reset()
+        #expect(h.slider.sets.count == 2)
+    }
+
+    @Test("관계식이 틀리면 한 번 더 흔들고, 그래도 틀리면 알린다")
+    func wiggleUnverified() async throws {
+        let h = DirectHarness()
+        try await h.boost(1000)  // 가짜 macOS가 값을 되돌리지 않는다: 레벨 1200, cap 1200은 관계식에는 맞다
+        h.framebuffer.cap = 1300
+        h.engine.reset()
+        h.finishWiggle()
+        h.finishWiggle()
+        #expect(h.slider.sets.count == 4)
+        #expect(h.events == [.resetUnverified(level: 1200, cap: 1300)])
+    }
+
+    @Test("램프 도중 reset하면 남은 단계를 쓰지 않는다")
+    func resetDuringRamp() async throws {
+        let h = DirectHarness()
+        _ = await h.engine.probe()
+        try h.engine.apply(targetNits: 1000)
+        h.push()
+        let written = h.framebuffer.writes.count
+        h.engine.reset()
+        h.system.advance(.milliseconds(300))
+        #expect(h.framebuffer.writes.count == written)
+    }
+
+    @Test("흔드는 동안 들어온 apply는 흔들기가 끝난 뒤 쓴다")
+    func applyDuringWiggle() async throws {
+        let h = DirectHarness()
+        h.slider.onSet = { [unowned h] value in
+            if value == 1 { h.framebuffer.level = 600; h.framebuffer.cap = 600 }
+        }
+        try await h.boost(1000)
+        h.engine.reset()
+        try h.engine.apply(targetNits: 1000)
+        h.push()
+        let during = h.framebuffer.writes.count
+        h.finishWiggle()
+        h.system.advance(.milliseconds(300))
+        #expect(h.framebuffer.writes.count > during)
+        #expect(h.framebuffer.level == 1200)
+    }
+}
+
+@Suite("HDR 대응 정책 BackOffWhileHDR")
+struct HDRPolicyTests {
+    @Test("보이면 바로 물러나고, 3초 동안 계속 안 보여야 다시 올린다")
+    func backOffAndResume() {
+        var policy = BackOffWhileHDR()
+        let t0 = ContinuousClock.now
+        #expect(policy.update(hdrVisible: false, at: t0) == .stay)
+        #expect(policy.update(hdrVisible: true, at: t0) == .backOff)
+        #expect(policy.update(hdrVisible: true, at: t0 + .seconds(1)) == .stay)
+        #expect(policy.update(hdrVisible: false, at: t0 + .seconds(2)) == .stay)
+        #expect(policy.update(hdrVisible: true, at: t0 + .seconds(4)) == .stay)  // 다시 보임: 시계 처음부터
+        #expect(policy.update(hdrVisible: false, at: t0 + .seconds(5)) == .stay)
+        #expect(policy.update(hdrVisible: false, at: t0 + .milliseconds(7999)) == .stay)
+        #expect(policy.update(hdrVisible: false, at: t0 + .seconds(8)) == .resume)
+        #expect(policy.update(hdrVisible: false, at: t0 + .seconds(9)) == .stay)
+    }
+
+    @Test("디바운스는 init 인자로 바꾼다")
+    func customDelay() {
+        var policy = BackOffWhileHDR(resumeDelay: .zero)
+        let t0 = ContinuousClock.now
+        _ = policy.update(hdrVisible: true, at: t0)
+        #expect(policy.update(hdrVisible: false, at: t0) == .stay)
+        #expect(policy.update(hdrVisible: false, at: t0) == .resume)
+    }
+
+    @Test("램프 단계는 같은 간격이고 마지막은 정확히 목표다")
+    func rampLevels() {
+        let levels = DirectEngine.rampLevels(from: 600, to: 1200)
+        #expect(levels.count == 8)
+        #expect(levels.first == 675)
+        #expect(levels.last == 1200)
+    }
+}

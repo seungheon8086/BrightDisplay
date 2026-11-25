@@ -17,10 +17,36 @@ public struct EngineCapabilities: Sendable, Equatable {
     }
 }
 
-/// 이 기기·OS에서 엔진을 쓸 수 있는지. 이유는 D(0-6)를 아직 몰라 문자열로 둔다.
+/// 엔진을 쓸 수 없는 이유. B와 D가 함께 쓴다. (R5 S2)
+///
+/// 사용자에게 보일 문장은 여기 두지 않는다. 케이스에 담긴 값(기종, 심볼·키 이름)은 진단과 기록용이다.
+public enum UnavailableReason: Sendable, Equatable {
+    /// 내장 디스플레이를 찾지 못했다(덮개를 닫음, 외장만 연결 등). B·D 공통
+    case noBuiltInDisplay
+    /// 기종 허용 목록 밖이다. 기종 식별자(예: `MacBookPro18,2`)를 담는다. D
+    case unsupportedModel(String)
+    /// 비공개 프레임워크나 심볼을 불러오지 못했다. 심볼(또는 프레임워크) 이름을 담는다. D
+    case missingSymbol(String)
+    /// `DisplayServicesCanChangeBrightness`가 false다. D
+    case brightnessNotChangeable
+    /// `AppleCLCD2`를 못 찾았거나(이때 값은 "AppleCLCD2") 밝기 키가 없거나 숫자가 아니다. 이름을 담는다. D
+    case registryKeyMissing(String)
+    /// `DisplayBrightnessCap`을 읽지 못했다. 이 값 없이는 cap을 쓰지 않는다(P2). D
+    case capUnreadable
+    /// `probe()`가 available을 돌려준 적이 없는데 `apply`가 불렸다. B·D 공통
+    case notProbed
+    /// 설정의 N100(`DirectEngineConfiguration.nativeMaxNits`)이 쓸 수 없는 값이다. D (R5 D1)
+    case invalidNativeMaxNits
+    /// macOS 자동 밝기가 켜져 있고, 설정이 "자동 밝기를 따름"이 아니다. D (R5 D6 ①)
+    case autoBrightnessOn
+    /// 슬라이더가 맨 위가 아니다. D는 슬라이더 맨 위에서만 부스트한다(FR-2). D
+    case sliderNotAtTop
+}
+
+/// 이 기기·OS에서 엔진을 쓸 수 있는지.
 public enum EngineAvailability: Sendable, Equatable {
     case available
-    case unavailable(reason: String)
+    case unavailable(UnavailableReason)
 }
 
 /// 엔진이 던지는 오류. 어떤 오류 뒤에도 엔진은 꺼진 상태다 (P5).
@@ -28,7 +54,7 @@ public enum BoostEngineError: Error, Sendable, Equatable {
     /// 받는 범위 밖의 목표 nit. 받은 값을 그대로 담는다.
     case targetOutOfRange(Double)
     /// 지금 엔진을 쓸 수 없다(probe 전, 내장 디스플레이 없음 등).
-    case unavailable(reason: String)
+    case unavailable(UnavailableReason)
     /// 시스템 API가 실패했다.
     case systemFailure(reason: String)
 }

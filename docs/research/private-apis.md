@@ -16,7 +16,7 @@
 | 프레임워크 | `/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices` |
 | 선언 | `int DisplayServicesGetBrightness(CGDirectDisplayID display, float *brightness)`. 반환값 0이 성공이고, `brightness`에 슬라이더 위치(0–1)가 들어온다 |
 | 불러오는 방법 | `dlopen`(RTLD_LAZY \| RTLD_LOCAL) 다음 `dlsym`. 링크하지 않는다 |
-| 쓰는 곳 | Tools/probe `ds.` (#8) |
+| 쓰는 곳 | Tools/probe `ds.` (#8), SystemBridge `DisplayServicesSlider` → `PeriodicSnapshotSource`(슬라이더 위치), `DirectEngine`(apply 시작 조건, reset 흔들기) (R5 #41) |
 | 확인한 macOS | 27.2.1 (26B131) |
 
 찾은 방법
@@ -31,7 +31,7 @@
 | 프레임워크 | `/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices` |
 | 선언 | `int DisplayServicesSetBrightness(CGDirectDisplayID display, float brightness)`. 반환값 0이 성공이고, `brightness`는 슬라이더 위치(0–1)다. **가설**: `DisplayServicesGetBrightness`와 짝으로 본 선언이라 확인되지 않았다 |
 | 불러오는 방법 | `dlopen`(RTLD_LAZY \| RTLD_LOCAL) 다음 `dlsym`. 링크하지 않는다 |
-| 쓰는 곳 | BoostEngines `DisplayServicesSlider` → `direct-lab`의 `restore`(슬라이더를 살짝 움직였다가 제자리로) (#34) |
+| 쓰는 곳 | SystemBridge `DisplayServicesSlider` → `direct-lab`의 `restore`(슬라이더를 살짝 움직였다가 제자리로) (#34), `DirectEngine.reset()`의 같은 흔들기 (R5 #41) |
 | 확인한 macOS | 27.2.1 (26B131). 심볼이 export 목록에 있음만 확인했다. 호출 결과는 direct-lab 시작 때의 "같은 값 다시 쓰기 → Get으로 확인"이 통과해야 믿는다 |
 
 찾은 방법
@@ -46,14 +46,14 @@
 | 프레임워크 | 위와 같다 |
 | 선언 | `bool DisplayServicesCanChangeBrightness(CGDirectDisplayID display)`. 참이면 슬라이더를 바꿀 수 있다. **가설**: 반환 형식은 확인되지 않았다 |
 | 불러오는 방법 | `dlopen` 다음 `dlsym`. 링크하지 않는다 |
-| 쓰는 곳 | BoostEngines `DisplayServicesSlider` → `direct-lab` 시작 조건 (#34) |
+| 쓰는 곳 | SystemBridge `DisplayServicesSlider` → `direct-lab` 시작 조건 (#34), `DirectEngine.probe()` (R5 #41) |
 | 확인한 macOS | 27.2.1 (26B131). export 목록에 있음만 확인했다 |
 
 찾은 방법: `DisplayServicesSetBrightness`와 같은 2026-11-24 `dyld_info -exports`에서 `_DisplayServicesCanChangeBrightness`를 찾았다.
 
 ### IORegistry 속성 쓰기: `IOMFBBrightnessLevel`, `BLNitsCap`
 
-비공개 심볼이 아니라 **공개 IOKit 함수로 문서 없는 키를 쓴다**. 쓰는 곳은 BoostEngines `RegistryFramebuffer`(#34)이고, `direct-lab`에서만 부른다.
+비공개 심볼이 아니라 **공개 IOKit 함수로 문서 없는 키를 쓴다**. 쓰는 곳은 SystemBridge `RegistryFramebuffer`(#34, R5에서 BoostEngines에서 옮김)이고, `direct-lab`(#34)과 `DirectEngine`(R5 #41)이 부른다. `PeriodicSnapshotSource`는 읽기만 한다.
 
 | 항목 | 내용 |
 |---|---|
@@ -75,6 +75,7 @@
 
 - 도구: `/usr/libexec/corebrightnessdiag`. 인자는 `status-info` 하나만 쓴다. 출력은 XML plist다.
 - 내장 디스플레이 항목: 최상위 `CBDisplayInfo` 배열에서 `builtIn`이 true인 원소의 `UUID`를 찾고, `CBDisplays.<UUID>` 아래를 읽는다. 열 이름에는 UUID를 넣지 않는다.
+- 앱(SystemBridge `CoreBrightnessStatus`, R5 #41)이 읽는 키는 넷뿐이다: `Display.DisplayBrightnessCap`, `Display.EDRState.Headroom`, `Display.EDRState.RequestedHeadroom`, `AutoBrightness.CBAutoBrightnessEnabled`. 확인한 macOS 27.2.1 (26B131).
 - 출력을 파이프로 받으면 `</plist>` 뒤에 군더더기가 붙을 때가 있다(2026-11-18). Swift `PropertyListSerialization`은 받아 주지만 Python `plistlib`은 거부하므로, 다른 도구로 읽을 때는 `</plist>`까지만 잘라 읽는다.
 
 바뀌는 값 (watch, snapshot)

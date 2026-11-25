@@ -1,3 +1,5 @@
+import SystemBridge
+
 /// direct-lab 단계. 시작 인자 `--stage`로 정하고 실행 중에는 바꿀 수 없다. (#34)
 package enum LabStage: Int, CaseIterable, Sendable {
     /// 레벨만 낮추기
