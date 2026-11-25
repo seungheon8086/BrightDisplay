@@ -1,0 +1,448 @@
+import BoostEngines
+import Foundation
+import LabSupport
+import SystemBridge
+import Testing
+@testable import direct_engine_lab
+
+// direct-engine-lab 시험 (#46). 실제 엔진(`DirectEngine`)에 가짜 시스템(`FakeDirectSystem`)을 넣는다. 하드웨어는 건드리지 않는다.
+
+@MainActor
+final class FakeEngineLabSink: EngineLabSink {
+    private(set) var rows: [EngineLabRow] = []
+    var failing = false
+
+    struct WriteFailure: Error {}
+
+    func append(_ row: EngineLabRow) throws {
+        if failing { throw WriteFailure() }
+        rows.append(row)
+    }
+}
+
+@MainActor
+final class FakeScreenHeadroom: ScreenHeadroomReading {
+    var value: Double? = 1.2
+    func currentHeadroom() -> Double? { value }
+}
+
+/// 세션, 실제 엔진, 가짜 시스템을 묶은 시험 장치. 시계는 `fake.advance`로만 흐르고, 도구 타이머도 같은 시계를 쓴다.
+@MainActor
+final class EngineLabRig {
+    let fake = FakeDirectSystem()
+    let system: RecordingDirectSystem
+    let engine: DirectEngine
+    let sink = FakeEngineLabSink()
+    let screen = FakeScreenHeadroom()
+    private(set) var exits: [Int32] = []
+    var session: EngineLabSession!
+
+    init(nativeMax: Double = 500) {
+        system = RecordingDirectSystem(base: fake)
+        engine = DirectEngine(configuration: DirectEngineConfiguration(nativeMaxNits: nativeMax), system: system)
+        let fake = fake
+        session = EngineLabSession(
+            engine: engine, system: system, screen: screen, sink: sink,
+            schedule: { fake.schedule(after: $0, $1) },
+            say: { _ in }, sayError: { _ in }, onExit: { [unowned self] in exits.append($0) }
+        )
+    }
+
+    var events: [String] { sink.rows.map(\.event.name) }
+    func rows(_ name: String) -> [EngineLabRow] { sink.rows.filter { $0.event.name == name } }
+
+    func start() async {
+        #expect(await session.start(pid: 1, outputPath: "/tmp/x/events.csv"))
+    }
+
+    /// 지금 가짜 시스템 값으로 스냅숏 하나를 넣는다(엔진이 켜져 있을 때만 받는 곳이 있다).
+    func push(slider: Float? = nil) {
+        let now = fake.now()
+        fake.source.deliver(DisplaySnapshot(
+            takenAt: now, level: fake.framebuffer.level, nitsCap: fake.framebuffer.cap, screenHeadroom: 1.2,
+            sliderPosition: slider ?? fake.slider.value, hdrVisible: false,
+            brightnessCap: Timed(1600, readAt: now), cbdHeadroom: Timed(1.2, readAt: now),
+            cbdRequestedHeadroom: Timed(1.2, readAt: now), autoBrightness: Timed(false, readAt: now)
+        ))
+    }
+
+    /// probe → `nits <n>` → 스냅숏 → 램프 끝까지
+    func boost(_ nits: Double = 1000) async {
+        await start()
+        session.handle(line: "nits \(nits)")
+        push()
+        fake.advance(.milliseconds(300))
+        #expect(fake.framebuffer.level == nits * 1.2)
+    }
+}
+
+// MARK: - 인자
+
+@Suite("direct-engine-lab 시작 인자")
+struct EngineLabOptionsTests {
+    @Test("받는 인자")
+    func accepted() {
+        #expect(EngineLabInvocation.parse(["--native-max", "500"]) == .success(.run(EngineLabOptions(nativeMaxNits: 500))))
+        #expect(EngineLabInvocation.parse(["--out", "~/a", "--follow-auto-brightness", "--native-max", "480.5"])
+            == .success(.run(EngineLabOptions(nativeMaxNits: 480.5, followsAutoBrightness: true, outputFolder: "~/a"))))
+        #expect(EngineLabInvocation.parse(["--help"]) == .success(.help))
+        #expect(EngineLabInvocation.parse(["--native-max", "500", "-h"]) == .success(.help))
+        // 범위 검사는 probe()가 한다
+        if case .success(.run(let options)) = EngineLabInvocation.parse(["--native-max", "nan"]) {
+            #expect(options.nativeMaxNits.isNaN)
+        } else {
+            Issue.record("nan을 받아야 한다")
+        }
+        #expect(EngineLabInvocation.parse(["--native-max", "2000"]) == .success(.run(EngineLabOptions(nativeMaxNits: 2000))))
+    }
+
+    @Test("거부하는 인자", arguments: [
+        [String](), ["--native-max"], ["--native-max", "abc"], ["--native-max", "500", "--native-max", "500"],
+        ["--native-max", "500", "--follow-auto-brightness", "--follow-auto-brightness"], ["--native-max", "500", "--out"],
+        ["--native-max", "500", "--stage", "1"], ["--follow-auto-brightness"], ["500"],
+        ["--native-max", "500", "--out", "a", "--out", "b"],
+    ])
+    func rejected(arguments: [String]) {
+        guard case .failure = EngineLabInvocation.parse(arguments) else {
+            Issue.record("거부해야 한다: \(arguments)")
+            return
+        }
+    }
+}
+
+// MARK: - 명령
+
+@Suite("direct-engine-lab 명령")
+struct EngineLabCommandTests {
+    @Test("받는 명령")
+    func accepted() {
+        #expect(EngineLabCommand.parse("nits 1000") == .success(.nits(1000)))
+        #expect(EngineLabCommand.parse("  NITS   750.5 ") == .success(.nits(750.5)))
+        #expect(EngineLabCommand.parse("off") == .success(.off))
+        #expect(EngineLabCommand.parse("Status") == .success(.status))
+        #expect(EngineLabCommand.parse("EXTEND") == .success(.extend))
+        #expect(EngineLabCommand.parse("") == .success(.extend))
+        #expect(EngineLabCommand.parse("   ") == .success(.extend))
+        #expect(EngineLabCommand.parse("quit") == .success(.quit))
+        #expect(EngineLabCommand.parse("note  사진 3장, 200%  ") == .success(.note("사진 3장, 200%")))
+        #expect(EngineLabCommand.parse("Note A b") == .success(.note("A b")))
+    }
+
+    @Test("거부하는 명령")
+    func rejected() {
+        #expect(EngineLabCommand.parse("nits") == .failure(.missingNumber(command: "nits")))
+        #expect(EngineLabCommand.parse("nits x") == .failure(.notANumber(command: "nits", text: "x")))
+        #expect(EngineLabCommand.parse("nits 1 2") == .failure(.extraArguments(command: "nits")))
+        #expect(EngineLabCommand.parse("off now") == .failure(.extraArguments(command: "off")))
+        #expect(EngineLabCommand.parse("note") == .failure(.missingText(command: "note")))
+        #expect(EngineLabCommand.parse("level 600") == .failure(.unknownCommand("level")))
+    }
+}
+
+// MARK: - CSV 줄과 사건 이름
+
+@Suite("direct-engine-lab events.csv")
+struct EngineLabRowTests {
+    private let formatter = TimestampFormatter(timeZone: TimeZone(secondsFromGMT: 9 * 3600)!)
+    private let time = Date(timeIntervalSince1970: 1_795_000_000.123)
+
+    @Test("엔진 스냅숏 줄: 모든 열")
+    func fullRow() {
+        let now = ContinuousClock.now
+        let snapshot = DisplaySnapshot(
+            takenAt: now, level: 1200, nitsCap: 1200, screenHeadroom: 1.2, sliderPosition: 0.984375, hdrVisible: false,
+            brightnessCap: Timed(1600, readAt: now), cbdHeadroom: Timed(1.2, readAt: now),
+            cbdRequestedHeadroom: Timed(16, readAt: now), autoBrightness: Timed(true, readAt: now)
+        )
+        let row = EngineLabRow(time: time, event: .sample, targetNits: 1000, snapshot: snapshot, detail: "source=engine")
+        #expect(row.line(formatter: formatter)
+            == "2026-11-18T20:06:40.123+09:00,sample,1000.0,1200.0,1200.0,1.2,1.2,16.0,1600.0,0.984375,0,1,source=engine")
+        #expect(EngineLabRow.columns.count == 13)
+        #expect(row.line(formatter: formatter).split(separator: ",", omittingEmptySubsequences: false).count == 13)
+    }
+
+    @Test("직접 읽은 줄: CoreBrightness 열은 빈 칸, 쉼표가 든 detail은 따옴표")
+    func directRow() {
+        let snapshot = DisplaySnapshot(takenAt: .now, level: 600, nitsCap: 600, screenHeadroom: 1.2, sliderPosition: 1)
+        let row = EngineLabRow(time: time, event: .engine(.turnedOff(.sliderBelowTop)), targetNits: nil, snapshot: snapshot,
+                               detail: "a, \"b\"")
+        #expect(row.line(formatter: formatter)
+            == "2026-11-18T20:06:40.123+09:00,turnedOff,,600.0,600.0,1.2,,,,1.0,,,\"a, \"\"b\"\"\"")
+        let empty = EngineLabRow(time: time, event: .start, targetNits: .infinity, snapshot: nil)
+        #expect(empty.line(formatter: formatter) == "2026-11-18T20:06:40.123+09:00,start,inf,,,,,,,,,,")
+    }
+
+    @Test("사건 이름: 도구 사건과 DirectEngineEvent 케이스 이름 그대로")
+    func names() {
+        let engineEvents: [DirectEngineEvent] = [
+            .backedOffForHDR, .resumedAfterHDR, .osCapLimited(capNits: 900), .overwritten(level: 600, cap: nil),
+            .reapplied(countInWindow: 2), .autoBrightnessActive, .turnedOff(.reapplyLimit), .resetUnverified(level: nil, cap: 600),
+        ]
+        #expect(engineEvents.map { EngineLabEvent.engine($0).name } == [
+            "backedOffForHDR", "resumedAfterHDR", "osCapLimited", "overwritten",
+            "reapplied", "autoBrightnessActive", "turnedOff", "resetUnverified",
+        ])
+        let toolEvents: [EngineLabEvent] = [.start, .command, .reject, .sample, .note, .quit, .timeout, .hotkey, .signal, .error]
+        #expect(toolEvents.map(\.name) == EngineLabEvent.toolNames)
+        #expect(Set(EngineLabEvent.toolNames).isDisjoint(with: engineEvents.map(\.caseName)))
+    }
+
+    @Test("연관값은 설명 열에")
+    func values() {
+        #expect(DirectEngineEvent.osCapLimited(capNits: 900).valuesText == "capNits=900.0")
+        #expect(DirectEngineEvent.overwritten(level: 600, cap: nil).valuesText == "level=600.0 cap=")
+        #expect(DirectEngineEvent.reapplied(countInWindow: 2).valuesText == "countInWindow=2")
+        #expect(DirectEngineEvent.turnedOff(.readbackMismatch(key: "BLNitsCap", wrote: 1200, read: nil)).valuesText
+            == "readbackMismatch key=BLNitsCap wrote=1200.0 read=")
+        #expect(DirectEngineEvent.turnedOff(.sliderBelowTop).valuesText == "sliderBelowTop")
+        #expect(DirectEngineEvent.backedOffForHDR.valuesText == "")
+        #expect(BoostEngineError.unavailable(.sliderNotAtTop).caseText == "unavailable.sliderNotAtTop")
+        #expect(BoostEngineError.unavailable(.unsupportedModel("Mac15,7")).caseText == "unavailable.unsupportedModel(Mac15,7)")
+        #expect(BoostEngineError.targetOutOfRange(1200).caseText == "targetOutOfRange(1200.0)")
+    }
+}
+
+// MARK: - 세션
+
+@MainActor
+@Suite("direct-engine-lab 세션")
+struct EngineLabSessionTests {
+    @Test("probe가 사용 불가면 이유를 기록하고 아무것도 쓰지 않고 코드 1")
+    func unavailable() async {
+        let rig = EngineLabRig()
+        rig.fake.model = "Mac15,7"
+        #expect(await rig.session.start(pid: 1, outputPath: "x") == false)
+        #expect(rig.exits == [LabExitCode.failure])
+        #expect(rig.events == ["error"])
+        #expect(rig.sink.rows[0].detail.contains("unsupportedModel(Mac15,7)"))
+        #expect(rig.fake.framebuffer.writes.isEmpty)
+        #expect(rig.fake.slider.sets.isEmpty)
+    }
+
+    @Test("시작 줄에 기종 지원 수준과 설정")
+    func startRow() async {
+        let rig = EngineLabRig()
+        await rig.start()
+        #expect(rig.events == ["start"])
+        #expect(rig.sink.rows[0].detail.contains("support=supported"))
+        #expect(rig.sink.rows[0].detail.contains("native_max=500.0"))
+        #expect(rig.sink.rows[0].snapshot?.level == 600)  // 꺼져 있으면 직접 읽는다
+    }
+
+    @Test("켜져 있으면 엔진이 받는 스냅숏을 그대로 기록하고, 주기 읽기를 하나 더 돌리지 않는다")
+    func samplesFromEngine() async {
+        let rig = EngineLabRig()
+        await rig.boost()
+        #expect(rig.fake.source.startCount == 1)
+        for _ in 0..<8 {
+            rig.fake.advance(.milliseconds(250))
+            rig.push()
+        }
+        let samples = rig.rows("sample").filter { $0.detail == "source=engine" }
+        #expect(samples.count == 3)  // 0초, 1초, 2초(0.25초마다 받은 9개 중)
+        #expect(samples.allSatisfy { $0.snapshot?.brightnessCap?.value == 1600 && $0.targetNits == 1000 })
+        #expect(samples.last?.snapshot?.level == 1200)
+        #expect(rig.rows("sample").allSatisfy { $0.detail == "source=engine" })  // 켜진 동안 직접 읽기는 멈춘다
+    }
+
+    @Test("꺼져 있으면 1초마다 직접 읽는다(CoreBrightness 열 없음)")
+    func samplesDirect() async {
+        let rig = EngineLabRig()
+        await rig.start()
+        rig.fake.advance(.milliseconds(3100))
+        let samples = rig.rows("sample")
+        #expect(samples.count == 3)
+        #expect(samples.allSatisfy { $0.detail == "source=direct" && $0.snapshot?.cbdHeadroom == nil && $0.snapshot?.level == 600 })
+        #expect(samples.allSatisfy { $0.snapshot?.screenHeadroom == 1.2 && $0.snapshot?.sliderPosition == 1 })
+    }
+
+    @Test("apply가 거부되면 케이스 이름을 reject로 기록하고 꺼진 상태")
+    func reject() async {
+        let rig = EngineLabRig()
+        await rig.start()
+        rig.session.handle(line: "nits 1200")
+        let reject = rig.rows("reject")
+        #expect(reject.count == 1)
+        #expect(reject[0].targetNits == 1200)
+        #expect(reject[0].detail.hasPrefix("targetOutOfRange(1200.0)"))
+        #expect(rig.session.target == nil)
+        rig.fake.slider.value = 0.5
+        rig.session.handle(line: "nits 800")
+        #expect(rig.rows("reject").last?.detail.hasPrefix("unavailable.sliderNotAtTop") == true)
+        #expect(rig.fake.framebuffer.writes.isEmpty)
+    }
+
+    @Test("엔진 사건은 케이스 이름으로 기록하고, turnedOff면 꺼진 상태")
+    func engineEvents() async {
+        let rig = EngineLabRig()
+        await rig.boost()
+        rig.push(slider: 0.5)
+        let off = rig.rows("turnedOff")
+        #expect(off.count == 1)
+        #expect(off[0].detail == "sliderBelowTop")
+        #expect(off[0].snapshot?.sliderPosition == 0.5)  // 엔진이 판단한 그 스냅숏 값
+        #expect(rig.session.target == nil)
+    }
+
+    @Test("켜진 채 nits를 바꿨는데 첫 램프 단계 다시 읽기가 달라 apply 안에서 꺼지면: 꺼짐, 줄 순서 command → turnedOff")
+    func turnedOffInsideApplyWhileOn() async {
+        let rig = EngineLabRig()
+        await rig.boost()
+        rig.fake.framebuffer.applyWrites = false  // 쓰기는 성공을 돌려주지만 값이 안 바뀐다
+        let before = rig.sink.rows.count
+        rig.session.handle(line: "nits 800")
+        assertTurnedOffInsideApply(rig, from: before, nits: 800, key: "IOMFBBrightnessLevel")
+    }
+
+    @Test("처음 켤 때 cap 쓰기가 apply 안에서 실패해도 같다(소스 첫 틱이 start 안에서 옴)")
+    func turnedOffInsideApplyOnFirstWrite() async {
+        let rig = EngineLabRig()
+        await rig.start()
+        rig.fake.framebuffer.applyWrites = false
+        rig.fake.source.onStart = { rig.push() }
+        let before = rig.sink.rows.count
+        rig.session.handle(line: "nits 1000")
+        assertTurnedOffInsideApply(rig, from: before, nits: 1000, key: "BLNitsCap")
+    }
+
+    private func assertTurnedOffInsideApply(_ rig: EngineLabRig, from start: Int, nits: Double, key: String) {
+        let added = rig.sink.rows[start...].map(\.event.name).filter { $0 != "sample" }
+        #expect(added == ["command", "turnedOff"])
+        #expect(rig.sink.rows[start].event.name == "command")  // apply 안의 sample도 command 뒤
+        #expect(rig.rows("command").last?.targetNits == nits)
+        let off = rig.rows("turnedOff").last
+        #expect(off?.detail.hasPrefix("readbackMismatch key=\(key)") == true)
+        #expect(off?.targetNits == nil)
+        #expect(rig.session.target == nil)
+        let times = rig.sink.rows[start...].map(\.time)
+        #expect(times == times.sorted())
+
+        rig.session.handle(line: "status")
+        #expect(rig.rows("command").last?.detail.hasPrefix("status; 엔진 꺼짐") == true)
+        rig.fake.advance(.milliseconds(1100))
+        let sample = rig.rows("sample").last
+        #expect(sample?.detail == "source=direct")
+        #expect(sample?.targetNits == nil)
+        #expect(sample?.line(formatter: TimestampFormatter()).split(separator: ",", omittingEmptySubsequences: false)[2] == "")
+    }
+
+    @Test("거부되면 reject 한 줄만 남고 command는 없다")
+    func rejectOnly() async {
+        let rig = EngineLabRig()
+        await rig.start()
+        let before = rig.sink.rows.count
+        rig.session.handle(line: "nits 1200")
+        #expect(rig.sink.rows[before...].map(\.event.name) == ["reject"])
+    }
+
+    @Test("한 번도 안 썼으면 quit은 기다리지 않고 바로 끝난다")
+    func quitIdle() async {
+        let rig = EngineLabRig()
+        await rig.start()
+        rig.session.handle(line: "quit")
+        #expect(rig.exits == [LabExitCode.normal])
+        #expect(rig.events.last == "quit")
+        #expect(rig.fake.slider.sets.isEmpty)
+    }
+
+    @Test("쓴 뒤 quit: reset → 흔들기가 끝날 때까지 기다림 → quit 줄 → 코드 0")
+    func quitWaitsForWiggle() async {
+        let rig = EngineLabRig()
+        await rig.boost()
+        rig.session.handle(line: "quit")
+        #expect(rig.exits.isEmpty)
+        #expect(rig.fake.slider.sets.count == 1)  // 흔들기 시작
+        rig.session.handle(line: "nits 1000")  // 기다리는 동안 명령은 받지 않는다
+        rig.fake.advance(.milliseconds(600))
+        #expect(rig.exits.isEmpty)
+        rig.fake.advance(.milliseconds(500))
+        #expect(rig.exits == [LabExitCode.normal])
+        #expect(rig.fake.slider.sets == [1 - 1.0 / 64, 1])
+        #expect(rig.events.last == "quit")
+        #expect(rig.sink.rows.last?.detail.contains("흔들기 끝남") == true)
+        #expect(rig.rows("command").filter { $0.detail == "nits" }.count == 1)
+        rig.fake.advance(.seconds(5))
+        #expect(rig.exits.count == 1)  // 3초 상한 타이머가 다시 끝내지 않는다
+    }
+
+    @Test("기다리는 동안 두 번째 신호·긴급 키는 바로 끝낸다", arguments: [
+        (EngineLabSession.ExitReason.signal(SIGINT), LabExitCode.signal(SIGINT), "signal"),
+        (.hotkey, LabExitCode.hotkey, "hotkey"),
+    ])
+    func secondSignalCutsWait(second: EngineLabSession.ExitReason, code: Int32, event: String) async {
+        let rig = EngineLabRig()
+        await rig.boost()
+        rig.session.terminate(.signal(SIGTERM))
+        rig.session.terminate(.eof)  // 다른 이유는 기다림을 끊지 않는다
+        #expect(rig.exits.isEmpty)
+        rig.fake.advance(.milliseconds(200))
+        rig.session.terminate(second)
+        #expect(rig.exits == [code])
+        #expect(rig.events.last == event)
+        rig.fake.advance(.seconds(5))
+        #expect(rig.exits.count == 1)
+    }
+
+    @Test("흔들기가 3초 안에 끝나지 않으면 3초에 끝낸다")
+    func exitWaitLimit() async {
+        let rig = EngineLabRig()
+        await rig.start()
+        // 끝나지 않는 엔진 예약을 흉내 낸다(감싼 시스템에 계속 다시 건다).
+        func loop() { _ = rig.system.schedule(after: .milliseconds(400)) { loop() } }
+        loop()
+        rig.session.handle(line: "quit")
+        rig.fake.advance(.milliseconds(2900))
+        #expect(rig.exits.isEmpty)
+        rig.fake.advance(.milliseconds(200))
+        #expect(rig.exits == [LabExitCode.normal])
+        #expect(rig.sink.rows.last?.detail.contains("3초 안에 끝나지 않음") == true)
+    }
+
+    @Test("자동 종료는 마지막 명령 뒤 120초, 명령이 시계를 처음부터 돌린다")
+    func autoExit() async {
+        let rig = EngineLabRig()
+        await rig.boost()
+        rig.fake.advance(.seconds(100))
+        rig.session.handle(line: "extend")
+        rig.fake.advance(.seconds(100))
+        #expect(rig.exits.isEmpty)
+        rig.session.handle(line: "bogus")  // 해석할 수 없는 줄은 연장하지 않는다
+        rig.fake.advance(.seconds(21))
+        #expect(rig.exits == [LabExitCode.timeout])
+        #expect(rig.events.last == "timeout")
+        #expect(rig.fake.slider.sets.count == 2)  // 종료 전에 reset(흔들기)
+    }
+
+    @Test("기록 쓰기가 실패하면 reset 후 코드 1")
+    func logFailure() async {
+        let rig = EngineLabRig()
+        await rig.boost()
+        rig.sink.failing = true
+        rig.session.handle(line: "note x")
+        #expect(rig.fake.slider.sets.count == 1)  // reset 흔들기 시작
+        rig.fake.advance(.milliseconds(1100))
+        #expect(rig.exits == [LabExitCode.failure])
+    }
+
+    @Test("probe 도중 신호가 오면 시작하지 않는다")
+    func signalDuringProbe() async {
+        let rig = EngineLabRig()
+        rig.session.terminate(.signal(SIGINT))
+        #expect(rig.exits == [LabExitCode.signal(SIGINT)])
+        #expect(await rig.session.start(pid: 1, outputPath: "x") == false)
+        #expect(rig.exits.count == 1)
+    }
+
+    @Test("off는 reset이고, 흔들기 동안에도 직접 읽기로 기록한다")
+    func off() async {
+        let rig = EngineLabRig()
+        await rig.boost()
+        rig.session.handle(line: "off")
+        #expect(rig.session.target == nil)
+        #expect(!rig.system.engineWorkIsIdle)
+        rig.fake.advance(.milliseconds(1100))
+        #expect(rig.system.engineWorkIsIdle)
+        #expect(rig.rows("sample").last?.detail == "source=direct")
+        #expect(rig.exits.isEmpty)
+    }
+}

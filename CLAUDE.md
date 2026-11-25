@@ -85,6 +85,7 @@ Bright/
 - 측정 앱: Xcode에서 `Tools/meter-ios/BrightMeter.xcodeproj`를 열어 iPhone에 설치한다. 시뮬레이터에는 카메라가 없다.
 - B 시제품: `Packages/BoostEngines`에서 `swift run overlay-lab`. 화면을 바꾸므로 사용자가 직접 실행한다.
 - D 시험: `Packages/BoostEngines`에서 `swift run direct-lab --stage N`. 화면을 바꾸므로 사용자가 직접 실행한다.
+- D 엔진 실측: `Packages/BoostEngines`에서 `swift run direct-engine-lab --native-max <nit>`. 화면을 바꾸므로 사용자가 직접 실행한다.
 - 배포 타깃: macOS 27.0, 측정 앱은 iOS 27.0
 
 ## git

@@ -156,3 +156,89 @@ restore 도중 또 `restore`가 오면 하나로 합친다. 해석할 수 없는
 
 ### 5.5 ③ BrightMeter 측정 (예정)
 슬라이더 16/16에서 원래 ↔ (cap 720 + level 720)을 3회 × 3장 찍어, 사진 비율이 반복 오차보다 크게 1.2 쪽으로 가는지 본다. 기준 사진은 11-24 19:35에 찍었다. 분석은 사용자가 하고, 결과가 오면 이 절에 더한다.
+
+## 6. `direct-engine-lab` (R5 실측, #46)
+구현: `Packages/BoostEngines/Sources/direct-engine-lab`. R5의 `DirectEngine`(PR #45)을 실제 화면에서 켜고 끄는 도구다. 엔진의 public API(`probe`, `apply`, `reset`, `onEvent`, `modelSupport`)만 쓰고, 레벨·cap·슬라이더 쓰기는 모두 엔진이 한다. 도구는 읽기만 한다. 엔진 동작(계산, 램프, 덮어쓰기·HDR·자동 밝기 대응, 흔들기)은 `DirectEngine.swift` 맨 위 주석에 있다.
+
+### 6.1 안전 수칙
+- 밝기를 바꾼다. 사용자가 화면을 보며 직접 실행한다. Claude Code는 빌드와 테스트만 한다.
+- 안전 장치(모두 reset 후 종료):
+  1. 자동 종료: 마지막 명령(빈 줄 포함) 뒤 120초. 고정값이다.
+  2. 긴급 키 ⌃⌥⌘B
+  3. Ctrl+C(SIGINT), SIGTERM
+  4. 표준 입력 EOF(Ctrl+D), `quit`, 기록 쓰기 실패
+- 모든 종료 경로: `reset()` → 흔들기가 끝날 때까지 런 루프를 돌리며 기다림(보통 약 1초, 관계식이 틀려 두 번 흔들면 약 2초, 최대 3초) → 이유 사건 한 줄 → 종료 코드. 쓴 적이 없으면 흔들지 않으므로 바로 끝난다.
+- 기다리는 동안 Ctrl+C·SIGTERM·⌃⌥⌘B가 한 번 더 오면 기다리지 않고 바로 끝낸다. 이때 슬라이더가 1/64 내려간 채 남을 수 있다(원래보다 어두운 쪽). 밝기 키를 한 번 누르면 풀린다.
+- `kill -9`와 크래시는 되돌릴 수 없다. 아래 순서로 복구한다.
+
+#### 화면이 안 보일 때 (이 순서)
+1. ⌃⌥⌘B
+2. 터미널을 보지 않고 `off`를 치고 Enter (또는 `quit`)
+3. Ctrl+C
+4. 120초 기다림(자동 종료)
+5. 밝기 키 위·아래 한 번씩(슬라이더가 처음 바뀌면 macOS 자기 값으로 돌아간다, §5.3의 5)
+6. 로그아웃(⌥⇧⌘Q)
+7. 전원 버튼을 길게 눌러 끈다
+
+### 6.2 실행
+
+```sh
+cd Packages/BoostEngines
+swift run direct-engine-lab --native-max 500
+swift run direct-engine-lab --native-max 500 --out ~/bright-data/direct-engine-lab/M1; echo "종료 코드 $?"
+```
+
+| 인자 | 값 | 기본값 | 뜻 |
+|---|---|---|---|
+| `--native-max` | nit | (필수) | `DirectEngineConfiguration.nativeMaxNits`(N100). 범위 검사(0 < N100 < 1000)는 엔진 `probe()`가 한다 |
+| `--follow-auto-brightness` | 없음(플래그) | 끔 | `followsSystemAutoBrightness = true` |
+| `--out` | 폴더 | `~/bright-data/direct-engine-lab/<YYYYMMDD-HHMMSS>/` | `events.csv`를 쓸 폴더. 이미 있으면 덮어쓰지 않고 종료 |
+
+모르는 인자, 틀린 값, 같은 인자 두 번, `--native-max` 없음은 거부한다(코드 64).
+
+시작: `events.csv` 만들기 → ⌃⌥⌘B·신호 등록 → `probe()`(읽기만, `DisplayBrightnessCap` 읽기에 약 1초). available이 아니면 이유(케이스 이름과 한국어 문장)를 보여 주고 `error` 한 줄을 쓴 뒤 아무것도 쓰지 않고 종료한다(코드 1). available이면 기종 지원 수준(`supported`/`experimental`)을 보여 주고 명령을 받는다.
+
+### 6.3 명령
+명령 이름은 대소문자를 가리지 않는다. 해석할 수 없는 줄은 무시하고 `error`로 기록한다(자동 종료 시계는 그대로).
+
+| 명령 | 하는 일 | 사건 |
+|---|---|---|
+| `nits <n>` | `apply(targetNits: n)`. N100 ≤ n ≤ 1000만 받고, N100은 끔이다. 거부되면 오류 케이스 이름(예: `targetOutOfRange(1200.0)`, `unavailable.sliderNotAtTop`)과 한국어 문장을 보여 준다 | `command` 또는 `reject` |
+| `off` | `reset()`. 쓴 적이 있으면 약 1초 흔든다 | `command` |
+| `status` | 엔진 상태(켜짐·목표, HDR로 물러남, 흔드는 중)와 마지막 스냅숏 값을 한 줄로 | `command` |
+| `note <글>` | 기록에 메모 | `note` |
+| `extend`, 빈 줄 | 자동 종료 시계를 처음부터 | `command` |
+| `quit` | reset 후 종료 | `quit` |
+
+종료를 기다리는 동안에는 명령을 받지 않는다.
+
+### 6.4 종료 코드
+direct-lab(§2)과 같은 표다: 0 `quit`·EOF·도움말, 1 시작 실패(기록 파일, 긴급 키, probe 사용 불가)·기록 쓰기 실패, 2 자동 종료, 3 ⌃⌥⌘B, 64 시작 인자 오류, 130·143 SIGINT·SIGTERM. 기다리는 중 두 번째 신호·긴급 키로 끝나면 두 번째 것의 코드다.
+
+### 6.5 기록 `events.csv`
+형식 규칙(time, LF, 바로 저장, 숫자 표기, 빈 칸)은 §3 direct-lab과 같다. 참·거짓은 `1`/`0`이다.
+
+| 열 | 내용 |
+|---|---|
+| `time` | ISO 8601, 밀리초, 지역 시간대 |
+| `event` | `start`, `command`, `reject`, `sample`(1초마다), `note`, 엔진 사건(`DirectEngineEvent` 케이스 이름 그대로: `backedOffForHDR`, `resumedAfterHDR`, `osCapLimited`, `overwritten`, `reapplied`, `autoBrightnessActive`, `turnedOff`, `resetUnverified`), 종료 사건(`quit`, `timeout`, `hotkey`, `signal`, `error`) |
+| `target_nits` | 명령이 요청한 값(`command`·`reject`), 또는 켜져 있을 때의 목표 |
+| `level_nits`, `cap_nits` | `IOMFBBrightnessLevel`, `BLNitsCap` |
+| `screen_headroom` | NSScreen `maximumExtendedDynamicRangeColorComponentValue` |
+| `cbd_headroom`, `cbd_requested_headroom` | CoreBrightness `EDRState.Headroom`, `RequestedHeadroom` |
+| `display_brightness_cap` | CoreBrightness `DisplayBrightnessCap` |
+| `slider` | 슬라이더 위치(0–1) |
+| `hdr_visible` | 스냅숏의 HDR 판단(`HeadroomThresholdDetector`) |
+| `auto_brightness` | macOS 자동 밝기 |
+| `detail` | 자유 글. 엔진 사건은 연관값(예: `capNits=1200.0`, `sliderBelowTop`, `level=600.0 cap=600.0`), `sample`은 `source=engine`/`source=direct`, 종료 사건은 이유와 흔들기 기다림 결과 |
+
+- 엔진이 켜져 있으면(스냅숏 소스가 돌면) 엔진이 받는 스냅숏을 그대로 쓴다. 도구용 `DirectSystem`(`RecordingDirectSystem`)이 엔진의 스냅숏 소스를 감싸 같은 스냅숏을 도구에 먼저, 그다음 엔진에 넘긴다. 주기 읽기를 하나 더 돌리지 않는다. 0.25초 스냅숏 중 1초에 하나를 `sample`로 쓰고, 다른 사건 줄에는 마지막 스냅숏 값을 쓴다. CoreBrightness 값은 1초마다 읽은 값이라 최대 약 1초 늦다.
+- 꺼져 있으면 도구가 1초마다 레벨·cap·슬라이더·NSScreen headroom만 직접 읽는다(CoreBrightness는 읽지 않는다). 나머지 열은 빈 칸이다. 흔드는 동안의 값도 이렇게 남는다.
+
+### 6.6 측정 순서 (사용자, 머지 뒤)
+- 준비: 자동 밝기·True Tone·Night Shift 끔, 전원 연결, 슬라이더 16/16, `white.png`(overlay-lab 패턴) 전체 화면, 다른 터미널에서 `probe watch`, BrightMeter는 기준 사진과 같은 설정
+- `swift run direct-engine-lab --native-max 500 --out ~/bright-data/direct-engine-lab/M1`
+- `off`(100%) ↔ `nits 1000`(200%)를 3회 번갈아, 각 상태 BrightMeter 3장
+- (선택) 관찰: 밝기 키 한 번(덮어쓰기·다시 적용 또는 `sliderBelowTop`), HDR 영상 재생(물러남·다시 올림), `resetUnverified`가 없는지
+- 완료 기준(#46): 200%/100% 흰색 비율 2.0 ± 반복 오차, R/G·B/G가 반복 오차 안. 결과는 `docs/measurements/`와 이 절에 적는다
+- N100 500은 R4의 `DisplayNitsKey` 관찰값을 잠정으로 쓴다
