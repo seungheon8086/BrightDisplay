@@ -1,0 +1,88 @@
+import Foundation
+
+/// 상태 머신의 상태. 기획서 "상태 흐름"의 4상태 가운데 머무는 3개다. (R6 A Q1, Q1-2)
+///
+/// 안전 복귀는 지나가는 상태라 여기 없다. 오류·긴급 해제를 받으면 `resetBoost`와 알림을 내고 곧바로 `.normal(1.0)`이 된다.
+public enum BrightnessState: Equatable, Sendable {
+    /// 일반(0–16칸). 위치 0.0–1.0 = macOS 슬라이더 값.
+    case normal(position: Double)
+    /// 부스트(17–32칸). 위치 1.0 초과 2.0 이하. macOS 슬라이더는 1.0이다.
+    /// `hdrYielding`: 엔진이 HDR 때문에 물러나 있다(FR-6). 표시용이고 할 일을 바꾸지 않는다 (Q3-1).
+    case boosting(position: Double, hdrYielding: Bool)
+    /// 일시 정지. 부스트 중 잠자기·잠금으로 들어온다. 깨어나면 `resumePosition`으로 돌아간다 (FR-8, Q5-1).
+    case paused(resumePosition: Double)
+
+    /// 지금 위치(0.0–2.0). 일시 정지 중에는 돌아갈 위치.
+    public var position: Double {
+        switch self {
+        case .normal(let position), .boosting(let position, _): position
+        case .paused(let resumePosition): resumePosition
+        }
+    }
+}
+
+/// 상태 머신에 들어오는 사건. 앱(C)이 키·메뉴·시스템·엔진 알림을 이 값으로 바꿔 넣는다. (Q3)
+public enum BrightnessEvent: Equatable, Sendable {
+    /// 밝기 키. `fine`은 Option+Shift 세밀 조절(FR-2).
+    case key(BrightnessKeyDirection, fine: Bool)
+    /// 메뉴 2색 슬라이더를 움직였다. 0.0–2.0. 칸에 맞추지 않는다 (Q4-3).
+    case menuSliderMoved(to: Double)
+    /// macOS 슬라이더 값이 바뀌었다(Control Center, 자동 밝기 등). 0.0–1.0.
+    case systemBrightnessChanged(to: Double)
+    /// 엔진이 스스로 꺼졌거나 `apply`를 거부했다 (Q3-3).
+    case engineStopped(BoostStopReason)
+    /// 엔진이 HDR 때문에 물러났다(`backedOffForHDR`).
+    case engineYieldedToHDR
+    /// 엔진이 HDR이 끝나 다시 올렸다(`resumedAfterHDR`).
+    case engineResumedAfterHDR
+    /// macOS 자동 밝기가 켜지거나 꺼졌다.
+    case autoBrightnessChanged(isOn: Bool)
+    /// 엔진을 쓸 수 있는지가 바뀌었다(`probe()` 결과 등).
+    case engineAvailabilityChanged(isAvailable: Bool)
+    /// 긴급 해제 단축키 (P5, FR-8).
+    case emergencyRelease
+    /// 잠자기·잠금.
+    case willSleep
+    /// 깨어남·잠금 해제.
+    case didWake
+    /// 앱 종료.
+    case willTerminate
+}
+
+/// 엔진이 멈춘 이유. 엔진의 이유(`DirectTurnOffReason`, `UnavailableReason`)를 앱이 이 가운데 하나로 바꿔 넣는다. (Q3-3)
+public enum BoostStopReason: Equatable, Sendable {
+    /// 사용자가 macOS 슬라이더를 맨 위 아래로 내렸다(`sliderBelowTop`). 값은 그 슬라이더 값(0.0–1.0).
+    case systemSliderMoved(to: Double)
+    /// 자동 밝기가 켜져 있어 엔진이 멈췄다(`autoBrightnessOn`).
+    case autoBrightnessOn
+    /// 엔진을 쓸 수 없다(`unavailable`).
+    case unavailable
+    /// 그 밖의 실패(쓰기 실패, 다시 읽기 불일치, 다시 적용 한도 등). 안전 복귀로 간다.
+    case failure
+}
+
+/// 앱이 할 일. 배열 순서대로 실행한다. (Q2-2)
+public enum BrightnessAction: Equatable, Sendable {
+    /// macOS 슬라이더를 이 값(0.0–1.0)으로 쓴다.
+    case setSystemBrightness(Double)
+    /// 엔진 `apply(targetNits:)`. 값은 N100 이상 1000 이하다 (NFR-3의 Core 쪽 확인). 1.0 바로 위 위치에서는 반올림으로 N100과 같을 수 있고, 엔진은 이것을 "끔"으로 받는다(D1).
+    case applyBoost(nits: Double)
+    /// 엔진 `reset()`.
+    case resetBoost
+    /// OSD 막대를 이 위치(0.0–2.0)로 보인다 (FR-4). 키 입력과 안전 복귀에서만 낸다 (Q4-2).
+    case showOSD(position: Double)
+    /// 사용자에게 이유를 알린다. 문장은 앱이 만든다.
+    case notify(BrightnessNotice)
+}
+
+/// 사용자에게 알릴 이유.
+public enum BrightnessNotice: Equatable, Sendable {
+    /// 자동 밝기가 켜져 있어 부스트하지 않는다(FR-7 "따름" 끔).
+    case autoBrightnessOn
+    /// 엔진을 쓸 수 없어 부스트하지 않는다.
+    case engineUnavailable
+    /// 엔진 오류로 원래 밝기로 돌아갔다(안전 복귀).
+    case engineFailed
+    /// 긴급 해제로 원래 밝기로 돌아갔다(안전 복귀).
+    case emergencyReleased
+}
