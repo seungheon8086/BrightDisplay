@@ -16,6 +16,7 @@ public final class PeriodicSnapshotSource: SnapshotSource {
     private let slider: (any SliderAccess)?
     private let screen: any ScreenHeadroomReading
     private let coreBrightness: any CoreBrightnessStatusReading
+    private let hdrDetector: any HDRDetecting
     private let now: @MainActor () -> ContinuousClock.Instant
 
     private var timer: Timer?
@@ -33,12 +34,14 @@ public final class PeriodicSnapshotSource: SnapshotSource {
     public init(
         framebuffer: (any FramebufferAccess)?, slider: (any SliderAccess)?,
         screen: any ScreenHeadroomReading, coreBrightness: any CoreBrightnessStatusReading,
+        hdrDetector: any HDRDetecting = HeadroomThresholdDetector(),
         now: @escaping @MainActor () -> ContinuousClock.Instant = { ContinuousClock.now }
     ) {
         self.framebuffer = framebuffer
         self.slider = slider
         self.screen = screen
         self.coreBrightness = coreBrightness
+        self.hdrDetector = hdrDetector
         self.now = now
     }
 
@@ -82,6 +85,7 @@ public final class PeriodicSnapshotSource: SnapshotSource {
         if let lastSlow {
             snapshot.cbdRequestedHeadroom = lastSlow.status.requestedHeadroom.map { Timed($0, readAt: lastSlow.readAt) }
         }
+        snapshot.hdrVisible = hdrDetector.isHDRVisible(in: snapshot)
         guard mode == .boosting else { return snapshot }
 
         snapshot.level = try? framebuffer?.read(.level)

@@ -13,7 +13,7 @@ public struct Timed<Value: Sendable & Equatable>: Sendable, Equatable {
 ///
 /// - 0.25초 값은 매 틱 새로 읽는다. 이번 틱에 못 읽었으면 nil이다.
 /// - 1초 값은 4틱마다 읽고, 사이 틱에는 마지막 값과 읽은 시각(`Timed`)을 넘긴다. 마지막 읽기가 실패했으면 nil이다.
-/// - `.hdrOnly` 모드에서는 HDR 판단에 쓰는 값(`screenHeadroom`, `cbdRequestedHeadroom`)만 읽고 나머지는 nil이다.
+/// - `.hdrOnly` 모드에서는 HDR 판단에 쓰는 값(`screenHeadroom`, `cbdRequestedHeadroom`, `hdrVisible`)만 읽고 나머지는 nil이다.
 public struct DisplaySnapshot: Sendable, Equatable {
     /// 이 스냅숏을 만든 시각
     public var takenAt: ContinuousClock.Instant
@@ -28,6 +28,8 @@ public struct DisplaySnapshot: Sendable, Equatable {
     public var screenHeadroom: Double?
     /// 밝기 슬라이더 위치 0–1(`DisplayServicesGetBrightness`)
     public var sliderPosition: Float?
+    /// HDR 콘텐츠가 보이는가. `HDRDetecting`이 이 스냅숏의 다른 값으로 판단한다. 판단할 값이 없으면 nil
+    public var hdrVisible: Bool?
 
     // MARK: 1초 값 (CoreBrightness)
 
@@ -42,7 +44,7 @@ public struct DisplaySnapshot: Sendable, Equatable {
 
     public init(
         takenAt: ContinuousClock.Instant,
-        level: Double? = nil, nitsCap: Double? = nil, screenHeadroom: Double? = nil, sliderPosition: Float? = nil,
+        level: Double? = nil, nitsCap: Double? = nil, screenHeadroom: Double? = nil, sliderPosition: Float? = nil, hdrVisible: Bool? = nil,
         brightnessCap: Timed<Double>? = nil, cbdHeadroom: Timed<Double>? = nil,
         cbdRequestedHeadroom: Timed<Double>? = nil, autoBrightness: Timed<Bool>? = nil
     ) {
@@ -51,6 +53,7 @@ public struct DisplaySnapshot: Sendable, Equatable {
         self.nitsCap = nitsCap
         self.screenHeadroom = screenHeadroom
         self.sliderPosition = sliderPosition
+        self.hdrVisible = hdrVisible
         self.brightnessCap = brightnessCap
         self.cbdHeadroom = cbdHeadroom
         self.cbdRequestedHeadroom = cbdRequestedHeadroom

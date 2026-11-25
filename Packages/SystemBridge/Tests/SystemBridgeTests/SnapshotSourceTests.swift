@@ -29,6 +29,7 @@ struct SnapshotSourceTests {
         #expect(got[0].nitsCap == 600)
         #expect(got[0].screenHeadroom == 1.2)
         #expect(got[0].sliderPosition == 1)
+        #expect(got[0].hdrVisible == false)
         // CoreBrightness는 아직 안 끝났다
         #expect(got[0].brightnessCap == nil)
         #expect(coreBrightness.readCount == 1)
@@ -110,6 +111,7 @@ struct SnapshotSourceTests {
         let last = got.last!
         #expect(last.screenHeadroom == 1.2)
         #expect(last.cbdRequestedHeadroom?.value == 1.2)
+        #expect(last.hdrVisible == false)
         #expect(last.level == nil)
         #expect(last.nitsCap == nil)
         #expect(last.sliderPosition == nil)

@@ -29,12 +29,18 @@ public enum UnavailableReason: Sendable, Equatable {
     case missingSymbol(String)
     /// `DisplayServicesCanChangeBrightness`가 false다. D
     case brightnessNotChangeable
-    /// `AppleCLCD2`에 밝기 키가 없거나 숫자가 아니다. 키 이름을 담는다. D
+    /// `AppleCLCD2`를 못 찾았거나(이때 값은 "AppleCLCD2") 밝기 키가 없거나 숫자가 아니다. 이름을 담는다. D
     case registryKeyMissing(String)
     /// `DisplayBrightnessCap`을 읽지 못했다. 이 값 없이는 cap을 쓰지 않는다(P2). D
     case capUnreadable
     /// `probe()`가 available을 돌려준 적이 없는데 `apply`가 불렸다. B·D 공통
     case notProbed
+    /// 설정의 N100(`DirectEngineConfiguration.nativeMaxNits`)이 쓸 수 없는 값이다. D (R5 D1)
+    case invalidNativeMaxNits
+    /// macOS 자동 밝기가 켜져 있고, 설정이 "자동 밝기를 따름"이 아니다. D (R5 D6 ①)
+    case autoBrightnessOn
+    /// 슬라이더가 맨 위가 아니다. D는 슬라이더 맨 위에서만 부스트한다(FR-2). D
+    case sliderNotAtTop
 }
 
 /// 이 기기·OS에서 엔진을 쓸 수 있는지.

@@ -1,0 +1,512 @@
+import os
+import SystemBridge
+
+/// D 엔진: 내장 패널의 백라이트 레벨(`IOMFBBrightnessLevel`)과 상한(`BLNitsCap`)을 직접 써서 SDR 흰색을 밝힌다. (R5, #41)
+///
+/// ## 계산 (Q1)
+/// - 쓸 레벨 = targetNits × 지금 headroom(NSScreen). 엔진 자기 상수로 레벨 절대 상한 1200을 함께 확인한다(P6, NFR-3).
+/// - cap = min(1200, `DisplayBrightnessCap`). 쓸 레벨이 cap보다 크면 레벨을 cap으로 낮춘다(D3 ①, P2).
+///
+/// ## 쓰기 (Q2)
+/// - 켤 때와 다시 적용할 때 cap을 한 번 쓰고, 레벨은 몇 단계 램프로 움직인다. 단계마다 다시 읽고, 다르면 reset하고 끈다.
+/// - 쓰기가 필요할 때마다 NSScreen headroom을 CoreBrightness headroom과 비교한다. 1%를 넘게 다르면 그번 쓰기를 미루고,
+///   3번 연속이면 끈다(D2 ①). CoreBrightness 값이 없거나 2초보다 오래됐으면 NSScreen 값만 쓴다.
+///
+/// ## 지켜보기 (Q4, Q5, D5)
+/// - 주기 읽기 스냅숏(SystemBridge)으로 레벨·cap을 보고, 마지막으로 쓴 값과 다르면 macOS가 덮어쓴 것으로 본다.
+///   0.5초 동안 더 바뀌지 않으면 다시 적용한다. 1분 안에 3번 다시 적용했는데 또 덮어쓰이면 끈다.
+/// - 슬라이더가 맨 위 아래로 내려가면(사용자) 다시 적용하지 않고 끈다.
+/// - HDR은 `HDRResponsePolicy`가 정한다(Q7, 기본: 보이면 물러나고 3초 뒤 다시 올림).
+/// - 자동 밝기: `followsSystemAutoBrightness`에 따라 끄거나(①) 그대로 둔다(③).
+///
+/// ## 되돌리기 (Q3, D4, P5)
+/// - `reset()`은 원래 값을 직접 쓰지 않고 슬라이더를 살짝 흔들어 macOS가 자기 값을 다시 쓰게 한다(direct-lab `restore`와 같음).
+/// - 흔든 뒤 관계식 `BLNitsCap` ≈ max(레벨, N100)을 1% 오차로 확인한다. 틀리면 한 번 더 흔들고, 그래도 틀리면 사건만 알린다.
+/// - 흔들기는 0.5초씩 두 단계라 약 1초 걸린다. 그동안 들어온 `apply`는 흔들기가 끝난 뒤 쓴다.
+@MainActor
+public final class DirectEngine: BoostEngine {
+    // MARK: 엔진 자기 상수 (P6, NFR-3). Core의 상수를 쓰지 않는다.
+
+    /// SDR 흰색 상한(nit). `apply`가 받는 최댓값이다.
+    public nonisolated static let sdrNitsCap: Double = 1000
+    /// 레벨·cap 절대 상한(nit). headroom을 잘못 읽어도 1200 ÷ 1.2 = 1000에서 멈추게 한다(Q1 ②).
+    public nonisolated static let levelLimitNits: Double = 1200
+
+    // MARK: 결정한 값 (#41, D1–D8)
+
+    nonisolated static let headroomTolerance: Double = 0.01
+    nonisolated static let headroomMismatchLimit = 3
+    nonisolated static let maxCoreBrightnessAge: Duration = .seconds(2)
+    nonisolated static let overwriteDebounce: Duration = .milliseconds(500)
+    nonisolated static let reapplyWindow: Duration = .seconds(60)
+    nonisolated static let reapplyLimit = 3
+    nonisolated static let relationTolerance: Double = 0.01
+
+    // MARK: Claude가 정한 내부 값
+
+    /// 램프 단계 수와 단계 간격(8단계 × 약 31ms ≈ 0.25초, macOS 자체 램프와 비슷하게)
+    nonisolated static let rampSteps = 8
+    nonisolated static let rampStepInterval: Duration = .microseconds(31_250)
+    /// 다시 읽은 값이 쓴 값과 이만큼(nit)보다 다르면 다른 것으로 본다(direct-lab과 같다)
+    nonisolated static let toleranceNits: Double = 1
+    /// 처음 켤 때 probe()에서 읽은 `DisplayBrightnessCap`을 이만큼까지는 쓴다
+    nonisolated static let maxCapAge: Duration = .seconds(3)
+    /// 흔들기 폭과 단계 시간(direct-lab과 같다)
+    nonisolated static let sliderDelta: Float = 1.0 / 64
+    nonisolated static let wiggleStep: Duration = .milliseconds(500)
+    /// 슬라이더가 1 − 이 값보다 작으면 맨 위가 아니다
+    nonisolated static let sliderTopTolerance: Float = 1.0 / 128
+
+    private static let logger = Logger(subsystem: "AlwaysBrightDisplay", category: "DirectEngine")
+
+    public let kind: EngineKind = .direct
+    /// 픽셀 값을 바꾸지 않고, 앱이 EDR 콘텐츠를 그리지 않으므로 HDR 감지가 된다.
+    public let capabilities = EngineCapabilities(keepsPixelValues: true, canDetectHDR: true)
+    public let configuration: DirectEngineConfiguration
+    /// 앱에 알리는 사건 (D7 ①). 통합 로그에도 같은 내용을 남긴다.
+    public var onEvent: (@MainActor (DirectEngineEvent) -> Void)?
+    /// probe()가 available을 돌려줬을 때의 기종 지원 수준 (D8 ①)
+    public private(set) var modelSupport: ModelSupport?
+
+    private let system: any DirectSystem
+    private var hardware: (framebuffer: any FramebufferAccess, slider: any SliderAccess)?
+    private var probedStatus: (status: CoreBrightnessStatus, at: ContinuousClock.Instant)?
+
+    // 켜져 있는 동안의 상태. reset()이 모두 비운다.
+    private var target: Double?
+    private var snapshots: (any SnapshotSource)?
+    private var latest: DisplaySnapshot?
+    /// 마지막으로 쓰고 확인한 값. nil이면 macOS 값 그대로다(꺼짐, 물러남, 다시 적용 직전).
+    private var written: (level: Double, cap: Double)?
+    private var ramp: Ramp?
+    private var hdrPolicy: any HDRResponsePolicy
+    private var backedOffForHDR = false
+    private var headroomMismatches = 0
+    private var overwrite: (seenAt: ContinuousClock.Instant, level: Double?, cap: Double?)?
+    private var reapplyTimes: [ContinuousClock.Instant] = []
+    private var lastOSCapLimited: Double?
+    private var reportedAutoBrightness = false
+
+    // 되돌리기 상태. reset()이 비우지 않는다(흔들기는 끝까지 간다).
+    /// 마지막 흔들기 뒤로 쓰기 호출까지 간 적이 있는가
+    private var touched = false
+    private var wiggle: Wiggle?
+
+    private struct Ramp {
+        var levels: [Double]
+        /// 레벨을 다 쓴 뒤 쓸 cap(cap을 낮출 때만)
+        var capAfter: Double?
+        var finalCap: Double
+        var work: (any ScheduledWork)?
+    }
+
+    private struct Wiggle {
+        var position: Float
+        var attempt: Int
+        var work: (any ScheduledWork)?
+    }
+
+    public convenience init(configuration: DirectEngineConfiguration) {
+        self.init(configuration: configuration, system: LiveDirectSystem())
+    }
+
+    /// 테스트는 가짜 시스템을 넣는다.
+    public init(configuration: DirectEngineConfiguration, system: any DirectSystem) {
+        self.configuration = configuration
+        self.system = system
+        hdrPolicy = configuration.makeHDRPolicy()
+    }
+
+    // MARK: - BoostEngine
+
+    /// 읽기만 한다(Q10). 기종 → 설정 → 내장 디스플레이 → `AppleCLCD2` 두 키 → DisplayServices → `DisplayBrightnessCap`.
+    public func probe() async -> EngineAvailability {
+        guard nativeMaxIsValid else { return .unavailable(.invalidNativeMaxNits) }
+        let model = system.modelIdentifier()
+        guard let model, let support = ModelSupport.of(model: model) else {
+            return .unavailable(.unsupportedModel(model ?? "알 수 없음"))
+        }
+        guard let display = system.builtInDisplay() else { return .unavailable(.noBuiltInDisplay) }
+
+        let framebuffer: any FramebufferAccess
+        do {
+            framebuffer = try system.makeFramebuffer()
+            for key in FramebufferKey.allCases { _ = try framebuffer.read(key) }
+        } catch {
+            return .unavailable(.registryKeyMissing(Self.name(of: error)))
+        }
+
+        let slider: any SliderAccess
+        do {
+            slider = try system.makeSlider(display: display)
+        } catch {
+            return .unavailable(.missingSymbol(Self.name(of: error)))
+        }
+        guard slider.canChange() else { return .unavailable(.brightnessNotChangeable) }
+
+        let result = await withCheckedContinuation { continuation in
+            system.coreBrightness.read { continuation.resume(returning: $0) }
+        }
+        guard case .success(let status) = result, status.displayBrightnessCap != nil else {
+            return .unavailable(.capUnreadable)
+        }
+
+        probedStatus = (status, system.now())
+        modelSupport = support
+        if hardware == nil { hardware = (framebuffer, slider) }
+        Self.logger.info("probe: available, model \(model), support \(String(describing: support))")
+        return .available
+    }
+
+    /// 받는 범위는 N100 ≤ targetNits ≤ 1000이다. N100은 끔(reset과 같은 상태)이다(D1 ②).
+    ///
+    /// 검사 순서: 범위 → probe → 끔 → 자동 밝기 → 슬라이더. 거부하면 꺼진 상태가 된다.
+    /// 실제 쓰기는 필요한 값(`DisplayBrightnessCap` 등)이 모이면 한다. 보통 바로, 늦어도 첫 CoreBrightness 읽기(약 1초) 뒤다.
+    public func apply(targetNits: Double) throws(BoostEngineError) {
+        let nativeMax = configuration.nativeMaxNits
+        guard nativeMaxIsValid, targetNits.isFinite, targetNits >= nativeMax, targetNits <= Self.sdrNitsCap else {
+            reset()
+            throw .targetOutOfRange(targetNits)
+        }
+        guard let hardware else {
+            reset()
+            throw .unavailable(.notProbed)
+        }
+        guard targetNits > nativeMax else {
+            reset()
+            return
+        }
+        if !configuration.followsSystemAutoBrightness, autoBrightnessIsOn == true {
+            reset()
+            throw .unavailable(.autoBrightnessOn)
+        }
+        // 흔드는 중이면 슬라이더가 일부러 내려가 있다.
+        if wiggle == nil {
+            guard let position = try? hardware.slider.get(), position >= 1 - Self.sliderTopTolerance else {
+                reset()
+                throw .unavailable(.sliderNotAtTop)
+            }
+        }
+
+        target = targetNits
+        if snapshots == nil {
+            let source = system.makeSnapshotSource(framebuffer: hardware.framebuffer, slider: hardware.slider)
+            snapshots = source
+            source.start(mode: .boosting) { [weak self] snapshot in self?.handle(snapshot) }
+        }
+        reconcile()
+    }
+
+    /// 원래 밝기로 돌아간다. 어떤 상태에서 불러도 안전하고 던지지 않는다(P5).
+    public func reset() {
+        ramp?.work?.cancel()
+        ramp = nil
+        target = nil
+        snapshots?.stop()
+        snapshots = nil
+        latest = nil
+        written = nil
+        backedOffForHDR = false
+        headroomMismatches = 0
+        overwrite = nil
+        reapplyTimes = []
+        lastOSCapLimited = nil
+        reportedAutoBrightness = false
+        hdrPolicy = configuration.makeHDRPolicy()
+        if touched, wiggle == nil { startWiggle(attempt: 1) }
+    }
+
+    // MARK: - 스냅숏 판단
+
+    private func handle(_ snapshot: DisplaySnapshot) {
+        latest = snapshot
+        guard target != nil, wiggle == nil else { return }
+        let now = snapshot.takenAt
+
+        if let position = snapshot.sliderPosition, position < 1 - Self.sliderTopTolerance {
+            turnOff(.sliderBelowTop)
+            return
+        }
+
+        if snapshot.autoBrightness?.value == true {
+            if !configuration.followsSystemAutoBrightness {
+                turnOff(.autoBrightnessOn)
+                return
+            }
+            if !reportedAutoBrightness {
+                reportedAutoBrightness = true
+                emit(.autoBrightnessActive)
+            }
+        }
+
+        if let visible = snapshot.hdrVisible {
+            switch hdrPolicy.update(hdrVisible: visible, at: now) {
+            case .stay: break
+            case .backOff: backOff()
+            case .resume:
+                backedOffForHDR = false
+                emit(.resumedAfterHDR)
+            }
+        }
+        guard !backedOffForHDR, ramp == nil else { return }
+
+        if let written {
+            guard checkOverwrite(snapshot, written: written, now: now) else { return }
+        }
+        reconcile()
+    }
+
+    /// 덮어쓰기 감지와 디바운스. 계속 진행해도 되면(덮어쓰기 없음, 또는 다시 적용할 때) true
+    private func checkOverwrite(_ snapshot: DisplaySnapshot, written: (level: Double, cap: Double), now: ContinuousClock.Instant) -> Bool {
+        let level = snapshot.level, cap = snapshot.nitsCap
+        let differs = Self.differs(level, written.level) || Self.differs(cap, written.cap)
+        guard let seen = overwrite else {
+            guard differs else { return true }
+            overwrite = (now, level, cap)
+            emit(.overwritten(level: level, cap: cap))
+            return false
+        }
+        guard differs else {
+            overwrite = nil  // 쓴 값으로 돌아왔다
+            return true
+        }
+        if Self.differs(level, seen.level ?? .nan) || Self.differs(cap, seen.cap ?? .nan) {
+            overwrite = (now, level, cap)  // 아직 움직이는 중
+            return false
+        }
+        guard now - seen.seenAt >= Self.overwriteDebounce else { return false }
+
+        reapplyTimes.removeAll { now - $0 > Self.reapplyWindow }
+        guard reapplyTimes.count < Self.reapplyLimit else {
+            turnOff(.reapplyLimit)
+            return false
+        }
+        reapplyTimes.append(now)
+        overwrite = nil
+        self.written = nil  // 처음 켜는 것처럼 cap부터 다시 쓴다(새 DisplayBrightnessCap으로, P2)
+        emit(.reapplied(countInWindow: reapplyTimes.count))
+        return true
+    }
+
+    private func backOff() {
+        backedOffForHDR = true
+        ramp?.work?.cancel()
+        ramp = nil
+        overwrite = nil
+        written = nil
+        emit(.backedOffForHDR)
+        if touched, wiggle == nil { startWiggle(attempt: 1) }
+    }
+
+    // MARK: - 쓰기
+
+    /// 지금 값으로 쓸 레벨·cap을 계산하고, 쓴 값과 다르면 램프를 시작한다. 쓸 수 없는 조건이면 다음 스냅숏을 기다린다.
+    private func reconcile() {
+        guard let target, let hardware, let snapshot = latest, wiggle == nil, ramp == nil, !backedOffForHDR, overwrite == nil else {
+            return
+        }
+        let now = snapshot.takenAt
+        guard let headroom = snapshot.screenHeadroom, headroom.isFinite, headroom > 0 else { return }
+        guard let brightnessCap = freshBrightnessCap(snapshot, now: now) else { return }
+
+        let cap = min(Self.levelLimitNits, brightnessCap)
+        var level = min(target * headroom, Self.levelLimitNits)
+        if level > cap {
+            level = cap
+            if lastOSCapLimited.map({ Self.differs($0, cap) }) ?? true {
+                lastOSCapLimited = cap
+                emit(.osCapLimited(capNits: cap))
+            }
+        } else {
+            lastOSCapLimited = nil
+        }
+
+        if let written, !Self.differs(written.level, level), written.cap <= cap + Self.toleranceNits {
+            return  // 그대로
+        }
+        guard headroomAgrees(headroom, snapshot, now: now) else { return }
+
+        guard let startLevel = try? hardware.framebuffer.read(.level) else {
+            turnOff(.readbackMismatch(key: FramebufferKey.level.rawValue, wrote: level, read: nil))
+            return
+        }
+        var capAfter: Double?
+        let finalCap: Double
+        if let written, written.cap <= cap + Self.toleranceNits {
+            finalCap = written.cap  // cap은 그대로, 레벨만
+        } else if startLevel <= cap {
+            guard write(.cap, cap) else { return }  // cap 먼저, 그다음 레벨(R4 가설 1)
+            finalCap = cap
+        } else {
+            capAfter = cap  // cap을 지금 레벨 아래로 낮출 때: 레벨을 먼저 내린다
+            finalCap = cap
+        }
+        ramp = Ramp(levels: Self.rampLevels(from: startLevel, to: level), capAfter: capAfter, finalCap: finalCap)
+        stepRamp()
+    }
+
+    private func stepRamp() {
+        guard var current = ramp else { return }
+        let level = current.levels.removeFirst()
+        guard write(.level, level) else { return }
+        guard current.levels.isEmpty else {
+            current.work = system.schedule(after: Self.rampStepInterval) { [weak self] in self?.stepRamp() }
+            ramp = current
+            return
+        }
+        ramp = nil
+        if let capAfter = current.capAfter {
+            guard write(.cap, capAfter) else { return }
+        }
+        written = (level, current.finalCap)
+    }
+
+    /// 쓰고 다시 읽는다. 실패하거나 다르면 끄고 false
+    private func write(_ key: FramebufferKey, _ nits: Double) -> Bool {
+        guard let framebuffer = hardware?.framebuffer else { return false }
+        // P6: 쓰기 바로 앞에서 엔진 자기 상수로 한 번 더 본다.
+        guard nits.isFinite, nits > 0, nits <= Self.levelLimitNits else {
+            turnOff(.writeFailed("상한 밖 값 \(nits)nit을 쓰려 함"))
+            return false
+        }
+        touched = true
+        do {
+            try framebuffer.write(key, nits: nits)
+        } catch {
+            turnOff(.writeFailed("\(key.rawValue): \(error)"))
+            return false
+        }
+        let read = try? framebuffer.read(key)
+        guard let read, !Self.differs(read, nits) else {
+            turnOff(.readbackMismatch(key: key.rawValue, wrote: nits, read: read))
+            return false
+        }
+        return true
+    }
+
+    private func headroomAgrees(_ screen: Double, _ snapshot: DisplaySnapshot, now: ContinuousClock.Instant) -> Bool {
+        guard let cbd = snapshot.cbdHeadroom, now - cbd.readAt <= Self.maxCoreBrightnessAge, cbd.value > 0 else {
+            return true  // CoreBrightness 값이 없으면 NSScreen 값만 쓴다(절대 상한이 막는다)
+        }
+        guard abs(screen - cbd.value) / cbd.value > Self.headroomTolerance else {
+            headroomMismatches = 0
+            return true
+        }
+        headroomMismatches += 1
+        Self.logger.info("headroom 불일치 \(self.headroomMismatches)번째: NSScreen \(screen), CoreBrightness \(cbd.value)")
+        if headroomMismatches >= Self.headroomMismatchLimit { turnOff(.headroomMismatch) }
+        return false
+    }
+
+    private func freshBrightnessCap(_ snapshot: DisplaySnapshot, now: ContinuousClock.Instant) -> Double? {
+        if let timed = snapshot.brightnessCap, now - timed.readAt <= Self.maxCapAge { return timed.value }
+        if let probed = probedStatus, let cap = probed.status.displayBrightnessCap, now - probed.at <= Self.maxCapAge { return cap }
+        return nil
+    }
+
+    // MARK: - 되돌리기
+
+    private func startWiggle(attempt: Int) {
+        guard let slider = hardware?.slider else { return }
+        let position: Float
+        do {
+            position = try slider.get()
+            try slider.set(position >= Self.sliderDelta ? position - Self.sliderDelta : position + Self.sliderDelta)
+        } catch {
+            touched = false
+            emit(.resetUnverified(level: nil, cap: nil))
+            return
+        }
+        var wiggle = Wiggle(position: position, attempt: attempt)
+        wiggle.work = system.schedule(after: Self.wiggleStep) { [weak self] in self?.returnWiggle() }
+        self.wiggle = wiggle
+    }
+
+    private func returnWiggle() {
+        guard var wiggle, let slider = hardware?.slider else { return }
+        do {
+            try slider.set(wiggle.position)
+        } catch {
+            finishWiggle(verified: false, level: nil, cap: nil)
+            return
+        }
+        wiggle.work = system.schedule(after: Self.wiggleStep) { [weak self] in self?.checkWiggle() }
+        self.wiggle = wiggle
+    }
+
+    private func checkWiggle() {
+        guard let wiggle else { return }
+        let level = try? hardware?.framebuffer.read(.level)
+        let cap = try? hardware?.framebuffer.read(.cap)
+        if let level, let cap, relationHolds(level: level, cap: cap) {
+            finishWiggle(verified: true, level: level, cap: cap)
+        } else if wiggle.attempt == 1 {
+            self.wiggle = nil
+            startWiggle(attempt: 2)
+        } else {
+            finishWiggle(verified: false, level: level, cap: cap)
+        }
+    }
+
+    private func finishWiggle(verified: Bool, level: Double?, cap: Double?) {
+        wiggle = nil
+        touched = false
+        if !verified { emit(.resetUnverified(level: level, cap: cap)) }
+        // 흔드는 동안 들어온 apply, 또는 물러난 뒤 HDR이 끝난 경우
+        reconcile()
+    }
+
+    /// macOS 관계식 `BLNitsCap` ≈ max(레벨, N100). R4 가설 7이라 R5 실측에서 확인한다(Q3).
+    private func relationHolds(level: Double, cap: Double) -> Bool {
+        let expected = max(level, configuration.nativeMaxNits)
+        return abs(cap - expected) <= expected * Self.relationTolerance
+    }
+
+    // MARK: - 도우미
+
+    private func turnOff(_ reason: DirectTurnOffReason) {
+        emit(.turnedOff(reason))
+        reset()
+    }
+
+    private func emit(_ event: DirectEngineEvent) {
+        Self.logger.info("event: \(String(describing: event))")
+        onEvent?(event)
+    }
+
+    private var nativeMaxIsValid: Bool {
+        let value = configuration.nativeMaxNits
+        return value.isFinite && value > 0 && value < Self.sdrNitsCap
+    }
+
+    private var autoBrightnessIsOn: Bool? {
+        latest?.autoBrightness?.value ?? probedStatus?.status.autoBrightnessEnabled
+    }
+
+    private static func differs(_ read: Double?, _ expected: Double) -> Bool {
+        guard let read else { return false }
+        guard read.isFinite, expected.isFinite else { return read.isFinite != expected.isFinite }
+        return abs(read - expected) > toleranceNits
+    }
+
+    /// 시작 값에서 목표까지 같은 간격 `rampSteps`단계. 마지막은 정확히 목표다.
+    nonisolated static func rampLevels(from start: Double, to end: Double) -> [Double] {
+        (1...rampSteps).map { step in
+            step == rampSteps ? end : start + (end - start) * Double(step) / Double(rampSteps)
+        }
+    }
+
+    private static func name(of error: FramebufferError) -> String {
+        switch error {
+        case .serviceNotFound: "AppleCLCD2"
+        case .unreadable(let key), .unsupportedNumberType(let key, _), .notRepresentable(let key, _), .writeRejected(let key, _): key.rawValue
+        }
+    }
+
+    private static func name(of error: SliderError) -> String {
+        switch error {
+        case .frameworkUnavailable: "DisplayServices"
+        case .symbolMissing(let symbol), .callFailed(let symbol, _): symbol
+        }
+    }
+}
