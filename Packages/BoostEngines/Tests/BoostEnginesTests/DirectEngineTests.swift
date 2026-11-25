@@ -471,6 +471,59 @@ struct DirectResetTests {
         #expect(h.slider.sets == [1 - DirectEngine.sliderDelta, 1])
     }
 
+    @Test("흔드는 중 사용자가 슬라이더를 움직이면 되돌리지 않고 끝낸다 (R6 C1 A2)")
+    func userMovesDuringWiggle() async throws {
+        let h = DirectHarness()
+        try await h.boost(1000)
+        h.engine.reset()
+        #expect(h.slider.sets == [1 - DirectEngine.sliderDelta])  // 첫 흔들기
+        h.slider.value = 0.3  // 사용자가 끌어 내렸다
+        h.finishWiggle()
+        #expect(h.slider.value == 0.3)
+        #expect(h.slider.sets == [1 - DirectEngine.sliderDelta])  // 엔진이 쓴 것은 첫 흔들기 하나뿐
+        #expect(h.events.isEmpty)  // resetUnverified 없음
+        #expect(h.system.pendingWork == 0)
+    }
+
+    @Test("되돌린 뒤 사용자가 슬라이더를 움직이면 관계식을 보지 않고 두 번째 흔들기도 하지 않는다 (R6 C1 A2)")
+    func userMovesAfterReturn() async throws {
+        let h = DirectHarness()
+        try await h.boost(1000)
+        h.framebuffer.cap = 1300  // 관계식이 틀려서, 사용자가 움직이지 않았다면 두 번째 흔들기가 일어난다
+        h.engine.reset()
+        h.system.advance(DirectEngine.wiggleStep)  // 되돌리기까지
+        #expect(h.slider.sets == [1 - DirectEngine.sliderDelta, 1])
+        h.slider.value = 0.3
+        h.system.advance(DirectEngine.wiggleStep)  // 확인 차례
+        #expect(h.slider.sets.count == 2)  // 두 번째 흔들기 없음
+        #expect(h.slider.value == 0.3)
+        #expect(h.events.isEmpty)
+        #expect(h.system.pendingWork == 0)
+    }
+
+    @Test("restoreSystemValues의 흔들기에도 같은 규칙이 적용된다 (R6 C1 A2)")
+    func restoreUserMoves() async {
+        let h = DirectHarness()
+        _ = await h.engine.probe()
+        h.engine.restoreSystemValues()
+        h.slider.value = 0.3
+        h.finishWiggle()
+        #expect(h.slider.sets == [1 - DirectEngine.sliderDelta])
+        #expect(h.slider.value == 0.3)
+        #expect(h.events.isEmpty)
+        #expect(h.system.pendingWork == 0)
+    }
+
+    @Test("슬라이더를 읽지 못하면 원래 동작대로 되돌린다")
+    func unreadableSliderStillReturns() async throws {
+        let h = DirectHarness()
+        try await h.boost(1000)
+        h.engine.reset()
+        h.slider.getFails = true
+        h.system.advance(DirectEngine.wiggleStep)
+        #expect(h.slider.sets == [1 - DirectEngine.sliderDelta, 1])
+    }
+
     @Test("관계식이 틀리면 한 번 더 흔들고, 그래도 틀리면 알린다")
     func wiggleUnverified() async throws {
         let h = DirectHarness()

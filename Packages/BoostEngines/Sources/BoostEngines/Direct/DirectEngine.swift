@@ -23,6 +23,9 @@ import SystemBridge
 /// - `reset()`은 원래 값을 직접 쓰지 않고 슬라이더를 살짝 흔들어 macOS가 자기 값을 다시 쓰게 한다(direct-lab `restore`와 같음).
 /// - 흔든 뒤 관계식 `BLNitsCap` ≈ max(레벨, N100)을 1% 오차로 확인한다. 틀리면 한 번 더 흔들고, 그래도 틀리면 사건만 알린다.
 /// - 흔들기는 0.5초씩 두 단계라 약 1초 걸린다. 그동안 들어온 `apply`는 흔들기가 끝난 뒤 쓴다.
+/// - 흔드는 동안 사용자가 슬라이더를 움직였으면(메뉴로 크게 끌어 내림, 아래 키를 누르고 있음) 슬라이더를 되돌리지 않고 끝낸다.
+///   되돌리면 사용자가 정한 값이 흔들기 전 위치로 튄다. 슬라이더가 움직였다는 것은 macOS가 이미 자기 값을 다시 썼다는 뜻이라
+///   흔들기의 목적도 채워졌으므로 관계식을 확인하지 않고 `resetUnverified`도 내지 않는다(R6 C1 리뷰 A2).
 @MainActor
 public final class DirectEngine: BoostEngine {
     // MARK: 엔진 자기 상수 (P6, NFR-3). Core의 상수를 쓰지 않는다.
@@ -53,6 +56,8 @@ public final class DirectEngine: BoostEngine {
     nonisolated static let maxCapAge: Duration = .seconds(3)
     /// 흔들기 폭과 단계 시간(direct-lab과 같다)
     nonisolated static let sliderDelta: Float = 1.0 / 64
+    /// 흔드는 동안 슬라이더를 읽어 "내가 쓴 값 그대로인가"를 볼 때의 허용 오차. 슬라이더는 Float이고 흔들기 폭(1/64)보다 훨씬 작다.
+    nonisolated static let sliderMatchTolerance: Float = 1e-4
     nonisolated static let wiggleStep: Duration = .milliseconds(500)
     /// 슬라이더가 1 − 이 값보다 작으면 맨 위가 아니다
     nonisolated static let sliderTopTolerance: Float = 1.0 / 128
@@ -101,7 +106,10 @@ public final class DirectEngine: BoostEngine {
     }
 
     private struct Wiggle {
+        /// reset 때 기억한 슬라이더 위치. 되돌릴 곳이다.
         var position: Float
+        /// 흔들어 쓴 값. 되돌릴 때 슬라이더가 아직 이 값이어야 사용자가 움직이지 않은 것이다.
+        var nudged: Float
         var attempt: Int
         var work: (any ScheduledWork)?
     }
@@ -421,21 +429,33 @@ public final class DirectEngine: BoostEngine {
     private func startWiggle(attempt: Int) {
         guard let slider = hardware?.slider else { return }
         let position: Float
+        let nudged: Float
         do {
             position = try slider.get()
-            try slider.set(position >= Self.sliderDelta ? position - Self.sliderDelta : position + Self.sliderDelta)
+            nudged = position >= Self.sliderDelta ? position - Self.sliderDelta : position + Self.sliderDelta
+            try slider.set(nudged)
         } catch {
             touched = false
             emit(.resetUnverified(level: nil, cap: nil))
             return
         }
-        var wiggle = Wiggle(position: position, attempt: attempt)
+        var wiggle = Wiggle(position: position, nudged: nudged, attempt: attempt)
         wiggle.work = system.schedule(after: Self.wiggleStep) { [weak self] in self?.returnWiggle() }
         self.wiggle = wiggle
     }
 
+    /// 흔들어 둔 슬라이더를 원래 위치로 되돌린다. 단, 그사이 사용자가 슬라이더를 움직였으면 되돌리지 않고 끝낸다.
+    ///
+    /// 이유: 되돌리기는 "reset 때의 위치 p"로 쓰는 것이라, 사용자가 그 사이 값을 바꿨다면(메뉴로 180% → 30%를 한 번에 끌기,
+    /// 부스트에서 아래 키 누르고 있기) 0.5초 뒤 밝기가 p(거의 100%)로 튄다. 슬라이더가 흔든 값(`nudged`)이 아니면 사용자가
+    /// 움직인 것이다. 읽지 못하면 값을 모르니 원래 동작(되돌리기)을 한다.
     private func returnWiggle() {
         guard var wiggle, let slider = hardware?.slider else { return }
+        if let current = try? slider.get(), abs(current - wiggle.nudged) > Self.sliderMatchTolerance {
+            Self.logger.info("사용자가 슬라이더를 움직여 흔들기를 되돌리지 않고 끝냄 (흔든 값 \(wiggle.nudged), 지금 \(current))")
+            finishWiggle(verified: true, level: nil, cap: nil)
+            return
+        }
         do {
             try slider.set(wiggle.position)
         } catch {
@@ -446,8 +466,14 @@ public final class DirectEngine: BoostEngine {
         self.wiggle = wiggle
     }
 
+    /// 되돌린 뒤 관계식을 확인한다. 되돌린 뒤 사용자가 슬라이더를 움직였으면 관계식을 보지 않고, 두 번째 흔들기도 하지 않고 끝낸다.
     private func checkWiggle() {
         guard let wiggle else { return }
+        if let current = try? hardware?.slider.get(), abs(current - wiggle.position) > Self.sliderMatchTolerance {
+            Self.logger.info("되돌린 뒤 사용자가 슬라이더를 움직여 흔들기를 확인 없이 끝냄 (되돌린 값 \(wiggle.position), 지금 \(current))")
+            finishWiggle(verified: true, level: nil, cap: nil)
+            return
+        }
         let level = try? hardware?.framebuffer.read(.level)
         let cap = try? hardware?.framebuffer.read(.cap)
         if let level, let cap, relationHolds(level: level, cap: cap) {
