@@ -86,6 +86,7 @@ Bright/
 - B 시제품: `Packages/BoostEngines`에서 `swift run overlay-lab`. 화면을 바꾸므로 사용자가 직접 실행한다.
 - D 시험: `Packages/BoostEngines`에서 `swift run direct-lab --stage N`. 화면을 바꾸므로 사용자가 직접 실행한다.
 - D 엔진 실측: `Packages/BoostEngines`에서 `swift run direct-engine-lab --native-max <nit>`. 화면을 바꾸므로 사용자가 직접 실행한다.
+- 밝기 키 시험: `Packages/BoostEngines`에서 `swift run key-lab [--swallow up|down|all]`. 손쉬운 사용 권한이 필요하고 키 입력을 바꿀 수 있으므로 사용자가 직접 실행한다.
 - 배포 타깃: macOS 27.0, 측정 앱은 iOS 27.0
 
 ## git
