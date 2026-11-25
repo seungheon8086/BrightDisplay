@@ -1,17 +1,17 @@
-import Foundation
+import AppKit
 import Synchronization
 
 /// Ctrl-C(SIGINT)·SIGTERM을 받으면 true. 신호 처리기 안에서도 안전하게 쓸 수 있는 원자 값이다.
 private let stopRequested = Atomic<Bool>(false)
 
-/// `probe watch`: 표준 출력에 CSV를 쓴다. 0.05초마다 한 줄, cbd.는 1초마다. (#8)
+/// `probe watch`: 표준 출력에 CSV를 쓴다. 0.05초마다 한 줄, cbd.는 1초마다(`--cbd-ms`로 바꿀 수 있다). (#8)
 @MainActor
 enum Watch {
     static let rowInterval: Duration = .milliseconds(50)
-    static let slowInterval: Duration = .seconds(1)
+    static let defaultSlowInterval: Duration = .seconds(1)
 
-    /// fast는 줄마다, slow는 1초마다 읽는다. 열 순서는 fast, slow 순이다.
-    static func run(fast: [any Source], slow: any Source) {
+    /// fast는 줄마다, slow는 slowInterval마다 읽는다. 열 순서는 fast, slow 순이다.
+    static func run(fast: [any Source], slow: any Source, slowInterval: Duration = defaultSlowInterval) {
         for signalNumber in [SIGINT, SIGTERM] {
             signal(signalNumber) { _ in stopRequested.store(true, ordering: .relaxed) }
         }
@@ -60,9 +60,22 @@ enum Watch {
             if start + rowInterval * rowNumber < afterRow {
                 rowNumber = Int(((afterRow - start) / rowInterval).rounded(.up))
             }
-            let remaining = (start + rowInterval * rowNumber) - clock.now
-            if remaining > .zero {
-                Thread.sleep(forTimeInterval: remaining.timeInterval)
+            let nextRow = start + rowInterval * rowNumber
+            waitForNextRow(until: nextRow, clock: clock)
+        }
+    }
+
+    /// 다음 줄 시각까지 AppKit 이벤트를 받아 처리한다.
+    /// NSScreen EDR 값은 WindowServer가 보내는 이벤트를 앱이 처리해야 갱신된다(추론).
+    /// Thread.sleep(R4)도, 런 루프만 돌리는 것(H1, 2026-11-25)도 screen. 열이 시작 값에 멈춰 있었다.
+    private static func waitForNextRow(until nextRow: ContinuousClock.Instant, clock: ContinuousClock) {
+        let app = NSApplication.shared
+        while true {
+            let remaining = nextRow - clock.now
+            guard remaining > .zero else { return }
+            let deadline = Date(timeIntervalSinceNow: remaining.timeInterval)
+            if let event = app.nextEvent(matching: .any, until: deadline, inMode: .default, dequeue: true) {
+                app.sendEvent(event)
             }
         }
     }
