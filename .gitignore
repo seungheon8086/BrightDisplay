@@ -18,3 +18,4 @@ CLAUDE.local.md
 
 # Claude Code 개인 실행 허락 기록 (0단계)
 .claude/settings.local.json
+.claude/settings.json
