@@ -23,7 +23,7 @@ extension BrightnessController {
         }
         // 대화상자 없이 권한만 확인한다(`AXIsProcessTrusted`). 생겼으면 키 입력을 다시 시작한다 (Q10).
         if keyStatus == .permissionDenied || keyStatus == .stopped, isAccessibilityTrusted() {
-            AppLog.keys.info("메뉴를 열 때 권한이 생긴 것을 확인해 키 입력을 다시 시작")
+            AppLog.keys.notice("메뉴를 열 때 권한이 생긴 것을 확인해 키 입력을 다시 시작")
             startKeyInput()
         }
         warmUp(.menuOpened)
@@ -77,14 +77,14 @@ extension BrightnessController {
         } catch {
             AppLog.settings.error("설정을 저장하지 못함: \(String(describing: error), privacy: .public)")
         }
-        AppLog.settings.info("설정을 바꿈: N100 \(updated.nativeMaxNits, privacy: .public), 따름 \(updated.followsSystemAutoBrightness, privacy: .public)")
+        AppLog.settings.notice("설정을 바꿈: N100 \(updated.nativeMaxNits, privacy: .public), 따름 \(updated.followsSystemAutoBrightness, privacy: .public)")
 
         // 1. 부스트를 끈다. 옛 엔진은 되돌리기 흔들기가 끝날 때까지 붙잡아 둔다.
         runner.cancelPending()
         let old = engine
         old.reset()
         old.onEvent = { event in
-            AppLog.engineEvents.info("옛 엔진 사건(무시): \(String(describing: event), privacy: .public)")
+            AppLog.engineEvents.notice("옛 엔진 사건(무시): \(String(describing: event), privacy: .public)")
         }
         retiredEngines.removeAll { $0.pendingWorkCount == 0 }
         retiredEngines.append(old)

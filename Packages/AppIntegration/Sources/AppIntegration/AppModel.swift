@@ -121,7 +121,7 @@ public final class AppModel {
             let source = DispatchSource.makeSignalSource(signal: number, queue: .main)
             source.setEventHandler {
                 MainActor.assumeIsolated {
-                    AppLog.shutdown.info("신호 \(number, privacy: .public)를 받아 종료")
+                    AppLog.shutdown.notice("신호 \(number, privacy: .public)를 받아 종료")
                     NSApplication.shared.terminate(nil)
                 }
             }

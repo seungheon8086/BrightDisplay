@@ -8,7 +8,7 @@ extension BrightnessController {
 
     /// 긴급 해제. 어떤 상태에서도 엔진을 `reset`한다.
     public func emergencyRelease() {
-        AppLog.controller.info("긴급 해제")
+        AppLog.controller.notice("긴급 해제")
         send(.emergencyRelease)
     }
 
@@ -29,7 +29,7 @@ extension BrightnessController {
     func setSleepReason(_ reason: SleepReasons.Reason, active: Bool) {
         guard !isShuttingDown else { return }
         let transition = sleepReasons.set(reason, active: active)
-        AppLog.sleep.info("\(String(describing: reason), privacy: .public) \(active ? "걸림" : "풀림", privacy: .public) → 걸린 이유 \(String(describing: self.sleepReasons.active), privacy: .public), 알림 \(transition.map { String(describing: $0) } ?? "없음", privacy: .public)")
+        AppLog.sleep.notice("\(String(describing: reason), privacy: .public) \(active ? "걸림" : "풀림", privacy: .public) → 걸린 이유 \(String(describing: self.sleepReasons.active), privacy: .public), 알림 \(transition.map { String(describing: $0) } ?? "없음", privacy: .public)")
         switch transition {
         case .becameAsleep:
             wakeTask?.cancel()
@@ -73,7 +73,7 @@ extension BrightnessController {
         isShuttingDown = true
         shutdownCompletions = [completion]
         let began = scheduler.now()
-        AppLog.shutdown.info("종료 시작")
+        AppLog.shutdown.notice("종료 시작")
 
         probeTask?.cancel()
         wakeTask?.cancel()
@@ -107,7 +107,7 @@ extension BrightnessController {
         let remaining = pendingEngineWork
         if remaining == 0 || waited >= Self.shutdownWaitLimit {
             let seconds = Double(waited.components.seconds) + Double(waited.components.attoseconds) / 1e18
-            AppLog.shutdown.info("종료 준비 끝: 남은 예약 \(remaining, privacy: .public)개, 기다린 시간 \(seconds, privacy: .public)초")
+            AppLog.shutdown.notice("종료 준비 끝: 남은 예약 \(remaining, privacy: .public)개, 기다린 시간 \(seconds, privacy: .public)초")
             shutdownWork = nil
             let completions = shutdownCompletions
             shutdownCompletions = []

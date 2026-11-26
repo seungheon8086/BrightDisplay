@@ -194,15 +194,107 @@ struct BrightnessKeyDispositionTests {
         #expect(rig.tap.process(auxInput(keyType: upKey, down: false)) == true)
     }
 
-    @Test("반복 누름은 마지막 결정을 뗌이 따른다")
-    func releaseFollowsLastRepeat() {
+    // 뗌 규칙(#60): 한 번 누름 안에서 넘긴 누름이 하나라도 있으면 뗌을 넘기고, 모두 삼켰을 때만 삼킨다.
+    // 아래 도우미는 방향의 누름 → 반복들 → 뗌을 차례로 보내고 (누름들의 반환, 뗌의 반환)을 돌려준다.
+
+    /// `answers`는 누름(첫 누름, 반복들) 하나하나에 처리 함수가 줄 결정이다. 뗌은 처리 함수를 부르지 않는다.
+    private func press(
+        _ rig: TapRig, keyType: Int, _ answers: [KeyDisposition]
+    ) -> (presses: [Bool], release: Bool) {
+        var remaining = answers
+        let before = rig.decide
+        rig.decide = { _ in remaining.removeFirst() }
+        defer { rig.decide = before }
+        var passes: [Bool] = []
+        for index in answers.indices {
+            passes.append(rig.tap.process(auxInput(keyType: keyType, down: true, repeating: index > 0)))
+        }
+        return (passes, rig.tap.process(auxInput(keyType: keyType, down: false)))
+    }
+
+    @Test("넘김 → 삼킴 반복 → 뗌은 넘긴다 (누른 채 100%를 넘는 위 키, #60)")
+    func passThenSwallowedRepeatsReleasePasses() {
         let rig = TapRig()
-        var answers: [KeyDisposition] = [.pass, .swallow]
-        rig.decide = { _ in answers.removeFirst() }
         rig.start()
+        let result = press(rig, keyType: upKey, [.pass, .swallow, .swallow])
+        #expect(result.presses == [true, false, false])
+        #expect(result.release == true)
+        #expect(rig.raws.last?.disposition == .pass)
+    }
+
+    @Test("삼킴 → 넘김 반복 → 뗌은 넘긴다 (누른 채 100% 아래로 가는 아래 키)")
+    func swallowThenPassedRepeatReleasePasses() {
+        let rig = TapRig()
+        rig.start()
+        let result = press(rig, keyType: downKey, [.swallow, .swallow, .pass, .pass])
+        #expect(result.presses == [false, false, true, true])
+        #expect(result.release == true)
+    }
+
+    @Test("모두 삼키면 뗌도 삼킨다 (부스트 안에서만 누름)")
+    func allSwallowedReleaseSwallowed() {
+        let rig = TapRig()
+        rig.start()
+        let result = press(rig, keyType: upKey, [.swallow, .swallow, .swallow])
+        #expect(result.presses == [false, false, false])
+        #expect(result.release == false)
+        #expect(rig.raws.last?.disposition == .swallow)
+    }
+
+    @Test("모두 넘기면 뗌도 넘긴다 (일반 구간에서만 누름)")
+    func allPassedReleasePasses() {
+        let rig = TapRig()
+        rig.start()
+        let result = press(rig, keyType: upKey, [.pass, .pass, .pass])
+        #expect(result.presses == [true, true, true])
+        #expect(result.release == true)
+    }
+
+    @Test("위·아래가 섞여도 방향마다 따로 센다")
+    func directionsAreCountedSeparately() {
+        let rig = TapRig()
+        rig.start()
+        // 위: 넘김 → 삼킴(뗌 넘김). 아래: 모두 삼킴(뗌 삼킴). 두 키를 겹쳐 누른다.
+        func decide(_ disposition: KeyDisposition) { rig.decide = { _ in disposition } }
+        decide(.pass)
         #expect(rig.tap.process(auxInput(keyType: upKey, down: true)))
+        decide(.swallow)
+        #expect(!rig.tap.process(auxInput(keyType: downKey, down: true)))
         #expect(!rig.tap.process(auxInput(keyType: upKey, down: true, repeating: true)))
+        #expect(!rig.tap.process(auxInput(keyType: downKey, down: true, repeating: true)))
+        #expect(rig.tap.process(auxInput(keyType: upKey, down: false)))
+        #expect(!rig.tap.process(auxInput(keyType: downKey, down: false)))
+    }
+
+    @Test("뗌을 놓친 채 새 누름이 오면 앞의 누름은 이어 세지 않는다")
+    func newPressStartsFresh() {
+        let rig = TapRig()
+        rig.start()
+        // 앞의 누름은 넘겼는데 뗌이 오지 않았다.
+        _ = rig.tap.process(auxInput(keyType: upKey, down: true))
+        // 반복이 아닌 새 누름을 삼키면 그 누름의 뗌은 삼킨다.
+        rig.decide = { _ in .swallow }
+        #expect(!rig.tap.process(auxInput(keyType: upKey, down: true)))
         #expect(!rig.tap.process(auxInput(keyType: upKey, down: false)))
+    }
+
+    @Test("뗌 뒤의 새 누름도 처음부터 센다")
+    func countResetsAfterRelease() {
+        let rig = TapRig()
+        rig.start()
+        #expect(press(rig, keyType: upKey, [.pass, .swallow]).release == true)
+        #expect(press(rig, keyType: upKey, [.swallow, .swallow]).release == false)
+    }
+
+    @Test("stop() 뒤에는 세던 누름을 버린다. 다시 시작한 뒤의 뗌은 짝이 없어 넘긴다")
+    func stopClearsPressTracking() {
+        let rig = TapRig()
+        rig.decide = { _ in .swallow }
+        rig.start()
+        _ = rig.tap.process(auxInput(keyType: upKey, down: true))
+        rig.tap.stop()
+        rig.start()
+        #expect(rig.tap.process(auxInput(keyType: upKey, down: false)))
     }
 
     @Test("7. 밝기와 상관없는 사건은 처리 함수를 부르지 않고 넘긴다")

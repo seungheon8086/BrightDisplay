@@ -72,7 +72,7 @@ final class BrightnessActionRunner {
 
     func run(_ actions: [BrightnessAction]) {
         let ordered = Self.reordered(actions)
-        AppLog.runner.info("할 일 \(ordered.count)개: \(String(describing: ordered), privacy: .public)")
+        AppLog.runner.notice("할 일 \(ordered.count)개: \(String(describing: ordered), privacy: .public)")
         var index = 0
         while index < ordered.count {
             switch ordered[index] {
@@ -94,7 +94,7 @@ final class BrightnessActionRunner {
                 if pending != nil {
                     // 기다리는 중 다른 배열의 applyBoost는 목표만 바꾼다.
                     pending?.nits = nits
-                    AppLog.runner.info("기다리는 apply의 목표를 \(nits, privacy: .public)nit로 바꿈")
+                    AppLog.runner.notice("기다리는 apply의 목표를 \(nits, privacy: .public)nit로 바꿈")
                 } else {
                     callApply(nits: nits, resuming: nil)
                 }
@@ -162,7 +162,7 @@ final class BrightnessActionRunner {
         var next = PendingApply(nits: nits, wroteAt: scheduler.now())
         next.work = scheduler.schedule(after: Self.pollInterval) { [weak self] in self?.poll() }
         pending = next
-        AppLog.runner.info("apply를 미룸: \(nits, privacy: .public)nit, 슬라이더가 맨 위가 되고 0.3초 뒤에 부른다")
+        AppLog.runner.notice("apply를 미룸: \(nits, privacy: .public)nit, 슬라이더가 맨 위가 되고 0.3초 뒤에 부른다")
     }
 
     private func poll() {
@@ -178,7 +178,7 @@ final class BrightnessActionRunner {
 
         if atTop, elapsed >= Self.settleDelay {
             pending = nil
-            AppLog.runner.info("부스트 진입 지연: applyBoost를 낸 뒤 \(Self.milliseconds(elapsed), privacy: .public)ms에 apply를 부름")
+            AppLog.runner.notice("부스트 진입 지연: applyBoost를 낸 뒤 \(Self.milliseconds(elapsed), privacy: .public)ms에 apply를 부름")
             callApply(nits: current.nits, resuming: current)
             return
         }
@@ -199,7 +199,7 @@ final class BrightnessActionRunner {
         do {
             try engine.apply(targetNits: nits)
             let took = Self.milliseconds(scheduler.now() - began)
-            AppLog.runner.info("apply \(nits, privacy: .public)nit 성공 (\(took, privacy: .public)ms)")
+            AppLog.runner.notice("apply \(nits, privacy: .public)nit 성공 (\(took, privacy: .public)ms)")
         } catch {
             AppLog.runner.error("apply \(nits, privacy: .public)nit 오류: \(String(describing: error), privacy: .public)")
             switch EventTranslation.failure(for: error) {
