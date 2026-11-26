@@ -62,7 +62,7 @@ extension BrightnessController {
         isCheckingEngine = false
         let isAvailable = availability == .available
         engineUnavailableReason = EventTranslation.unavailableReason(of: availability)
-        AppLog.prewarm.info("probe(\(reason.rawValue, privacy: .public)) → \(String(describing: availability), privacy: .public)")
+        AppLog.prewarm.notice("probe(\(reason.rawValue, privacy: .public)) → \(String(describing: availability), privacy: .public)")
         if machine.engineAvailable != isAvailable {
             send(EventTranslation.event(for: availability))
         }
@@ -76,7 +76,7 @@ extension BrightnessController {
             switch result {
             case .success(let status):
                 guard let isOn = status.autoBrightnessEnabled else {
-                    AppLog.prewarm.info("자동 밝기 값이 없음")
+                    AppLog.prewarm.notice("자동 밝기 값이 없음")
                     return
                 }
                 if isOn != machine.autoBrightnessOn { send(.autoBrightnessChanged(isOn: isOn)) }
@@ -94,7 +94,7 @@ extension BrightnessController {
         guard crashRecoveryPending else { return }
         if case .boosting = machine.state { return }
         crashRecoveryPending = false
-        AppLog.controller.info("지난번 비정상 종료 뒤 밝기를 되돌림")
+        AppLog.controller.notice("지난번 비정상 종료 뒤 밝기를 되돌림")
         engine.restoreSystemValues()
         crashMarker.set(false)
         showNotice(.crashRecovered)

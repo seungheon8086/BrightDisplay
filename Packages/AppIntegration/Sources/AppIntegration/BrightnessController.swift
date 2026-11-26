@@ -202,7 +202,7 @@ public final class BrightnessController {
 
         runner = makeRunner(slider: usableSlider)
         attach(engine)
-        AppLog.controller.info("시작 위치 \(startPosition, privacy: .public), N100 \(n100.value, privacy: .public), 따름 \(loaded.followsSystemAutoBrightness, privacy: .public), 슬라이더 \(self.sliderIsUsable, privacy: .public), 크래시 표식 \(self.crashRecoveryPending, privacy: .public)")
+        AppLog.controller.notice("시작 위치 \(startPosition, privacy: .public), N100 \(n100.value, privacy: .public), 따름 \(loaded.followsSystemAutoBrightness, privacy: .public), 슬라이더 \(self.sliderIsUsable, privacy: .public), 크래시 표식 \(self.crashRecoveryPending, privacy: .public)")
     }
 
     private func makeRunner(slider: (any SliderAccess)?) -> BrightnessActionRunner {
@@ -225,7 +225,7 @@ public final class BrightnessController {
     public func start() {
         guard !hasStarted else { return }
         hasStarted = true
-        AppLog.controller.info("start")
+        AppLog.controller.notice("start")
         warmUp(.start, force: true)
         startKeyInput()
     }
@@ -265,7 +265,7 @@ public final class BrightnessController {
 
     private func process(_ event: BrightnessEvent) {
         let actions = machine.handle(event)
-        AppLog.controller.info("사건 \(String(describing: event), privacy: .public) → 상태 \(String(describing: self.machine.state), privacy: .public), 할 일 \(actions.count, privacy: .public)개")
+        AppLog.controller.notice("사건 \(String(describing: event), privacy: .public) → 상태 \(String(describing: self.machine.state), privacy: .public), 할 일 \(actions.count, privacy: .public)개")
         syncFromMachine()
         runner.run(actions)
     }
@@ -284,7 +284,7 @@ public final class BrightnessController {
         guard boosting != markerWritten else { return }
         markerWritten = boosting
         crashMarker.set(boosting)
-        AppLog.controller.info("크래시 표식 \(boosting ? "씀" : "지움", privacy: .public)")
+        AppLog.controller.notice("크래시 표식 \(boosting ? "씀" : "지움", privacy: .public)")
     }
 
     // MARK: - 엔진 사건
@@ -298,14 +298,14 @@ public final class BrightnessController {
 
     private func engineEventReceived(_ engineEvent: DirectEngineEvent) {
         let translated = EventTranslation.event(for: engineEvent, sliderValue: { runner.currentSliderValue() })
-        AppLog.engineEvents.info("엔진 사건 \(String(describing: engineEvent), privacy: .public) → \(translated.map { String(describing: $0) } ?? "기록만", privacy: .public)")
+        AppLog.engineEvents.notice("엔진 사건 \(String(describing: engineEvent), privacy: .public) → \(translated.map { String(describing: $0) } ?? "기록만", privacy: .public)")
         if let translated { send(translated) }
     }
 
     // MARK: - 알림 (Q15)
 
     func showNotice(_ notice: MenuNotice) {
-        AppLog.controller.info("알림: \(String(describing: notice), privacy: .public)")
+        AppLog.controller.notice("알림: \(String(describing: notice), privacy: .public)")
         latestNotice = notice
         isNoticeFlashing = true
         noticeWork?.cancel()

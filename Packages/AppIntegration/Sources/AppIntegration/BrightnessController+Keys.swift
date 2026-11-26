@@ -11,14 +11,14 @@ extension BrightnessController {
     /// 키 입력을 받기 시작한다. 처리 함수와 상태 알림을 건다. 손쉬운 사용 권한이 없으면 시스템이 대화상자를 띄운다.
     func startKeyInput() {
         keyInput.onStatusChange = { [weak self] status in
-            AppLog.keys.info("키 입력 상태: \(String(describing: status), privacy: .public)")
+            AppLog.keys.notice("키 입력 상태: \(String(describing: status), privacy: .public)")
             self?.keyStatus = status
         }
         let status = keyInput.start { [weak self] event in
             self?.handleKey(event) ?? .pass
         }
         keyStatus = status
-        AppLog.keys.info("키 입력 시작: \(String(describing: status), privacy: .public)")
+        AppLog.keys.notice("키 입력 시작: \(String(describing: status), privacy: .public)")
     }
 
     /// 키 탭의 처리 함수. 테스트가 직접 부른다.
