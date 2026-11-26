@@ -270,3 +270,20 @@ direct-lab(§2)과 같은 표다: 0 `quit`·EOF·도움말, 1 시작 실패(기�
 3. 부스트 중 NSScreen headroom과 CoreBrightness `Headroom`·`RequestedHeadroom`은 내내 1.2였다. D가 레벨을 써도 macOS가 보는 headroom은 바뀌지 않았다(R4 가설 3과 같다). HDR 감지 값이 D 쓰기로 흔들리지 않는다는 뜻이다.
 4. **엔진이 꺼진 동안 headroom이 1.0으로 내려간 구간이 있었다.** M1(엔진을 켜지 않음)에서 20:37:26–20:37:51 동안 슬라이더는 1.0 그대로인데 NSScreen headroom이 1.2 → 1.0, 레벨·cap이 600 → 500으로 함께 내려갔다가 돌아왔다. 레벨 = SDR 500 × headroom 관계가 그대로 보인다. 사용자 기억으로는 이때 Space를 옮겨 다녔다. 1.2를 요청하던 무언가(무엇인지는 모름, `hdr-signal-results.md` 1)가 다른 Space로 가며 사라진 것으로 보인다(추론). 다시 볼 때는 Space를 옮기며 `probe watch`로 headroom을 본다. headroom이 1.0일 때 D는 레벨 = 목표 × 1.0을 쓰므로, 200%에서 레벨 1000이 되고 SDR 흰색은 그대로 1000nit여야 한다(가설). 측정 때 headroom이 1.2인지 1.0인지에 따라 같은 200%에서 레벨이 달라지므로, 측정 기록에서 함께 본다.
 
+
+## 8. R6 C1 결정: 앱 연결에서 받아들인 것 (2026-11-25)
+메뉴바 앱이 D 엔진을 쓰기 시작하면서(`Packages/AppIntegration`) §7.3의 두 가지를 이렇게 정했다. 화면 확인(Issue R6 C1 1–8) 전이라 아래 판단은 **화면 확인으로 다시 본다.**
+
+### 8.1 reset 흔들기의 577nit 깜빡임을 받아들인다 (§7.3-2, Q8)
+부스트를 끌 때 흔들기 첫 단계(슬라이더 −1/64)에서 레벨이 600 → 약 577nit로 약 0.45초 내려갔다가 돌아온다. C1에서는 **엔진 흔들기를 고치지 않고 받아들인다.**
+- 이유: BoostEngines를 더 고치면 macOS가 작은 변화에 레벨을 다시 쓰는지 다시 시험해야 하고, C1 범위(앱 연결)를 넘는다.
+- 확인: 화면 확인 6번에서 끌 때 깜빡임이 거슬리는지 본다. 거슬리면 C2 이후에 흔들기 폭(1/64 → 더 작게)이나 단계 시간을 다시 정한다.
+- 앱은 부스트 → 1.0 아래로 갈 때 `[resetBoost, setSystemBrightness(x)]`의 순서를 바꿔 `setSystemBrightness(x)`를 먼저 부른다(`BrightnessActionRunner.reordered`). 엔진의 흔들기가 reset을 부를 때의 슬라이더 위치(1.0)를 기억해 0.5초 뒤 되돌리기 때문이다(§6, `DirectEngine.startWiggle`). 그러면 흔들기가 x 둘레에서 일어난다.
+
+### 8.2 첫 apply 0.3초 지연은 미리 데워 줄인다 (§7.3-1, Q6)
+엔진은 `probe()`가 읽은 `DisplayBrightnessCap`을 3초 동안 쓴다(`DirectEngine.maxCapAge`). 앱은 부스트할 것 같은 때 `probe()`를 다시 부른다: 시작, 넘긴 키나 메뉴 슬라이더가 1.0에 닿을 때, 메뉴를 열 때, 깨어날 때. 부스트 중에는 부르지 않고, 1초 안에 다시 부르지 않는다. 대기 중 주기 타이머는 없다(NFR-6).
+- 1.0에 3초 넘게 머문 뒤 올리면 여전히 0.3초 늦을 수 있다.
+- 앱은 부스트 진입 지연을 로그로 남긴다(`log show --predicate 'subsystem == "AlwaysBrightDisplay" AND category == "Runner"'`의 "부스트 진입 지연"). 메뉴 슬라이더로 100% 아래에서 올라가는 경로는 macOS 램프(0.25–0.3초)와 겹치지 않으려고 슬라이더를 1.0으로 쓴 뒤 0.3초를 기다려 apply하므로, 이 경로의 지연은 이 값이 더해진다.
+
+### 8.3 `restoreSystemValues()` (Q13)
+앱이 부스트 중에 크래시하거나 `kill -9`로 죽으면 다음 실행이 되돌린다. 새 실행의 엔진은 `touched == false`라 `reset()`만으로는 흔들지 않으므로, `DirectEngine.restoreSystemValues()`가 `probe()` 뒤 쓴 적이 없어도 흔들기를 시작한다. probe 전에는 아무것도 하지 않는다.

@@ -59,7 +59,8 @@ Bright/
 ├── Packages/              로컬 Swift 패키지
 │   ├── BrightnessCore/    순수 로직과 테스트
 │   ├── SystemBridge/      시스템 연동, 비공개 API 격리
-│   └── BoostEngines/      DirectEngine(D), OverlayEngine(B)
+│   ├── BoostEngines/      DirectEngine(D), OverlayEngine(B)
+│   └── AppIntegration/    상태 머신·밝기 키·엔진을 앱에 잇는 연결 로직과 테스트
 ├── Tools/
 │   ├── probe/             비공개 API 조사용 도구 (Swift)
 │   ├── meter-ios/         iPhone 측정 앱 (iOS 앱 + MeterCore 패키지)
@@ -71,6 +72,7 @@ Bright/
 ```
 
 - BrightnessCore는 다른 패키지(SystemBridge, BoostEngines)에 의존하지 않는다. Foundation만 쓰고 AppKit, SwiftUI도 import하지 않는다.
+- AppIntegration은 BrightnessCore, SystemBridge, BoostEngines에 의존한다. 앱은 AppIntegration만 연결하고, 세 패키지는 AppIntegration에 의존하지 않는다. 앱과 AppIntegration은 비공개 API를 직접 부르지 않는다(P3).
 - 앱과 `Packages/`의 패키지는 `Tools/probe`에 의존하지 않는다. 조사용 코드가 앱에 들어가지 않게 하기 위해서다.
 - 앱과 `Packages/`의 패키지는 `Tools/meter-ios`에 의존하지 않고, `Tools/meter-ios`도 `Packages/`에 의존하지 않는다. 측정 도구와 앱 코드를 서로 떼어 두기 위해서다.
 
@@ -78,6 +80,7 @@ Bright/
 - 비공개 함수는 `dlopen`/`dlsym`으로 실행 중에 불러온다. 비공개 프레임워크에 직접 링크하지 않는다. (잠정: 0단계 후 ADR로 확정)
 - 심볼이 없거나 호출이 실패해도 앱이 죽지 않고, 엔진의 `probe()`가 "사용 불가"를 돌려준다.
 - 사용하는 비공개 심볼마다 이름, 찾은 방법, 확인한 macOS 버전을 `docs/research/private-apis.md`에 기록한다.
+- 앱 샌드박스는 끈다(R6 C1). 키 탭(손쉬운 사용), IORegistry 쓰기, `corebrightnessdiag` 실행이 샌드박스에서 막히기 때문이다.
 
 ## 빌드·테스트
 - 앱 빌드: `xcodebuild -project AlwaysBrightDisplay/AlwaysBrightDisplay.xcodeproj -scheme AlwaysBrightDisplay build`

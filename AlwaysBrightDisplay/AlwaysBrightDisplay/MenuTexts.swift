@@ -1,0 +1,59 @@
+import AppIntegration
+
+/// 메뉴에 보일 문장. 문장은 엔진·상태 머신이 아니라 화면이 만든다. (S2: 엔진 enum에 문장을 두지 않는다)
+enum MenuTexts {
+    static func engineStatus(_ status: EngineStatus) -> String {
+        switch status {
+        case .checking: "엔진: 확인 중"
+        case .ready: "엔진: 준비됨"
+        case .boosting: "엔진: 부스트 중"
+        case .yieldedToHDR: "엔진: HDR 때문에 물러남"
+        case .unavailable(let reason): "엔진: 사용 불가 · \(unavailableReason(reason))"
+        }
+    }
+
+    static func unavailableReason(_ reason: UnavailableReason) -> String {
+        switch reason {
+        case .noBuiltInDisplay: "내장 디스플레이를 찾지 못함"
+        case .unsupportedModel(let model): "지원하지 않는 기종(\(model))"
+        case .missingSymbol(let name): "시스템 기능을 불러오지 못함(\(name))"
+        case .brightnessNotChangeable: "macOS가 밝기 변경을 허용하지 않음"
+        case .registryKeyMissing(let name): "패널 값을 읽지 못함(\(name))"
+        case .capUnreadable: "밝기 상한을 읽지 못함"
+        case .notProbed: "아직 확인하지 않음"
+        case .invalidNativeMaxNits: "N100 설정이 올바르지 않음"
+        case .autoBrightnessOn: "macOS 자동 밝기가 켜져 있음"
+        case .sliderNotAtTop: "macOS 밝기가 최대가 아님"
+        }
+    }
+
+    static func notice(_ notice: MenuNotice) -> String {
+        switch notice {
+        case .brightness(.autoBrightnessOn): "macOS 자동 밝기가 켜져 있어 부스트하지 않았습니다"
+        case .brightness(.engineUnavailable): "엔진을 쓸 수 없어 부스트하지 않았습니다"
+        case .brightness(.engineFailed): "엔진 오류로 원래 밝기로 돌아갔습니다"
+        case .brightness(.emergencyReleased): "긴급 해제로 원래 밝기로 돌아갔습니다"
+        case .crashRecovered: "지난번 비정상 종료 뒤 밝기를 되돌렸습니다"
+        }
+    }
+
+    /// 밝기 키 연장의 상태 줄. 켜져 있거나 시작 전이면 nil(줄을 보이지 않는다).
+    static func keyProblem(_ status: BrightnessKeyTapStatus) -> String? {
+        switch status {
+        case .stopped, .running: nil
+        case .permissionDenied: "밝기 키 연장 꺼짐 · 손쉬운 사용 권한 필요"
+        case .tapCreationFailed: "밝기 키 연장 꺼짐 · 키 입력을 가로채지 못함"
+        case .disabled(.tooManyTimeouts): "밝기 키 연장 꺼짐 · 키 처리가 느려 macOS가 여러 번 껐음"
+        case .disabled(.tooManyUserInputDisables): "밝기 키 연장 꺼짐 · macOS가 키 입력을 여러 번 껐음"
+        case .disabled(.permissionRevoked): "밝기 키 연장 꺼짐 · 손쉬운 사용 권한이 빠졌음"
+        }
+    }
+
+    static func nativeMaxNitsError(_ error: NativeMaxNitsError) -> String {
+        switch error {
+        case .notANumber: "숫자가 아닙니다"
+        case .notPositive: "0보다 커야 합니다"
+        case .notBelowCap: "1000보다 작아야 합니다"
+        }
+    }
+}

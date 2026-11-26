@@ -14,7 +14,7 @@ let package = Package(
     ],
     targets: [
         .target(name: "BoostEngines", dependencies: ["SystemBridge"]),
-        // 시험 도구 둘이 함께 쓰는 코드(긴급 키, CSV, 사건 기록 파일, 콘솔, 종료 코드). products에 없어서 앱에서는 안 보인다.
+        // 시험 도구가 함께 쓰는 코드(CSV, 사건 기록 파일, 콘솔, 종료 코드). products에 없어서 앱에서는 안 보인다.
         .target(name: "LabSupport"),
         // 화면을 바꾸는 시험 도구. 사용자가 화면을 보며 직접 실행한다.
         .executableTarget(name: "overlay-lab", dependencies: ["BoostEngines", "LabSupport", "SystemBridge"]),

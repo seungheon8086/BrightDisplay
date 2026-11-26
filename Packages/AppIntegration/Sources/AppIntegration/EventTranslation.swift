@@ -1,0 +1,78 @@
+import BoostEngines
+import BrightnessCore
+import SystemBridge
+
+/// 패키지끼리 다른 타입이 만나는 곳. 바꿔 넣기는 모두 이 파일 한 곳에 둔다. (R6 C1 Q9, Q7-2)
+///
+/// BrightnessCore와 SystemBridge에 같은 이름의 `BrightnessKeyDirection`이 있어 모듈 이름을 붙여 쓴다.
+enum EventTranslation {
+    // MARK: - 밝기 키
+
+    static func direction(_ direction: SystemBridge.BrightnessKeyDirection) -> BrightnessCore.BrightnessKeyDirection {
+        switch direction {
+        case .up: .up
+        case .down: .down
+        }
+    }
+
+    /// 밝기 키 → 상태 머신 사건. 세밀 조절은 `BrightnessKeyEvent.isFine`을 그대로 따른다.
+    static func event(for key: BrightnessKeyEvent) -> BrightnessEvent {
+        .key(direction(key.direction), fine: key.isFine)
+    }
+
+    // MARK: - 엔진 사건
+
+    /// 엔진 사건 → 상태 머신 사건. 사건이 없으면 nil이고 기록만 한다.
+    ///
+    /// - Parameter sliderValue: 지금 macOS 슬라이더 값(0.0–1.0). 필요할 때만 부른다. 읽지 못하면 nil이고,
+    ///   그러면 값을 모르는 채로 "슬라이더가 내려갔다"고 하지 않고 안전 복귀(`.failure`)로 보낸다.
+    static func event(for engineEvent: DirectEngineEvent, sliderValue: () -> Double?) -> BrightnessEvent? {
+        switch engineEvent {
+        case .turnedOff(let reason):
+            switch reason {
+            case .sliderBelowTop: sliderMoved(sliderValue())
+            case .autoBrightnessOn: .engineStopped(.autoBrightnessOn)
+            case .reapplyLimit, .headroomMismatch, .readbackMismatch, .writeFailed: .engineStopped(.failure)
+            }
+        case .backedOffForHDR: .engineYieldedToHDR
+        case .resumedAfterHDR: .engineResumedAfterHDR
+        case .osCapLimited, .overwritten, .reapplied, .autoBrightnessActive, .resetUnverified: nil
+        }
+    }
+
+    /// `engineStopped(.systemSliderMoved)`. 슬라이더 값을 모르면 `.failure`다.
+    static func sliderMoved(_ value: Double?) -> BrightnessEvent {
+        guard let value else { return .engineStopped(.failure) }
+        return .engineStopped(.systemSliderMoved(to: value))
+    }
+
+    // MARK: - apply 오류
+
+    /// `apply`가 던진 오류를 어떻게 다룰지.
+    enum ApplyFailure: Equatable {
+        /// 이 사건을 상태 머신에 넣는다.
+        case event(BrightnessEvent)
+        /// 슬라이더가 맨 위가 아니다. 미뤄 둔 apply라면 기다리기를 이어 가고(Q4), 아니면 슬라이더 값으로 사건을 만든다.
+        case sliderNotAtTop
+    }
+
+    static func failure(for error: BoostEngineError) -> ApplyFailure {
+        switch error {
+        case .unavailable(.sliderNotAtTop): .sliderNotAtTop
+        case .unavailable(.autoBrightnessOn): .event(.engineStopped(.autoBrightnessOn))
+        case .unavailable: .event(.engineStopped(.unavailable))
+        case .targetOutOfRange, .systemFailure: .event(.engineStopped(.failure))
+        }
+    }
+
+    // MARK: - probe 결과
+
+    static func event(for availability: EngineAvailability) -> BrightnessEvent {
+        .engineAvailabilityChanged(isAvailable: availability == .available)
+    }
+
+    /// 사용 불가 이유. 사용할 수 있으면 nil.
+    static func unavailableReason(of availability: EngineAvailability) -> UnavailableReason? {
+        if case .unavailable(let reason) = availability { reason } else { nil }
+    }
+}

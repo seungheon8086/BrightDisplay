@@ -1,0 +1,133 @@
+import AppKit
+import ApplicationServices
+import BoostEngines
+import Darwin
+import Foundation
+import SystemBridge
+
+/// 앱을 이루는 실제 부품을 만들고 잇는 곳. 앱 타깃은 이것과 `BrightnessController`만 본다. (R6 C1)
+///
+/// 실제 부품: `DisplayServicesSlider`, `DirectEngineDriver`, `BrightnessKeyTap`, `CoreBrightnessStatusReader`, `TimerScheduler`,
+/// 파일 설정, UserDefaults 크래시 표식, `EmergencyHotKey`, 시스템 알림, SIGTERM·SIGINT.
+/// 비공개 API는 SystemBridge 안에서만 부른다(P3). 여기서는 SystemBridge의 공개 타입만 쓴다.
+@MainActor
+public final class AppModel {
+    public static let shared = AppModel()
+
+    public let controller: BrightnessController
+
+    private let hotKey = EmergencyHotKey()
+    private let systemEvents: any SystemEventSource = WorkspaceEventSource()
+    /// 디스패치 신호 소스는 아무도 붙잡지 않으면 해제되어 신호를 받지 못한다. 앱이 끝날 때까지 붙잡아 둔다. (direct-engine-lab과 같다)
+    private var signalSources: [any DispatchSourceSignal] = []
+    private var hasStarted = false
+    private var terminationRequested = false
+
+    private init() {
+        var slider: (any SliderAccess)?
+        var unavailable: UnavailableReason?
+        if let display = builtInDisplayID() {
+            do {
+                slider = try DisplayServicesSlider(display: display)
+            } catch {
+                unavailable = .missingSymbol(Self.symbolName(of: error))
+                AppLog.controller.error("슬라이더를 만들지 못함: \(String(describing: error), privacy: .public)")
+            }
+        } else {
+            unavailable = .noBuiltInDisplay
+        }
+
+        controller = BrightnessController(
+            slider: slider,
+            sliderUnavailableReason: unavailable,
+            engineFactory: { settings in
+                DirectEngineDriver(configuration: DirectEngineConfiguration(
+                    nativeMaxNits: settings.nativeMaxNits,
+                    followsSystemAutoBrightness: settings.followsSystemAutoBrightness
+                ))
+            },
+            keyInput: BrightnessKeyTap(),
+            statusReader: CoreBrightnessStatusReader(),
+            scheduler: TimerScheduler(),
+            settingsStore: FileSettingsStore.standard(),
+            crashMarker: UserDefaultsCrashMarker(),
+            // 대화상자 없이 권한만 본다(공개 API). 요청 대화상자는 `BrightnessKeyTap.start()`가 띄운다.
+            isAccessibilityTrusted: { AXIsProcessTrusted() }
+        )
+    }
+
+    private static func symbolName(of error: SliderError) -> String {
+        switch error {
+        case .frameworkUnavailable: "DisplayServices"
+        case .symbolMissing(let symbol), .callFailed(let symbol, _): symbol
+        }
+    }
+
+    // MARK: - 시작
+
+    /// 앱이 뜨면 부른다. 시작 순서(지시 10번)의 뒷부분: 컨트롤러 시작(자동 밝기·probe → 표식 → 키 탭) → 긴급 키 등록.
+    public func start() {
+        guard !hasStarted else { return }
+        hasStarted = true
+        installSignalHandlers()
+
+        controller.start()
+
+        systemEvents.onEvent = { [weak controller] event in controller?.handle(event) }
+        systemEvents.start()
+
+        let status = hotKey.register { [weak controller] in controller?.emergencyRelease() }
+        if status != noErr {
+            AppLog.controller.error("긴급 키 ⌃⌥⌘B를 등록하지 못함: OSStatus \(status, privacy: .public). 메뉴의 긴급 해제 버튼은 쓸 수 있다")
+        } else {
+            AppLog.controller.info("긴급 키 ⌃⌥⌘B 등록")
+        }
+    }
+
+    // MARK: - 종료 (Q12-2)
+
+    /// `applicationShouldTerminate`에서 부른다. 되돌리기가 끝나야 하면 `.terminateLater`를 돌려주고, 끝나면 `reply`한다.
+    /// 이미 종료를 시작했다면(신호가 또 왔다면) 같은 대기가 끝나기를 기다린다.
+    public func applicationShouldTerminate(_ application: NSApplication) -> NSApplication.TerminateReply {
+        if terminationRequested { return .terminateLater }
+        terminationRequested = true
+
+        // `reply`는 `.terminateLater`를 돌려준 뒤에 부른다. 대기 없이 바로 끝나면 `.terminateNow`를 돌려준다.
+        let call = TerminationCall()
+        systemEvents.stop()
+        controller.shutDown(cleanup: { [hotKey] in hotKey.unregister() }) {
+            if call.isInsideDelegateCall {
+                call.finishedInline = true
+            } else {
+                application.reply(toApplicationShouldTerminate: true)
+            }
+        }
+        call.isInsideDelegateCall = false
+        return call.finishedInline ? .terminateNow : .terminateLater
+    }
+
+    private final class TerminationCall {
+        var isInsideDelegateCall = true
+        var finishedInline = false
+    }
+
+    // MARK: - 신호
+
+    /// SIGTERM·SIGINT(`kill`, 터미널 Ctrl+C)를 `NSApp.terminate`로 보내 같은 종료 흐름을 탄다.
+    /// 소스를 붙잡은 뒤에 신호의 기본 동작을 끈다. `kill -9`은 받을 수 없어 크래시 표식이 맡는다(Q13).
+    private func installSignalHandlers() {
+        let numbers = [SIGTERM, SIGINT]
+        signalSources = numbers.map { number in
+            let source = DispatchSource.makeSignalSource(signal: number, queue: .main)
+            source.setEventHandler {
+                MainActor.assumeIsolated {
+                    AppLog.shutdown.info("신호 \(number, privacy: .public)를 받아 종료")
+                    NSApplication.shared.terminate(nil)
+                }
+            }
+            source.resume()
+            return source
+        }
+        for number in numbers { signal(number, SIG_IGN) }
+    }
+}
