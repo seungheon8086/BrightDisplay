@@ -14,7 +14,9 @@ import Foundation
 ///
 /// ## 정한 것 (R6 B Issue)
 /// - 늘 능동 탭이라 손쉬운 사용 권한이 필요하다(Q1). 권한이 없으면 `start()`가 요청 대화상자를 띄우고 `.permissionDenied`를 돌려준다.
-/// - 처리 함수는 밝기 키 **누름**(반복 포함)마다 메인 스레드에서 동기로 불린다(Q2, Q3). 뗌은 짝인 누름의 결정을 따른다.
+/// - 처리 함수는 밝기 키 **누름**(반복 포함)마다 메인 스레드에서 동기로 불린다(Q2, Q3).
+///   뗌은 처리 함수에 보내지 않고, 한 번 누름(누름 → 반복들 → 뗌) 안에서 **넘긴 누름이 하나라도 있으면 넘기고, 모두 삼켰을 때만 삼킨다.**
+///   macOS가 받은 누름에는 늘 뗌이 가야 macOS가 밝기 OSD를 닫는다(#60). 짝 없는 뗌은 넘긴다.
 /// - 꺼짐은 `reenableWindow` 안에 `reenableLimit`번까지 다시 켠다. 그보다 많으면 탭을 내린다(Q5).
 /// - 돌고 있는 동안 `permissionCheckInterval`마다 권한을 확인해, 빠졌으면 탭을 내린다(Q5 ㄱ).
 ///   능동 탭이 살아 있는 채로 권한이 빠지면 시스템 입력이 멈췄다는 보고가 있다(`docs/research/brightness-keys.md` §1).
@@ -43,8 +45,9 @@ public final class BrightnessKeyTap {
     private var handle: (any EventTapHandle)?
     private var handler: (@MainActor (BrightnessKeyEvent) -> KeyDisposition)?
     private var cancelPermissionCheck: (@MainActor () -> Void)?
-    /// 방향마다 마지막 누름의 결정. 뗌이 이것을 따른다.
-    private var pressed: [BrightnessKeyDirection: KeyDisposition] = [:]
+    /// 방향마다, 지금 누르고 있는 한 번 누름 안에서 macOS로 넘긴 누름(첫 누름이든 반복이든)이 있었는가.
+    /// 키가 없으면 누르고 있지 않은 것이다. 뗌이 이 값으로 정해지고 지운다.
+    private var passedInPress: [BrightnessKeyDirection: Bool] = [:]
     private var turnOffTimes: [BrightnessKeyTapOffCause: [ContinuousClock.Instant]] = [:]
 
     /// - Parameter observeKeyCodeEvents: 진단용. 켜면 일반 키 사건도 받아, 키 코드 144·145만 `onDiagnostic`으로 알린다.
@@ -87,7 +90,7 @@ public final class BrightnessKeyTap {
             return status
         }
         self.handle = handle
-        pressed = [:]
+        passedInPress = [:]
         turnOffTimes = [:]
         cancelPermissionCheck = schedulePermissionCheck { [weak self] in self?.checkPermission() }
         status = .running
@@ -133,6 +136,13 @@ public final class BrightnessKeyTap {
 
     // MARK: - 사건 처리
 
+    /// 밝기 키 사건 하나를 정한다.
+    ///
+    /// 누름은 처리 함수가 정한다(반복도 하나씩). 뗌은 처리 함수에 보내지 않고, 같은 한 번 누름에서
+    /// 넘긴 누름이 하나라도 있었으면 넘기고 모두 삼켰을 때만 삼킨다.
+    /// 이유(#60): 위 키를 누른 채 100%를 넘으면 첫 누름은 macOS로 가서 OSD가 뜨고 반복은 삼켜진다.
+    /// 뗌까지 삼키면 macOS는 누름만 받고 뗌을 못 받아 OSD를 닫지 않는다. 거꾸로 부스트에서 아래 키를
+    /// 누른 채 100% 아래로 내려갈 때(첫 누름 삼킴, 반복 넘김)도 macOS가 받은 반복에는 뗌이 가야 한다.
     private func processSystemDefined(subtype: Int16, data1: Int, flags: UInt64, timestamp: UInt64) -> Bool {
         guard let aux = AuxKeyData(subtype: subtype, data1: data1) else { return true }
         let receivedAt = now()
@@ -158,10 +168,13 @@ public final class BrightnessKeyTap {
                 duration = elapsed
                 if elapsed > Self.slowHandlerThreshold { report(.slowHandler(elapsed)) }
             }
-            pressed[direction] = disposition
+            // 반복이 아닌 누름은 새 한 번 누름의 시작이다(앞의 뗌을 놓쳤어도 이어 세지 않는다).
+            let passedBefore = aux.isRepeat ? (passedInPress[direction] ?? false) : false
+            passedInPress[direction] = passedBefore || disposition == .pass
         } else {
             // 짝 없는 뗌(탭이 켜지기 전에 누른 키)은 넘긴다.
-            disposition = pressed.removeValue(forKey: direction) ?? .pass
+            let passedAny = passedInPress.removeValue(forKey: direction) ?? true
+            disposition = passedAny ? .pass : .swallow
         }
         report(.raw(record(aux, data1: data1, modifiers: modifiers, timestamp: timestamp, receivedAt: receivedAt,
                            disposition: disposition, handlerDuration: duration)))
@@ -207,7 +220,7 @@ public final class BrightnessKeyTap {
         handler = nil
         cancelPermissionCheck?()
         cancelPermissionCheck = nil
-        pressed = [:]
+        passedInPress = [:]
         turnOffTimes = [:]
     }
 

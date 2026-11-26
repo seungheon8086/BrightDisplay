@@ -100,6 +100,14 @@
 ### 5.6 이번에 보지 않은 것
 - "표준 기능 키로 사용" 켬, Option만·Shift만, 키보드 조명 키, 탭 꺼짐 되살리기의 실제 동작, 실행 중 권한 빼기. 사용자 시험을 최소로 하기로 해서 넘겼다(실사용 중에 필요하면 본다). 꺼짐과 권한 회수 처리는 가짜 시험으로만 확인했다.
 
+## 6. C1 실사용에서 찾은 것 (2026-11-26, Issue #60)
+### 6.1 뗌을 삼켜 macOS 밝기 OSD가 남음
+- 증상: 메뉴바 앱(R6 C1)으로 위 키를 **누른 채** 100%를 넘으면 macOS 밝기 막대(OSD)가 화면 위쪽 가운데에 계속 남았다. 키를 떼며 누르면 OSD가 사라졌다(사용자 시험).
+- 원인: 처음 구현은 누름마다 그 결정을 덮어쓰고(반복도 누름이다) 뗌은 마지막 결정을 따랐다. 누른 채 100%를 넘으면 첫 누름은 macOS로 넘어가 OSD가 뜨고, 반복은 삼키고, **뗌도 삼켰다.** macOS는 누름만 받고 뗌을 받지 못해 OSD를 닫지 않았다.
+- 고친 규칙: 한 번 누름(누름 → 반복들 → 뗌) 안에서 **넘긴 누름이 하나라도 있으면 뗌을 넘기고, 모두 삼켰을 때만 뗌을 삼킨다.** macOS가 받은 누름에는 늘 뗌이 간다. 반복은 전과 같이 하나씩 정하므로 누른 채 100%를 넘어 부스트로 가는 동작(FR-2)은 그대로다. 짝 없는 뗌(탭이 켜지기 전에 누른 키)은 넘긴다.
+- 반대 방향도 같은 규칙이다. 부스트에서 아래 키를 누른 채 100% 아래로 가면 첫 누름은 삼키고 반복은 넘기는데, macOS가 반복을 받았으므로 뗌도 보낸다.
+- §5 결과 표는 고치지 않았다. §5.4(삼키면 OSD가 안 뜸)는 누름과 뗌을 모두 삼킨 경우의 관찰이고 그대로 맞다.
+
 ## 출처
 - Apple SDK 27.2 헤더: `CoreGraphics/CGEvent.h`, `CoreGraphics/CGEventTypes.h`, `IOKit/hidsystem/IOLLEvent.h`, `IOKit/hidsystem/ev_keymap.h`, `AppKit/NSEvent.h`
 - Chromium `ui/base/accelerators/media_keys_listener_mac.mm` (2018, BSD): https://chromium.googlesource.com/chromium/src/+/7a68de4fbd222d4306eeb6209c3286a2b5c0821f/ui/base/accelerators/media_keys_listener_mac.mm
