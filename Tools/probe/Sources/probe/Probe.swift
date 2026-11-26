@@ -5,6 +5,8 @@ import AppKit
 ///     swift run probe snapshot
 ///     swift run probe watch > 파일.csv
 ///     swift run probe watch --cbd-ms 250 > 파일.csv   (cbd.를 0.25초마다. 기본 1000)
+///     swift run probe osd methods                      (OSD.framework 조사, 읽기만. #63)
+///     swift run probe osd show --filled 8 --total 16   (기본 OSD를 띄움. 사용자가 직접 실행. #63)
 @main
 struct Probe {
     @MainActor
@@ -21,8 +23,10 @@ struct Probe {
                 exit(64)
             }
             watch(slowInterval: .milliseconds(ms))
+        case let a where a.first == "osd":
+            exit(OSDCommand.run(Array(a.dropFirst())))
         default:
-            Output.errorLine("사용법: probe snapshot | probe watch [--cbd-ms 밀리초] > 파일.csv")
+            Output.errorLine("사용법: probe snapshot | probe watch [--cbd-ms 밀리초] > 파일.csv | probe osd methods | probe osd show ...")
             exit(64)
         }
     }

@@ -46,7 +46,7 @@ AlwaysBrightDisplay는 MacBook Pro 16" (2021, M1 Pro) 내장 XDR 디스플레이
 - 안전한 실패 (P5): 오류, 긴급 해제, 앱 종료, 크래시가 생기면 원래 밝기로 되돌린다. 엔진의 `reset()`은 어떤 상태에서 호출되어도 안전해야 한다.
 - 사용자 주권과 OS 보호 (P1, P2): 앱은 배터리·전원·발열을 이유로 밝기를 낮추지 않는다. 패널과 OS의 자체 보호 동작은 통제하지도 우회하지도 않는다.
 - 클린룸:
-  - Apple 프레임워크(비공개 프레임워크 포함)와 공개된 문서·글·이슈 토론만 분석한다. 비공개 API는 SystemBridge, BoostEngines, Tools/probe 안에서만 쓴다 (P3).
+  - Apple 프레임워크(비공개 프레임워크 포함)와 공개된 문서·글·이슈 토론만 분석한다. 비공개 API는 SystemBridge, BoostEngines, Tools/probe, Tools/osd-lab 안에서만 쓴다 (P3).
   - 다른 앱(BetterDisplay, Lunar 등)의 실행 파일은 분석하지 않는다.
   - GPL 프로젝트(BrightIntosh, BrightXDR 등)의 코드는 복사하지 않는다.
   - Apple 바이너리나 덤프를 저장소에 올리지 않는다.
@@ -64,6 +64,7 @@ Bright/
 ├── Tools/
 │   ├── probe/             비공개 API 조사용 도구 (Swift)
 │   ├── meter-ios/         iPhone 측정 앱 (iOS 앱 + MeterCore 패키지)
+│   ├── osd-lab/           앱 OSD 재현 비교 도구 (독립 Swift 패키지, 비공개 API 허용)
 │   └── measure/           Python 측정 분석 (예정)
 └── docs/
     ├── research/          조사 문서
@@ -75,11 +76,13 @@ Bright/
 - AppIntegration은 BrightnessCore, SystemBridge, BoostEngines에 의존한다. 앱은 AppIntegration만 연결하고, 세 패키지는 AppIntegration에 의존하지 않는다. 앱과 AppIntegration은 비공개 API를 직접 부르지 않는다(P3).
 - 앱과 `Packages/`의 패키지는 `Tools/probe`에 의존하지 않는다. 조사용 코드가 앱에 들어가지 않게 하기 위해서다.
 - 앱과 `Packages/`의 패키지는 `Tools/meter-ios`에 의존하지 않고, `Tools/meter-ios`도 `Packages/`에 의존하지 않는다. 측정 도구와 앱 코드를 서로 떼어 두기 위해서다.
+- 앱과 `Packages/`의 패키지는 `Tools/osd-lab`에 의존하지 않고, `Tools/osd-lab`도 `Packages/`에 의존하지 않는다. 시험 도구와 앱 코드를 서로 떼어 두기 위해서다.
 
 ### 비공개 API
 - 비공개 함수는 `dlopen`/`dlsym`으로 실행 중에 불러온다. 비공개 프레임워크에 직접 링크하지 않는다. (잠정: 0단계 후 ADR로 확정)
 - 심볼이 없거나 호출이 실패해도 앱이 죽지 않고, 엔진의 `probe()`가 "사용 불가"를 돌려준다.
 - 사용하는 비공개 심볼마다 이름, 찾은 방법, 확인한 macOS 버전을 `docs/research/private-apis.md`에 기록한다.
+- AppKit 비공개 메서드를 `@objc`로 덮어쓰는 것도 비공개 API 사용으로 본다. `dlsym` 심볼과 같은 기록 규칙을 따른다.
 - 앱 샌드박스는 끈다(R6 C1). 키 탭(손쉬운 사용), IORegistry 쓰기, `corebrightnessdiag` 실행이 샌드박스에서 막히기 때문이다.
 
 ## 빌드·테스트
@@ -90,6 +93,8 @@ Bright/
 - D 시험: `Packages/BoostEngines`에서 `swift run direct-lab --stage N`. 화면을 바꾸므로 사용자가 직접 실행한다.
 - D 엔진 실측: `Packages/BoostEngines`에서 `swift run direct-engine-lab --native-max <nit>`. 화면을 바꾸므로 사용자가 직접 실행한다.
 - 밝기 키 시험: `Packages/BoostEngines`에서 `swift run key-lab [--swallow up|down|all]`. 손쉬운 사용 권한이 필요하고 키 입력을 바꿀 수 있으므로 사용자가 직접 실행한다.
+- OSD 조사: `Tools/probe`에서 `swift run probe osd methods`(읽기만). `swift run probe osd show --filled N --total M`은 화면에 OSD를 띄우므로 사용자가 직접 실행한다.
+- OSD 재현 시험: `Tools/osd-lab`에서 `swift run osd-lab`. 창을 띄우고 화면을 캡처하므로 사용자가 직접 실행한다(터미널에 화면 기록 권한 필요). 테스트는 `swift test`.
 - 배포 타깃: macOS 27.0, 측정 앱은 iOS 27.0
 
 ## git

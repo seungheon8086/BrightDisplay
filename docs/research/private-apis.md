@@ -2,7 +2,8 @@
 
 앱과 도구가 쓰는 비공개 심볼, 그리고 문서 없는 키를 적는다. 규칙은 CLAUDE.md의 "비공개 API"와 "클린룸"을 따른다.
 
-- 비공개 심볼은 SystemBridge, BoostEngines, Tools/probe 안에서만 쓴다 (P3).
+- 비공개 심볼은 SystemBridge, BoostEngines, Tools/probe, Tools/osd-lab 안에서만 쓴다 (P3). `Tools/osd-lab`은 시험 도구이고 앱과 떨어져 있다. 본 구현은 SystemBridge에 둔다.
+- AppKit 비공개 메서드를 덮어쓰는 것도 비공개 API 사용으로 보고 같은 기록 규칙을 따른다.
 - 원본 출력, Apple 바이너리·덤프, 공장 보정값의 실제 숫자는 저장소에 올리지 않는다. 이 문서에는 이름과 확인한 버전만 적는다.
 
 확인 환경: macOS 27.2.1 (26B131), MacBookPro18,1 (M1 Pro 16"), 2026-11-18
@@ -50,6 +51,58 @@
 | 확인한 macOS | 27.2.1 (26B131). export 목록에 있음만 확인했다 |
 
 찾은 방법: `DisplayServicesSetBrightness`와 같은 2026-11-24 `dyld_info -exports`에서 `_DisplayServicesCanChangeBrightness`를 찾았다.
+
+### OSDManager (OSD.framework)
+
+| 항목 | 내용 |
+|---|---|
+| 프레임워크 | `/System/Library/PrivateFrameworks/OSD.framework/OSD` |
+| 상태 | **쓰지 않음.** macOS 27.2.1에서 `showImage:…filledChiclets:…`를 불러도 화면에 OSD가 뜨지 않았다(2026-11-26, 네 번). `com.apple.OSDUIHelper`는 `launchctl print`상 `runs = 0`이었다. 앱 OSD는 앱이 직접 그린다(`native-osd.md`) |
+| 선언 | Objective-C 클래스 `OSDManager`. `+(id)sharedManager`(인코딩 `@16@0:8`)로 공유 인스턴스를 얻고, `-(void)showImage:(long long)onDisplayID:(unsigned)priority:(unsigned)msecUntilFade:(unsigned)filledChiclets:(unsigned)totalChiclets:(unsigned)locked:(BOOL)`(인코딩 `v48@0:8q16I24I28I32I36I40B44`)로 기본 OSD를 띄운다. 인자 형식은 런타임에서 확인했다. 인자의 뜻(이미지 번호, 디스플레이 ID, 칸 수 등)은 이름으로 읽은 것이고 확인하지 못했다 |
+| 불러오는 방법 | `dlopen`(RTLD_LAZY \| RTLD_LOCAL)로 프레임워크를 불러오고 `NSClassFromString("OSDManager")`. 메서드는 런타임으로 찾아 타입 인코딩이 위와 같을 때만 IMP를 `@convention(c)` 함수로 바꿔 부른다. 링크하지 않는다 |
+| 쓰는 곳 | Tools/probe `osd methods`(읽기), `osd show`(OSD를 띄움, 사용자가 실행) (#63). 조사 기록으로 남기고, 앱과 SystemBridge는 쓰지 않는다 |
+| 확인한 macOS | 27.2.1 (26B131), MacBookPro18,1, 2026-11-26. 클래스와 메서드 존재·인코딩은 확인했다. 호출은 성공했지만 화면에 OSD가 뜨지 않았다 |
+
+찾은 방법
+- export 목록: `dyld_info -exports /System/Library/PrivateFrameworks/OSD.framework/OSD`에 `OSDManager` 클래스가 있다(Issue #63, 2026-11-26).
+- 런타임: `probe osd methods`가 `class_copyMethodList`와 `method_getTypeEncoding`으로 메서드 이름·인코딩을 읽었다. 디스어셈블하지 않았다.
+- 선택자 모양: "외장 모니터 밝기 앱들이 쓴다"는 공개 토론에서 들은 것이다. 인용할 URL은 찾지 못했다(`native-osd.md`).
+- 같은 클래스의 다른 메서드(`showImage:…msecUntilFade:`, `…withText:`, `showFullScreenImage:…`, `fadeClassicImageOnDisplay:`, `remoteObjectProxyForGraphicType:`)는 쓰지 않는다. 메서드 목록 원문은 저장소 밖(`~/bright-data/probe/`)에 있다.
+
+### AppKit 비공개 메서드 덮어쓰기: `_hasActiveAppearance` 외 3개
+
+| 항목 | 내용 |
+|---|---|
+| 무엇 | `NSWindow`(`NSPanel`)의 비공개 메서드 `_hasActiveAppearance`, `_hasActiveAppearanceIgnoringKeyFocus`, `_hasKeyAppearance`, `_hasMainAppearance`. 인자 없이 BOOL을 돌려준다(타입 인코딩 `B16@0:8`). AppKit이 "이 창을 활성 모습으로 그릴지" 물을 때 부른다. Liquid Glass는 창이 활성이 아니면 더 뿌옇고 납작하게 그려진다 |
+| 쓰는 방법 | 호출하지 않고 **덮어쓴다**. 패널 하위 클래스에 `@objc nonisolated func _hasActiveAppearance() -> Bool` 같은 메서드를 두면 Objective-C 런타임이 이름(셀렉터)으로 찾아 부모 것 대신 부른다. 켜면 true, 끄면 `class_getInstanceMethod(NSPanel.self, …)`로 찾은 원래 구현을 같은 객체에 불러 그 답을 돌려준다(원래 구현을 못 찾으면 false). 키 입력·포커스의 실제 상태는 바꾸지 않는다. 다른 스레드에서도 불릴 수 있어 `nonisolated`로 두고 상태는 `Mutex`로 지킨다 |
+| 쓰는 곳 | Tools/osd-lab `PrivateWindowTricks.swift`의 `TrickPanel` (`set activeLook on/off`, #63 2차). 본 구현은 SystemBridge의 OSD 창 클래스 예정 |
+| 확인한 macOS | 27.2.1 (26B131), 2026-11-26: 네 메서드가 `NSPanel`에 있고 인코딩이 `B16@0:8`임을 `class_getInstanceMethod`로 확인했다. 화면에서의 효과(유리 느낌이 살아나는지)는 사용자 시험 뒤에 채운다 |
+
+찾은 방법
+- 사용자 본인의 이전 프로젝트 MonitorTool(커밋 5677ab7) `MonitorTool/Panel/SidePanel.swift`가 같은 네 메서드를 덮어써 "Liquid Glass는 창이 활성이 아니면 뿌연 모습으로 바뀐다"는 문제를 풀었다. 이 저장소는 그 방법을 따랐다.
+- 그 코드의 주석에 따르면 Chromium·Electron, iTerm2·Alacritty가 같은 방법을 쓴다고 알려져 있다. 이 저장소는 그 프로젝트들의 코드를 보거나 가져오지 않았다.
+
+### AppKit 비공개 메서드 덮어쓰기: `_cornerMask`
+
+| 항목 | 내용 |
+|---|---|
+| 무엇 | `NSWindow`의 비공개 메서드 `_cornerMask`. `NSImage?`를 돌려준다(인코딩 `@16@0:8`). 창 서버가 이 모양으로 창 뒤 흐림과 그림자를 만든다. 없으면 창 전체 사각형이 흐려져 둥근 유리 바깥 모서리에 네모가 보인다 |
+| 쓰는 방법 | 위와 같이 덮어쓴다. 지금 창 크기·모서리에 맞는 캡슐 모양 그림(`NSImage`, 알파로 모양을 나타냄, `capInsets` = 모서리 반지름, `resizingMode = .stretch`)을 미리 비트맵으로 만들어 돌려준다. 모양이 바뀌면 다시 만들고 `invalidateShadow()`(공개)로 창 서버에 알린다. 끄면 원래 구현의 답을 돌려준다 |
+| 쓰는 곳 | Tools/osd-lab `PrivateWindowTricks.swift`의 `TrickPanel` (`set cornerMask on/off`, #63 2차). 본 구현은 SystemBridge 예정 |
+| 확인한 macOS | 27.2.1 (26B131), 2026-11-26: `NSPanel`에 있고 인코딩이 `@16@0:8`임을 확인했다. 화면 효과는 사용자 시험 뒤에 채운다 |
+
+찾은 방법: 위와 같은 MonitorTool 5677ab7 `SidePanel.swift`(그 주석이 Chromium·Electron이 테두리 없는 창에 쓰는 비공개 메서드라고 밝힌다. 그 코드는 보지 않았다).
+
+### CoreGraphics 비공개 함수: `CGSSetWindowBackgroundBlurRadius`, `CGSMainConnectionID`
+
+| 항목 | 내용 |
+|---|---|
+| 선언 | `int CGSMainConnectionID(void)`(창 서버 연결 번호), `int CGSSetWindowBackgroundBlurRadius(int connection, int windowNumber, int radius)`. 반환값 0이 성공이다. 창 뒤 배경을 radius만큼 흐리게 한다(0이면 끔). **가설**: 인자 형식은 MonitorTool 코드에서 가져왔고 이 저장소에서 따로 검증하지 않았다 |
+| 불러오는 방법 | `dlsym(RTLD_DEFAULT, 이름)`(RTLD_DEFAULT = `bitPattern: -2`). 이미 불러온 라이브러리(CoreGraphics 포함)에서 찾는다. 링크하지 않는다. 못 찾거나 실패하면 흐림만 꺼지고 `set blur`는 0보다 큰 값을 거부하며 이유를 보인다 |
+| 쓰는 곳 | Tools/osd-lab `PrivateWindowTricks.swift`의 `WindowBlur` (`set blur 0–40`, #63 2차). 본 구현은 SystemBridge 예정 |
+| 확인한 macOS | 27.2.1 (26B131), 2026-11-26: 두 심볼 모두 `dlsym(RTLD_DEFAULT)`로 찾아진다. 호출 결과와 화면 효과는 사용자 시험 뒤에 채운다 |
+
+찾은 방법: 사용자 본인의 MonitorTool 5677ab7 `MonitorTool/Support/WindowBlur.swift`. 그 코드의 주석에 따르면 iTerm2·Alacritty가 '창 뒤 흐림'에 같은 함수를 쓴다고 알려져 있다. 이 저장소는 그 프로젝트들의 코드를 보거나 가져오지 않았다.
 
 ### IORegistry 속성 쓰기: `IOMFBBrightnessLevel`, `BLNitsCap`
 
