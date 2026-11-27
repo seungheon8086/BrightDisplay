@@ -8,7 +8,7 @@ import SystemBridge
 /// 앱을 이루는 실제 부품을 만들고 잇는 곳. 앱 타깃은 이것과 `BrightnessController`만 본다. (R6 C1)
 ///
 /// 실제 부품: `DisplayServicesSlider`, `DirectEngineDriver`, `BrightnessKeyTap`, `CoreBrightnessStatusReader`, `TimerScheduler`,
-/// 파일 설정, UserDefaults 크래시 표식, `EmergencyHotKey`, 시스템 알림, SIGTERM·SIGINT.
+/// 파일 설정, UserDefaults 크래시 표식·직전 밝기 위치, `EmergencyHotKey`, 시스템 알림, SIGTERM·SIGINT.
 /// 비공개 API는 SystemBridge 안에서만 부른다(P3). 여기서는 SystemBridge의 공개 타입만 쓴다.
 @MainActor
 public final class AppModel {
@@ -68,7 +68,8 @@ public final class AppModel {
             osd: BrightnessOSD(),
             // 대화상자 없이 권한만 본다(공개 API). 요청 대화상자는 `BrightnessKeyTap.start()`가 띄운다.
             isAccessibilityTrusted: { AXIsProcessTrusted() },
-            blackBox: recorder
+            blackBox: recorder,
+            lastPosition: UserDefaultsLastPositionStore()
         )
     }
 

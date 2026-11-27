@@ -60,6 +60,18 @@ enum MenuTexts {
 
     static let openLoginItems = "로그인 항목 열기…"
 
+    /// 설정 창 "시작할 때 밝기" 드롭다운의 항목 이름 (FR-8, #84)
+    static func startBrightness(_ choice: StartBrightness) -> String {
+        switch choice {
+        case .current: "지금 밝기 그대로"
+        case .full: "100%로"
+        case .last: "직전 밝기로"
+        }
+    }
+
+    static let startBrightnessTitle = "시작할 때 밝기"
+    static let startBrightnessNote = "직전 밝기가 100%를 넘으면 엔진을 확인한 뒤 부스트합니다. 지난번에 비정상 종료했으면 부스트하지 않습니다. 다음에 앱을 열 때부터 적용됩니다."
+
     static func nativeMaxNitsError(_ error: NativeMaxNitsError) -> String {
         switch error {
         case .notANumber: "숫자가 아닙니다"

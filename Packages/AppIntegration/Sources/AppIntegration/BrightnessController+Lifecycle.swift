@@ -9,6 +9,7 @@ extension BrightnessController {
     /// 긴급 해제. 어떤 상태에서도 엔진을 `reset`한다.
     public func emergencyRelease() {
         AppLog.controller.notice("긴급 해제")
+        cancelPendingRestore("긴급 해제")
         send(.emergencyRelease)
     }
 
@@ -29,7 +30,10 @@ extension BrightnessController {
     func setSleepReason(_ reason: SleepReasons.Reason, active: Bool) {
         guard !isShuttingDown else { return }
         // 이유가 걸리는 순간 OSD를 곧바로 숨긴다. 이미 다른 이유가 걸려 있어도 마찬가지다.
-        if active { osd.hide() }
+        if active {
+            osd.hide()
+            cancelPendingRestore("잠자기·잠금 이유가 걸림")
+        }
         let transition = sleepReasons.set(reason, active: active)
         AppLog.sleep.notice("\(String(describing: reason), privacy: .public) \(active ? "걸림" : "풀림", privacy: .public) → 걸린 이유 \(String(describing: self.sleepReasons.active), privacy: .public), 알림 \(transition.map { String(describing: $0) } ?? "없음", privacy: .public)")
         switch transition {
@@ -78,6 +82,9 @@ extension BrightnessController {
         AppLog.shutdown.notice("종료 시작")
         osd.hide()
         flushPendingOSDSave()
+        // 부스트를 풀기 전 위치를 저장한다. `willTerminate`가 위치를 1.0으로 바꾸기 전에 해야 한다 (#84, Q2-4).
+        saveLastPositionForShutdown()
+        cancelPendingRestore("종료 시작")
 
         probeTask?.cancel()
         wakeTask?.cancel()

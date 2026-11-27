@@ -7,6 +7,7 @@ import SystemBridge
 extension BrightnessController {
     /// 메뉴 2색 슬라이더를 움직였다. 0.0–2.0. 칸에 맞추지 않는다.
     public func menuSliderMoved(to value: Double) {
+        cancelPendingRestore("메뉴 슬라이더를 움직임")
         // 100% 아래에서 위로 올라가는 순간 곧 부스트한다. 아직 일반 상태일 때 미리 데운다 (Q6).
         if case .normal(let position) = machine.state, position < 1.0, value >= 1.0 {
             warmUp(.menuReachedTop)
@@ -65,6 +66,16 @@ extension BrightnessController {
         var updated = settings
         updated.followsSystemAutoBrightness = follows
         applySettings(updated, n100: machine.n100)
+    }
+
+    /// "시작할 때 밝기"를 바꾼다. 같은 값이면 아무것도 하지 않는다. 종료 중이면 무시한다.
+    ///
+    /// 설정만 저장한다. 부스트를 끄거나 엔진을 다시 확인하지 않고, 상태 머신도 건드리지 않는다. 다음에 앱을 열 때부터 적용된다. (#84)
+    public func setStartBrightness(_ value: StartBrightness) {
+        guard !isShuttingDown, value != settings.startBrightness else { return }
+        settings.startBrightness = value
+        persistSettings()
+        AppLog.settings.notice("시작할 때 밝기를 바꿈: \(value.rawValue, privacy: .public)")
     }
 
     /// 설정을 저장하고, 부스트를 끄고(reset), 상태 머신·엔진을 새로 만든다(위치 = 지금 슬라이더 값). 그다음 probe.

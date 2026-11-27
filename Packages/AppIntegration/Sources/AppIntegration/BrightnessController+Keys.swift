@@ -26,6 +26,7 @@ extension BrightnessController {
 
     /// 키 탭의 처리 함수. 테스트가 직접 부른다.
     func handleKey(_ event: BrightnessKeyEvent) -> KeyDisposition {
+        cancelPendingRestore("밝기 키를 누름")
         let began = scheduler.now()
         let (disposition, why) = judgeKey(event)
         let micros = Int((scheduler.now() - began).components.attoseconds / 1_000_000_000_000)

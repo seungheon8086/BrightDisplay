@@ -1,5 +1,17 @@
 import Foundation
 
+/// 앱을 열 때의 밝기 (FR-8, #84). 설정 창 "시작할 때 밝기".
+///
+/// 원시값(`rawValue`)이 `settings.json`에 들어가는 문자열이다. 이름을 바꾸면 옛 파일의 값을 읽지 못하니 바꾸지 않는다.
+public enum StartBrightness: String, Codable, Sendable, CaseIterable {
+    /// 지금 밝기 그대로. 앱이 슬라이더를 바꾸지 않는다 (기본)
+    case current
+    /// 100%로. macOS 최대 밝기, 부스트 없음
+    case full
+    /// 직전 밝기로. 지난번 정상 종료 때의 위치이고, 100%를 넘으면 엔진을 확인한 뒤 부스트한다
+    case last
+}
+
 /// 사용자 설정. JSON 파일 하나에 저장한다. (R6 C1 Q14)
 ///
 /// 파일에 없는 키는 기본값을 쓴다. 나중에 키가 늘어도 옛 파일을 읽을 수 있다.
@@ -10,23 +22,28 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var followsSystemAutoBrightness: Bool
     /// OSD 재질·색·접근성·표시 위치 (#63 C2). 설정 창의 "OSD 모양"·"OSD 표시" 탭이 바꾼다.
     public var osd: OSDAppearance
+    /// 앱을 열 때의 밝기 (FR-8, #84). 로그인 때와 손으로 열 때를 나누지 않는다.
+    public var startBrightness: StartBrightness
 
     public static let defaultNativeMaxNits: Double = 500
 
     public init(
         nativeMaxNits: Double = AppSettings.defaultNativeMaxNits,
         followsSystemAutoBrightness: Bool = false,
-        osd: OSDAppearance = OSDAppearance()
+        osd: OSDAppearance = OSDAppearance(),
+        startBrightness: StartBrightness = .current
     ) {
         self.nativeMaxNits = nativeMaxNits
         self.followsSystemAutoBrightness = followsSystemAutoBrightness
         self.osd = osd
+        self.startBrightness = startBrightness
     }
 
     private enum CodingKeys: String, CodingKey {
         case nativeMaxNits
         case followsSystemAutoBrightness
         case osd
+        case startBrightness
     }
 
     public init(from decoder: any Decoder) throws {
@@ -35,6 +52,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
         followsSystemAutoBrightness = try container.decodeIfPresent(Bool.self, forKey: .followsSystemAutoBrightness) ?? false
         // `osd`가 없거나 객체가 아니면 기본값. 안의 키 하나가 틀린 경우는 `OSDAppearance`가 그 키만 기본값으로 읽는다.
         osd = (try? container.decodeIfPresent(OSDAppearance.self, forKey: .osd)) ?? OSDAppearance()
+        // 키가 없거나, 모르는 문자열이거나, 문자열이 아니면 이 키만 기본값. 다른 키는 그대로 읽힌다.
+        // `try?`는 던지는 대신 nil을 돌려주고, `decodeIfPresent`의 nil과 합쳐 `?? .current`로 간다.
+        startBrightness = (try? container.decodeIfPresent(StartBrightness.self, forKey: .startBrightness)) ?? .current
     }
 }
 

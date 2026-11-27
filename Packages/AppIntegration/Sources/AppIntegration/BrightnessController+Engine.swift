@@ -67,12 +67,16 @@ extension BrightnessController {
             send(EventTranslation.event(for: availability))
         }
         if isAvailable { recoverFromCrashIfNeeded() }
+        // 크래시 복구 다음. 복구가 먼저 밝기를 되돌리고, 그다음에 "직전 밝기로" 복원을 본다 (#84).
+        startBrightnessProbeFinished(isAvailable: isAvailable)
     }
 
     /// 엔진 probe 결과에는 자동 밝기가 보이지 않는다. `CoreBrightnessStatusReader`로 따로 읽어 바뀌었으면 사건으로 넣는다. (질문지 0-9)
     func readAutoBrightness() {
         statusReader.read { [weak self] result in
             guard let self, !isShuttingDown else { return }
+            // 성공·실패·값 없음 모두 "끝났다"로 센다. 시작 때 "직전 밝기로" 복원이 이것을 기다린다 (#84).
+            defer { startBrightnessAutoBrightnessReadFinished() }
             switch result {
             case .success(let status):
                 guard let isOn = status.autoBrightnessEnabled else {

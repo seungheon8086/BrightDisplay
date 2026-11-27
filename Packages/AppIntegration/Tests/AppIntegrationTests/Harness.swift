@@ -36,7 +36,8 @@ final class Harness {
         availability: EngineAvailability = .available,
         stored: AppSettings? = nil,
         markerSet: Bool = false,
-        autoBrightness: Bool? = false
+        autoBrightness: Bool? = false,
+        lastPosition: (any LastPositionStore)? = nil
     ) {
         let log = CallLog()
         self.log = log
@@ -65,7 +66,8 @@ final class Harness {
             crashMarker: marker,
             osd: osd,
             isAccessibilityTrusted: { trusted.value },
-            blackBox: blackBox
+            blackBox: blackBox,
+            lastPosition: lastPosition
         )
     }
 

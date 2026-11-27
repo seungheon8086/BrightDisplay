@@ -76,6 +76,8 @@ public final class BrightnessController {
     let osd: any OSDPresenting
     let settingsStore: any SettingsStore
     let crashMarker: any CrashMarkerStore
+    /// 직전 밝기 위치 저장소(#84). nil이면 저장하지도 읽지도 않는다.
+    let lastPosition: (any LastPositionStore)?
     let isAccessibilityTrusted: @MainActor () -> Bool
     let engineFactory: @MainActor (AppSettings) -> any BoostEngineDriver
     /// 엔진 문제 사건 앞뒤 값을 남기는 블랙박스(#77). 기록만 하고 컨트롤러 동작을 바꾸지 않는다. nil이면 쓰지 않는다.
@@ -107,6 +109,14 @@ public final class BrightnessController {
     @ObservationIgnored var crashRecoveryPending: Bool
     /// 이 실행에서 표식을 써 둔 상태인가
     @ObservationIgnored var markerWritten = false
+
+    // 시작할 때 밝기 "직전 밝기로"의 복원 대기 (#84, Q2-3). 1.0 초과 위치만 여기서 기다린다.
+    /// 복원할 위치. nil이면 기다리는 것이 없다(처음부터 없었거나, 복원했거나, 취소됐다)
+    @ObservationIgnored var pendingRestorePosition: Double?
+    /// 첫 probe가 "사용 가능"이라고 했다
+    @ObservationIgnored var restoreProbeAvailable = false
+    /// 시작 때 자동 밝기 읽기가 끝났다(성공·실패·값 없음 모두)
+    @ObservationIgnored var autoBrightnessReadFinished = false
 
     // MARK: Claude가 정한 내부 값
 
@@ -140,6 +150,7 @@ public final class BrightnessController {
     ///   - slider: 내장 디스플레이 슬라이더. 못 만들었으면 nil이고, 위치 1.0으로 시작하며 엔진 사용 불가로 둔다.
     ///   - sliderUnavailableReason: `slider`가 nil인 이유. 메뉴에 보인다.
     ///   - blackBox: 엔진 사건 앞뒤 값을 남기는 블랙박스. 컨트롤러는 부스트 여부·엔진 사건·종료만 알려 준다.
+    ///   - lastPosition: 직전 밝기 위치 저장소(FR-8, #84). 정상 종료 때 쓰고, 설정이 "직전 밝기로"이면 시작 때 읽는다.
     public init(
         slider: (any SliderAccess)?,
         sliderUnavailableReason: UnavailableReason? = nil,
@@ -151,7 +162,8 @@ public final class BrightnessController {
         crashMarker: any CrashMarkerStore,
         osd: any OSDPresenting,
         isAccessibilityTrusted: @escaping @MainActor () -> Bool,
-        blackBox: BlackBoxRecorder? = nil
+        blackBox: BlackBoxRecorder? = nil,
+        lastPosition: (any LastPositionStore)? = nil
     ) {
         // 1. 슬라이더
         var startPosition = 1.0
@@ -211,6 +223,7 @@ public final class BrightnessController {
         osd.apply(loaded.osd)
         self.settingsStore = settingsStore
         self.crashMarker = crashMarker
+        self.lastPosition = lastPosition
         self.isAccessibilityTrusted = isAccessibilityTrusted
         crashRecoveryPending = crashMarker.isSet
 
@@ -241,6 +254,8 @@ public final class BrightnessController {
         guard !hasStarted else { return }
         hasStarted = true
         AppLog.controller.notice("start")
+        // 시작 밝기는 첫 probe보다 먼저 정한다. 100% 이하는 엔진이 필요 없어 곧바로 쓰고, 1.0 초과는 probe 뒤로 미룬다(#84).
+        applyStartBrightness()
         warmUp(.start, force: true)
         startKeyInput()
     }

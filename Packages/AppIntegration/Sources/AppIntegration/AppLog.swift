@@ -31,4 +31,6 @@ enum AppLog {
     static let blackBox = Logger(subsystem: "AlwaysBrightDisplay", category: "BlackBox")
     static let context = Logger(subsystem: "AlwaysBrightDisplay", category: "Context")
     static let loginItem = Logger(subsystem: "AlwaysBrightDisplay", category: "LoginItem")
+    /// 시작할 때 밝기(#84): 고른 설정과 한 일, 복원·취소·막힘
+    static let startBrightness = Logger(subsystem: "AlwaysBrightDisplay", category: "StartBrightness")
 }
