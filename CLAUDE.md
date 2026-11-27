@@ -53,24 +53,8 @@ AlwaysBrightDisplay는 MacBook Pro 16" (2021, M1 Pro) 내장 XDR 디스플레이
   - 참고한 자료는 문서에 출처를 남긴다.
 
 ## 구조 규칙
-```
-Bright/
-├── AlwaysBrightDisplay/   메뉴바 앱 (Xcode 프로젝트)
-├── Packages/              로컬 Swift 패키지
-│   ├── BrightnessCore/    순수 로직과 테스트
-│   ├── SystemBridge/      시스템 연동, 비공개 API 격리
-│   ├── BoostEngines/      DirectEngine(D), OverlayEngine(B)
-│   └── AppIntegration/    상태 머신·밝기 키·엔진을 앱에 잇는 연결 로직과 테스트
-├── Tools/
-│   ├── probe/             비공개 API 조사용 도구 (Swift)
-│   ├── meter-ios/         iPhone 측정 앱 (iOS 앱 + MeterCore 패키지)
-│   ├── osd-lab/           앱 OSD 재현 비교 도구 (독립 Swift 패키지, 비공개 API 허용)
-│   └── measure/           Python 측정 분석 (예정)
-└── docs/
-    ├── research/          조사 문서
-    ├── adr/               설계 결정 기록 (예정)
-    └── measurements/      측정 결과 (예정)
-```
+폴더 구조와 폴더별 역할은 README.md의 "폴더 구조"에 있다. 폴더를 더하거나 옮기면 그 트리도 같이 고친다.
+@README.md
 
 - BrightnessCore는 다른 패키지(SystemBridge, BoostEngines)에 의존하지 않는다. Foundation만 쓰고 AppKit, SwiftUI도 import하지 않는다.
 - AppIntegration은 BrightnessCore, SystemBridge, BoostEngines에 의존한다. 앱은 AppIntegration만 연결하고, 세 패키지는 AppIntegration에 의존하지 않는다. 앱과 AppIntegration은 비공개 API를 직접 부르지 않는다(P3).
