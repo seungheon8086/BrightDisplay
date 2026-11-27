@@ -40,6 +40,8 @@ final class OSDAnimator {
     private let frames: any OSDFrameSource
     private let apply: @MainActor (OSDAnimationValues) -> Void
     private var run: (kind: Run, start: ContinuousClock.Instant)?
+    /// 프레임 원본에 건 `tick`. 다시 걸 때 같은 것을 쓴다.
+    private var frameHandler: (@MainActor () -> Void)?
 
     /// 마지막으로 그린 값(화면에 보이는 값)
     private(set) var current = OSDAnimationValues.shown
@@ -73,7 +75,16 @@ final class OSDAnimator {
     /// 값은 그대로 두고 멈춘다.
     func stop() {
         run = nil
+        frameHandler = nil
         frames.stop()
+    }
+
+    /// 프레임 원본을 다시 건다. 창의 바닥 뷰가 바뀌어 옛 뷰에 걸린 링크가 멈출 수 있을 때 부른다.
+    /// 돌고 있을 때만 하며, 진행 시각은 그대로라 곡선이 이어진다. 안 돌면 아무것도 하지 않는다.
+    func reattachFrames() {
+        guard run != nil, let frameHandler else { return }
+        frames.stop()
+        frames.start(frameHandler)
     }
 
     /// 새로 고침마다 부른다. 끝나면 마지막 값을 정하고 멈춘다.
@@ -95,7 +106,9 @@ final class OSDAnimator {
 
     private func begin(_ kind: Run) {
         run = (kind, clock())
-        frames.start { [weak self] in self?.tick() }
+        let handler: @MainActor () -> Void = { [weak self] in self?.tick() }
+        frameHandler = handler
+        frames.start(handler)
     }
 
     private func draw(_ values: OSDAnimationValues) {

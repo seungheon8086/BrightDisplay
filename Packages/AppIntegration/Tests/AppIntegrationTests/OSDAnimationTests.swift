@@ -242,6 +242,37 @@ struct OSDAnimatorTests {
         #expect(animator.current == .shown)
     }
 
+    @Test("reattachFrames: 도는 중이면 stop → start가 한 번씩 불리고 다음 tick 값이 끊김 없이 이어진다")
+    func reattachWhileRunning() {
+        animator.startAppear()
+        step(100)
+        let starts = frames.startCount, stops = frames.stopCount
+        animator.reattachFrames()
+        #expect(frames.startCount == starts + 1 && frames.stopCount == stops + 1)
+        #expect(frames.isRunning && animator.isRunning)
+        // 진행 시각은 그대로: 같은 시계에서의 첫 tick은 곡선의 100ms 값, 이어서 곡선을 따른다
+        frames.refresh()
+        #expect(animator.current == OSDAnimationCurve.appear(at: 100))
+        step(200)
+        #expect(animator.current == OSDAnimationCurve.appear(at: 300))
+        step(250)
+        #expect(animator.current == .shown)
+        #expect(!frames.isRunning)
+    }
+
+    @Test("reattachFrames: 안 돌 때는 start도 stop도 부르지 않는다")
+    func reattachWhileIdle() {
+        let starts = frames.startCount, stops = frames.stopCount
+        animator.reattachFrames()
+        #expect(frames.startCount == starts && frames.stopCount == stops)
+        animator.startAppear()
+        step(600)  // 끝남
+        let starts2 = frames.startCount, stops2 = frames.stopCount
+        animator.reattachFrames()
+        #expect(frames.startCount == starts2 && frames.stopCount == stops2)
+        #expect(!frames.isRunning)
+    }
+
     @Test("새 애니메이션이 이전 것을 대신한다")
     func replacesRun() {
         animator.startAppear()
@@ -424,6 +455,40 @@ struct OSDWindowAnimationTests {
         #expect(CATransform3DIsIdentity(window.solidView.layer?.transform ?? CATransform3DIdentity))
         #expect(window.glassView.layer?.transform.m11 ?? 1 < 1)
         window.hideNow()
+    }
+
+    @Test("돌고 있는 중 바닥 뷰가 바뀌면 프레임 원본을 다시 걸고, 애니메이션은 끊김 없이 이어진다")
+    func baseSwitchReattachesFrames() {
+        let solidLook = OSDResolvedLook(showsGlass: false, rim: .off, animates: true)
+        let glassLook = OSDResolvedLook(showsGlass: true, rim: .off, animates: true)
+        window.appear(animated: true, fromCurrent: false)
+        step(100)
+        let alpha = window.alphaValue
+        let starts = frames.startCount, stops = frames.stopCount
+        window.apply(OSDAppearance(), look: solidLook)
+        #expect(frames.startCount == starts + 1 && frames.stopCount == stops + 1)
+        #expect(frames.isRunning)
+        // 같은 모드로 apply하면 바닥 뷰가 안 바뀌므로 다시 걸지 않는다
+        window.apply(OSDAppearance(), look: solidLook)
+        #expect(frames.startCount == starts + 1)
+        frames.refresh()
+        #expect(abs(window.alphaValue - alpha) < 0.001)
+        window.apply(OSDAppearance(), look: glassLook)
+        #expect(frames.startCount == starts + 2 && frames.stopCount == stops + 2)
+        step(600)
+        expectShown()
+        #expect(!frames.isRunning)
+        window.hideNow()
+    }
+
+    @Test("안 돌 때 바닥 뷰가 바뀌어도 프레임 원본을 걸지 않는다")
+    func baseSwitchWhileIdle() {
+        let solidLook = OSDResolvedLook(showsGlass: false, rim: .off, animates: true)
+        let starts = frames.startCount
+        window.apply(OSDAppearance(), look: solidLook)
+        #expect(window.contentView === window.solidView)
+        #expect(frames.startCount == starts)
+        #expect(!frames.isRunning)
     }
 
     @Test("유리 뷰의 alpha와 구조는 애니메이션 중에도 그대로다")

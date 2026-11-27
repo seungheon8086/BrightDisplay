@@ -138,6 +138,8 @@ final class OSDWindow: LiquidGlassPanel {
         glassView.layer?.transform = CATransform3DIdentity
         solidView.layer?.transform = CATransform3DIdentity
         if let current = animator?.current { render(current) }
+        // 돌고 있는 display link는 옛 바닥 뷰에 걸려 있다. 새 바닥 뷰에 다시 건다.
+        animator?.reattachFrames()
     }
 
     static func collectionBehavior(showsOverFullScreen: Bool) -> NSWindow.CollectionBehavior {
