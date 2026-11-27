@@ -5,6 +5,21 @@ import Foundation
 struct MenuBarItemInfo: Equatable, Sendable {
     var identifier: String?
     var frame: CGRect?
+
+    /// 시스템 메뉴바 항목의 id와 틀을 고른다. macOS 27에서는 항목이 `AXGroup`(`AXHostingView`)이고
+    /// 틀은 그 그룹에 있지만 `AXIdentifier`는 그룹 아래 `AXMenuBarItem`에 있다.
+    /// - id: 그룹 자신의 것이 있으면 그것, 없으면 자식 중 처음 나오는 것. 빈 문자열은 없는 것으로 본다.
+    /// - 틀: 그룹의 것, 없으면 id를 준 자식의 것. id를 그룹이 줬는데 그룹 틀이 없으면 nil.
+    static func resolve(ownIdentifier: String?, ownFrame: CGRect?, children: [MenuBarItemInfo]) -> MenuBarItemInfo {
+        func usable(_ id: String?) -> String? { id.flatMap { $0.isEmpty ? nil : $0 } }
+        if let id = usable(ownIdentifier) {
+            return MenuBarItemInfo(identifier: id, frame: ownFrame)
+        }
+        guard let source = children.first(where: { usable($0.identifier) != nil }) else {
+            return MenuBarItemInfo(identifier: nil, frame: ownFrame)
+        }
+        return MenuBarItemInfo(identifier: source.identifier, frame: ownFrame ?? source.frame)
+    }
 }
 
 /// OSD의 모양·위치 계산. 화면이나 창 없이 계산만 하므로 `swift test`로 확인한다. (#63)

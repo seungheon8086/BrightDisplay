@@ -352,6 +352,97 @@ struct OSDPlacementTests {
         #expect(OSDGeometry.controlCenterItem(in: [MenuBarItemInfo(identifier: nil, frame: .zero)]) == nil)
         #expect(OSDGeometry.controlCenterItem(in: []) == nil)
     }
+
+    /// macOS 27.2.1 MenuBarAgent 조사 결과(2026-11-27): 그룹 틀 5개, id는 자식에만 있다.
+    static let menuBarAgentItems: [MenuBarItemInfo] = [
+        ("com.apple.menuextra.now-playing", 1412, 17),
+        ("com.apple.menuextra.battery", 1445, 26),
+        ("com.apple.menuextra.wifi", 1487, 22),
+        ("com.apple.menuextra.controlcenter", 1525, 26),
+        ("com.apple.menuextra.clock", 1567, 141),
+    ].map { id, x, width in
+        MenuBarItemInfo.resolve(
+            ownIdentifier: nil,
+            ownFrame: CGRect(x: x, y: 0, width: width, height: 33),
+            children: [MenuBarItemInfo(identifier: id, frame: CGRect(x: x, y: 0, width: width, height: 33))]
+        )
+    }
+
+    @Test("MenuBarAgent 항목 5개에서 제어 센터는 x 1525 항목")
+    func pickFromMenuBarAgent() {
+        let picked = OSDGeometry.controlCenterItem(in: Self.menuBarAgentItems)
+        #expect(picked?.identifier == "com.apple.menuextra.controlcenter")
+        #expect(picked?.frame == CGRect(x: 1525, y: 0, width: 26, height: 33))
+    }
+
+    @Test("제어 센터 항목(1525, 0, 26, 33)이면 창 가운데 x 1538, 창 틀 x 1385.5")
+    func realItemPlacement() {
+        let ax = CGRect(x: 1525, y: 0, width: 26, height: 33)
+        let item = OSDGeometry.appKitFrame(fromAccessibilityFrame: ax, primaryScreenHeight: 1117)
+        let result = OSDGeometry.windowFrame(anchor: item, screenFrame: screen)
+        #expect(result.usedAnchor)
+        #expect(result.frame.midX == 1538)
+        #expect(result.frame.minX == 1385.5)
+        // 고정 위치(1385)와 0.5pt 차이
+        #expect(result.frame.minX - OSDGeometry.windowFrame(anchor: nil, screenFrame: screen).frame.minX == 0.5)
+    }
+}
+
+@Suite("메뉴바 항목 id·틀 고르기")
+struct MenuBarItemResolveTests {
+    let groupFrame = CGRect(x: 1525, y: 0, width: 26, height: 33)
+    let childFrame = CGRect(x: 1526, y: 2, width: 24, height: 29)
+
+    @Test("그룹 id가 없고 자식 id가 있으면 그 id와 그룹 틀")
+    func idFromChild() {
+        let child = MenuBarItemInfo(identifier: "com.apple.menuextra.controlcenter", frame: childFrame)
+        let result = MenuBarItemInfo.resolve(ownIdentifier: nil, ownFrame: groupFrame, children: [child])
+        #expect(result == MenuBarItemInfo(identifier: "com.apple.menuextra.controlcenter", frame: groupFrame))
+    }
+
+    @Test("그룹 id가 있으면 자식 id보다 먼저")
+    func ownIdFirst() {
+        let child = MenuBarItemInfo(identifier: "child", frame: childFrame)
+        let result = MenuBarItemInfo.resolve(ownIdentifier: "group", ownFrame: groupFrame, children: [child])
+        #expect(result == MenuBarItemInfo(identifier: "group", frame: groupFrame))
+    }
+
+    @Test("자식 여러 개면 id가 있는 첫 자식")
+    func firstChildWithID() {
+        let children = [
+            MenuBarItemInfo(identifier: nil, frame: .zero),
+            MenuBarItemInfo(identifier: "", frame: .zero),
+            MenuBarItemInfo(identifier: "first", frame: childFrame),
+            MenuBarItemInfo(identifier: "second", frame: .zero),
+        ]
+        let result = MenuBarItemInfo.resolve(ownIdentifier: "", ownFrame: groupFrame, children: children)
+        #expect(result.identifier == "first")
+    }
+
+    @Test("그룹 틀이 없으면 id를 준 자식의 틀")
+    func frameFromChild() {
+        let children = [
+            MenuBarItemInfo(identifier: nil, frame: .zero),
+            MenuBarItemInfo(identifier: "item", frame: childFrame),
+        ]
+        let result = MenuBarItemInfo.resolve(ownIdentifier: nil, ownFrame: nil, children: children)
+        #expect(result == MenuBarItemInfo(identifier: "item", frame: childFrame))
+    }
+
+    @Test("id가 어디에도 없으면 id nil, 틀은 그룹 것")
+    func noIdentifier() {
+        #expect(MenuBarItemInfo.resolve(ownIdentifier: nil, ownFrame: groupFrame, children: [])
+            == MenuBarItemInfo(identifier: nil, frame: groupFrame))
+        #expect(MenuBarItemInfo.resolve(ownIdentifier: nil, ownFrame: nil, children: [MenuBarItemInfo(identifier: nil, frame: childFrame)])
+            == MenuBarItemInfo(identifier: nil, frame: nil))
+    }
+
+    @Test("그룹이 id를 줬는데 그룹 틀이 없으면 틀 nil")
+    func ownIdWithoutFrame() {
+        let child = MenuBarItemInfo(identifier: "child", frame: childFrame)
+        #expect(MenuBarItemInfo.resolve(ownIdentifier: "group", ownFrame: nil, children: [child])
+            == MenuBarItemInfo(identifier: "group", frame: nil))
+    }
 }
 
 // MARK: - 테두리·막대 모양

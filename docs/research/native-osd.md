@@ -155,3 +155,5 @@ macOS 밝기 OSD와 **똑같이 생긴** 앱 OSD를 띄운다. 사용자가 다�
 ## 3절. 본 구현 (C2)
 
 본 구현은 공개 API만 쓴다(`Packages/AppIntegration/Sources/AppIntegration/OSD/`). `NSPanel` + `NSGlassEffectView` + `CAGradientLayer`로 그리고, 제어 센터 항목의 위치는 손쉬운 사용 API(ApplicationServices)로 읽는다. osd-lab의 비공개 기능(`_hasActiveAppearance`, `_cornerMask`, `CGSSetWindowBackgroundBlurRadius`)은 옮기지 않았다.
+
+메뉴바 시스템 항목은 macOS 27에서 `com.apple.MenuBarAgent`가 갖는다(`AXExtrasMenuBar` → `AXGroup` → `AXMenuBarItem`의 `AXIdentifier`). `com.apple.controlcenter` 앱은 값이 없다(AXError -25212). 틀은 그룹에 있고 id는 자식에 있으며, 제어 센터 그룹 틀은 x 1525, y 0, w 26, h 33(가운데 x 1538)이다. 진짜 OSD 창 기록의 가운데 1537.5와 0.5pt 차이다(2026-11-27, macOS 27.2.1).
