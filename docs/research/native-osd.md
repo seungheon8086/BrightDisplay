@@ -120,31 +120,38 @@ macOS 밝기 OSD와 **똑같이 생긴** 앱 OSD를 띄운다. 사용자가 다�
 7. `level 1.5`, `color #34C759` → 16칸 위 덧입힘을 보고 `note`
 8. `quit`. 기록 폴더 경로와 본 것을 보낸다
 
-### 2차 결과 (사용자 시험 뒤에 채운다)
+### 2차 결과 (사용자 시험, 2026-11-26)
+
+값의 출처는 `Claude outputs/issue-63-c2-decisions.md`(저장소 밖 작업 기록)와 사용자 시험이다. 눈으로 본 결과를 적었고, 숫자(compare 평균 차이 등)는 이 문서에 옮기지 않았다(기록 폴더 `~/bright-data/osd-lab/`, 저장소 밖).
 
 | 항목 | 본 것 |
 |---|---|
-| `activeLook` on/off 차이 | |
-| `cornerMask` on/off 차이 | |
-| `appearance` system/dark/light | |
-| `bar` segmented/continuous | |
-| `effectInteractive` on | |
-| `blur` 10, 20 | |
-| `glass`·`tint` 조합 | |
-| 가장 비슷한 조합(`glass-best`)과 영역 compare 숫자 | |
-| 어두움 모드 | |
-| 덧입힘(`level 1.5`, `color`) | |
-| `private-apis.md`의 "확인한 macOS" 채움 | |
+| `activeLook` on/off 차이 | 효과 없음 |
+| `cornerMask` on/off 차이 | 최적 조합에서는 끔 |
+| `appearance` system/dark/light | 진짜 OSD는 밝음 모드에서도 어두운 캡슐에 흰 아이콘이다. 기본은 dark. 진짜 OSD의 반사 테두리는 `appearance`를 바꿔도 살아나지 않아 **직접 그린다**(그라데이션 선) |
+| `bar` segmented/continuous | 진짜처럼 16칸(segmented). 칸 사이 1pt, 두께 4.5pt. osd-lab은 막대 오른쪽 여백이 18pt라 진짜보다 약 11pt 길었고, 2차 캡처에서 잰 값은 30.5pt다 |
+| `effectInteractive` on | 기록 없음 |
+| `blur` 10, 20 | 최적 조합에서는 끔 |
+| `glass`·`tint` 조합 | 최적: `clear` + 검정 알파 0.25(`#00000040`). 그림자는 가장자리에 검은 외곽선이 생겨 끔 |
+| 가장 비슷한 조합(`glass-best`)과 영역 compare 숫자 | 기록 없음. 캡슐 높이는 65 → **60**으로 줄여 맞췄다 |
+| 어두움 모드 | 기록 없음 |
+| 덧입힘(`level 1.5`, `color`) | 잘 작동한다 |
+| `private-apis.md`의 "확인한 macOS" 채움 | 하지 않음. 본 구현이 비공개 API를 쓰지 않는다 |
 
-### 결과 (사용자 시험 뒤에 채운다)
+### 결과 (사용자 시험, 2026-11-26)
 
 | 항목 | 본 것 |
 |---|---|
-| 진짜 OSD 틀(위치·크기)·레이어 | |
-| 보인 시간 | |
-| 제어 센터 항목 창과의 거리(OSD가 그 아래에 붙는지) | |
-| 밝음 모드: 마지막 compare 숫자, 눈으로 본 차이 | |
-| 어두움 모드: 마지막 compare 숫자, 눈으로 본 차이 | |
-| 투명도 줄이기: 마지막 compare 숫자 | |
-| 덧입힘(`level 1.5`, `color`) | |
-| 맞춘 값 위치 | `save light`, `save dark` 파일 |
+| 진짜 OSD 틀(위치·크기)·레이어 | 소유자 `MenuBarAgent`, 레이어 101, 창 틀 367×154(y 33, 화면 오른쪽에서 7pt), 보이는 캡슐 305×60(모서리 = 높이의 절반) |
+| 보인 시간 | 1.55초(나타남 0.1 + 머묾 1.15 + 사라짐 0.3은 우리가 나눈 값) |
+| 제어 센터 항목 창과의 거리(OSD가 그 아래에 붙는지) | 진짜 OSD는 **제어 센터 메뉴바 아이콘을 따라간다**. 시계 폭을 바꾸면 창 x가 1354 → 1346 → 1381로 움직이고 y 33·크기 367×154는 그대로다(`~/bright-data/osd-lab/20261126-222020`, `-222346`). 아이콘과 시계는 ⌘로 옮길 수 없다. 가운데가 아이콘 가운데와 같은지는 가설이고, 본 구현이 항목 틀을 로그로 남겨 확인한다 |
+| 밝음 모드: 마지막 compare 숫자, 눈으로 본 차이 | 기록 없음 |
+| 어두움 모드: 마지막 compare 숫자, 눈으로 본 차이 | 기록 없음 |
+| 투명도 줄이기: 마지막 compare 숫자 | 기록 없음. 본 구현은 투명도 줄이기에서 유리를 빼고 불투명 캡슐을 그린다 |
+| 덧입힘(`level 1.5`, `color`) | 잘 작동한다 |
+| 진짜 OSD의 칸 | Option+Shift에서 1/4칸씩 찬다(사용자 확인). 본 구현의 막대도 1/4칸 단위다 |
+| 맞춘 값 위치 | `save light`/`save dark` 파일 대신 본 구현의 기본값으로 옮겼다: `OSDGeometry`(크기·여백·위치), `OSDAppearance`(재질) |
+
+## 3절. 본 구현 (C2)
+
+본 구현은 공개 API만 쓴다(`Packages/AppIntegration/Sources/AppIntegration/OSD/`). `NSPanel` + `NSGlassEffectView` + `CAGradientLayer`로 그리고, 제어 센터 항목의 위치는 손쉬운 사용 API(ApplicationServices)로 읽는다. osd-lab의 비공개 기능(`_hasActiveAppearance`, `_cornerMask`, `CGSSetWindowBackgroundBlurRadius`)은 옮기지 않았다.
