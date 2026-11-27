@@ -2,23 +2,27 @@ import AppIntegration
 import AppKit
 import SwiftUI
 
-/// 메뉴바 메뉴. 위에서부터: 2색 슬라이더, 엔진 상태, HDR 표시, 최근 알림, 키 권한, 긴급 해제, 설정, 종료. (FR-1, FR-5, FR-6)
+/// 메뉴바 메뉴. 위에서부터: 2색 슬라이더, 엔진 상태, HDR 표시, 최근 알림, 키 권한, 긴급 해제, 설정…, 종료. (FR-1, FR-5, FR-6)
+/// N100과 자동 밝기 설정은 설정 창(일반 탭)으로 옮겼다. 여기에는 설정 창을 여는 버튼만 있다.
 /// 밝기 %는 숫자로 보이지 않는다.
 struct MenuView: View {
     let controller: BrightnessController
 
-    @State private var nitsText = ""
-    @State private var nitsIsNotANumber = false
+    /// 이 메뉴가 들어 있는 창(`MenuBarExtra`의 창). 설정 창·색 패널이 키 창이 되는 것을 "메뉴를 열었다"로 오해하지 않으려고 안다.
+    @State private var hostWindow: NSWindow?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("AlwaysBrightDisplay")
                 .font(.headline)
 
-            TwoToneSlider(value: Binding(
-                get: { controller.position },
-                set: { controller.menuSliderMoved(to: $0) }
-            ))
+            TwoToneSlider(
+                value: Binding(
+                    get: { controller.position },
+                    set: { controller.menuSliderMoved(to: $0) }
+                ),
+                boostColor: boostColor
+            )
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(MenuTexts.engineStatus(controller.engineStatus))
@@ -42,7 +46,8 @@ struct MenuView: View {
 
             Divider()
 
-            settingsSection
+            Button("설정…", action: openSettings)
+                .keyboardShortcut(",")
 
             Divider()
 
@@ -53,9 +58,12 @@ struct MenuView: View {
         }
         .padding()
         .frame(width: 300)
+        .background(HostWindowReader { hostWindow = $0 })
         .onAppear(perform: opened)
         // 메뉴 창이 다시 열릴 때(키 창이 될 때)도 알린다. 컨트롤러가 짧은 간격으로 거른다.
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
+        // 창을 아직 모르면(처음 몇 순간) 어느 창이든 받는다. 아는 뒤에는 이 메뉴 창만 받는다.
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { notification in
+            if let hostWindow, notification.object as? NSWindow !== hostWindow { return }
             controller.menuOpened()
         }
     }
@@ -85,51 +93,21 @@ struct MenuView: View {
 
     // MARK: - 설정
 
-    private var settingsSection: some View {
-        DisclosureGroup("설정") {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text("N100 (nit)")
-                    Spacer()
-                    TextField("500", text: $nitsText)
-                        .multilineTextAlignment(.trailing)
-                        .frame(width: 70)
-                        .onSubmit(commitNits)
-                }
-                .help("macOS 최대 밝기에서의 SDR 흰색 밝기입니다. 측정값이 아니라 예상값입니다.")
-                if nitsIsNotANumber {
-                    Text("숫자를 입력해 주세요").font(.caption).foregroundStyle(.red)
-                } else if let error = controller.nativeMaxNitsError {
-                    Text(MenuTexts.nativeMaxNitsError(error)).font(.caption).foregroundStyle(.red)
-                }
-
-                Toggle("macOS 자동 밝기를 따름", isOn: Binding(
-                    get: { controller.settings.followsSystemAutoBrightness },
-                    set: { controller.setFollowsSystemAutoBrightness($0) }
-                ))
-            }
-            .padding(.top, 6)
+    /// 슬라이더 오른쪽 절반(부스트 구간)의 색. 설정 창의 "메뉴 슬라이더에도 같은 색"을 따른다.
+    private var boostColor: Color {
+        switch controller.settings.osd.menuSliderBoostColor {
+        case .systemOrange: .orange
+        case .custom(let rgba): Color(rgba)
         }
+    }
+
+    /// 메뉴 창을 닫고 설정 창을 연다. 메뉴 창을 아직 모르면 키 창(버튼을 누른 순간에는 메뉴 창이다)을 닫는다.
+    private func openSettings() {
+        (hostWindow ?? NSApp.keyWindow)?.close()
+        SettingsWindowController.shared.show()
     }
 
     private func opened() {
-        nitsText = Self.format(controller.settings.nativeMaxNits)
-        nitsIsNotANumber = false
         controller.menuOpened()
-    }
-
-    private func commitNits() {
-        guard let value = Double(nitsText.trimmingCharacters(in: .whitespaces)) else {
-            nitsIsNotANumber = true
-            return
-        }
-        nitsIsNotANumber = false
-        if controller.setNativeMaxNits(value) {
-            nitsText = Self.format(value)
-        }
-    }
-
-    private static func format(_ value: Double) -> String {
-        String(format: "%g", value)
     }
 }

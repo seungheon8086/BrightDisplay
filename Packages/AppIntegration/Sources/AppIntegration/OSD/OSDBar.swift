@@ -34,4 +34,6 @@ public protocol OSDPresenting: AnyObject {
     func show(_ bar: OSDBar)
     /// 곧바로 숨긴다(페이드 없음).
     func hide()
+    /// 재질·색·접근성·표시 위치 설정을 바꾼다. 보이는 중이면 바로 반영된다. 밝기와 상태 머신은 건드리지 않는다.
+    func apply(_ appearance: OSDAppearance)
 }

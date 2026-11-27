@@ -8,23 +8,33 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var nativeMaxNits: Double
     /// "macOS 자동 밝기를 따름" (FR-7). false면 자동 밝기가 켜진 동안 부스트하지 않는다.
     public var followsSystemAutoBrightness: Bool
+    /// OSD 재질·색·접근성·표시 위치 (#63 C2). 설정 창의 OSD 탭이 바꾼다.
+    public var osd: OSDAppearance
 
     public static let defaultNativeMaxNits: Double = 500
 
-    public init(nativeMaxNits: Double = AppSettings.defaultNativeMaxNits, followsSystemAutoBrightness: Bool = false) {
+    public init(
+        nativeMaxNits: Double = AppSettings.defaultNativeMaxNits,
+        followsSystemAutoBrightness: Bool = false,
+        osd: OSDAppearance = OSDAppearance()
+    ) {
         self.nativeMaxNits = nativeMaxNits
         self.followsSystemAutoBrightness = followsSystemAutoBrightness
+        self.osd = osd
     }
 
     private enum CodingKeys: String, CodingKey {
         case nativeMaxNits
         case followsSystemAutoBrightness
+        case osd
     }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         nativeMaxNits = try container.decodeIfPresent(Double.self, forKey: .nativeMaxNits) ?? Self.defaultNativeMaxNits
         followsSystemAutoBrightness = try container.decodeIfPresent(Bool.self, forKey: .followsSystemAutoBrightness) ?? false
+        // `osd`가 없거나 객체가 아니면 기본값. 안의 키 하나가 틀린 경우는 `OSDAppearance`가 그 키만 기본값으로 읽는다.
+        osd = (try? container.decodeIfPresent(OSDAppearance.self, forKey: .osd)) ?? OSDAppearance()
     }
 }
 

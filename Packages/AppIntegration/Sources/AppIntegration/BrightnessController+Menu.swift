@@ -72,11 +72,10 @@ extension BrightnessController {
     private func applySettings(_ updated: AppSettings, n100: NativeMaxNits) {
         guard !isShuttingDown else { return }
         settings = updated
-        do {
-            try settingsStore.save(updated)
-        } catch {
-            AppLog.settings.error("설정을 저장하지 못함: \(String(describing: error), privacy: .public)")
-        }
+        // 미뤄 둔 OSD 설정 저장이 있어도 `updated`에 이미 들어 있어 함께 저장된다.
+        osdSaveWork?.cancel()
+        osdSaveWork = nil
+        persistSettings()
         AppLog.settings.notice("설정을 바꿈: N100 \(updated.nativeMaxNits, privacy: .public), 따름 \(updated.followsSystemAutoBrightness, privacy: .public)")
 
         // 1. 부스트를 끈다. 옛 엔진은 되돌리기 흔들기가 끝날 때까지 붙잡아 둔다.
@@ -109,6 +108,50 @@ extension BrightnessController {
 
         // 3. probe
         warmUp(.settingsChanged, force: true)
+    }
+}
+
+// MARK: - OSD 설정 (#63 C2)
+
+extension BrightnessController {
+    /// OSD 재질·색·접근성·표시 위치를 바꾼다. 같은 값이면 아무것도 하지 않는다.
+    ///
+    /// 바꾼 값은 곧바로 OSD에 넘기고, 파일 저장은 마지막 변경 뒤 0.3초로 미룬다(슬라이더를 끄는 동안 계속 불리므로).
+    /// 엔진을 끄거나 상태 머신을 새로 만들지 않는다. N100·자동 밝기용 `applySettings`와 다른 길이다.
+    /// 종료 중이면 무시한다.
+    public func setOSDAppearance(_ appearance: OSDAppearance) {
+        guard !isShuttingDown, appearance != settings.osd else { return }
+        settings.osd = appearance
+        osd.apply(appearance)
+        osdSaveWork?.cancel()
+        osdSaveWork = scheduler.schedule(after: Self.osdSaveDelay) { [weak self] in
+            self?.osdSaveWork = nil
+            self?.persistSettings()
+        }
+    }
+
+    /// 설정을 바꾸는 중에 OSD가 어떻게 보이는지 진짜 자리에 띄운다. 위치 1.5의 막대(기본 16칸 + 덧입힘 8칸)다.
+    /// 밝기·슬라이더·엔진은 건드리지 않는다. 이미 보이는 중이면 막대만 그대로 두고 사라지는 시각을 다시 센다.
+    public func previewOSD() {
+        guard !isShuttingDown else { return }
+        osd.show(OSDBar(position: 1.5))
+    }
+
+    /// 미뤄 둔 OSD 설정 저장이 있으면 지금 저장한다. 종료 때 부른다.
+    func flushPendingOSDSave() {
+        guard let work = osdSaveWork else { return }
+        work.cancel()
+        osdSaveWork = nil
+        persistSettings()
+    }
+
+    /// 지금 `settings`를 파일에 쓴다. 실패해도 로그만 남기고 계속한다.
+    func persistSettings() {
+        do {
+            try settingsStore.save(settings)
+        } catch {
+            AppLog.settings.error("설정을 저장하지 못함: \(String(describing: error), privacy: .public)")
+        }
     }
 }
 

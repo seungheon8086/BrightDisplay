@@ -97,6 +97,8 @@ public final class BrightnessController {
     @ObservationIgnored var sleepReasons = SleepReasons()
 
     @ObservationIgnored var noticeWork: (any ScheduledWork)?
+    /// 미뤄 둔 OSD 설정 저장. nil이면 저장할 것이 밀려 있지 않다.
+    @ObservationIgnored var osdSaveWork: (any ScheduledWork)?
     @ObservationIgnored var lastBlockerNoticeAt: ContinuousClock.Instant?
 
     /// 시작 때 크래시 표식이 있었고 아직 되돌리지 못했다 (Q13)
@@ -110,6 +112,8 @@ public final class BrightnessController {
     static let blockerNoticeInterval: Duration = .seconds(2)
     /// 알림 때문에 메뉴바 아이콘이 바뀌는 시간 (Q15)
     static let noticeFlashDuration: Duration = .seconds(3)
+    /// OSD 설정은 슬라이더를 끄는 동안 초당 수십 번 바뀐다. 마지막 변경 뒤 이 시간이 지나면 한 번만 저장한다. 종료 때는 바로 저장한다.
+    static let osdSaveDelay: Duration = .milliseconds(300)
     /// `probe()`를 이 간격 안에 또 부르지 않는다. 엔진이 읽은 `DisplayBrightnessCap`은 3초 동안 쓰이므로 그 안쪽의 짧은 값이다.
     static let warmUpMinInterval: Duration = .seconds(1)
     /// 종료 때 엔진 예약이 끝나기를 기다리는 최대 시간과 확인 간격 (Q12-2)
@@ -198,6 +202,8 @@ public final class BrightnessController {
         self.statusReader = statusReader
         self.scheduler = scheduler
         self.osd = osd
+        // 저장된 OSD 설정을 OSD에 한 번 넘긴다.
+        osd.apply(loaded.osd)
         self.settingsStore = settingsStore
         self.crashMarker = crashMarker
         self.isAccessibilityTrusted = isAccessibilityTrusted

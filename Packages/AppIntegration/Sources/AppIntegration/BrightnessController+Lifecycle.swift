@@ -77,6 +77,7 @@ extension BrightnessController {
         let began = scheduler.now()
         AppLog.shutdown.notice("종료 시작")
         osd.hide()
+        flushPendingOSDSave()
 
         probeTask?.cancel()
         wakeTask?.cancel()

@@ -2,7 +2,7 @@ import AppKit
 import CoreGraphics
 
 /// 실제 OSD. `NSPanel` 창 하나를 만들어 다시 쓰고, 위치·모양·나타남과 사라짐을 맡는다. (#63 C2)
-/// 공개 API만 쓴다(P3). 설정 창과 설정 저장은 PR 3이고, 여기서는 `appearance` 속성만 열어 둔다.
+/// 공개 API만 쓴다(P3). 설정 값은 컨트롤러가 `apply(_:)`로 넘긴다. 설정 창과 저장은 앱·컨트롤러 쪽이다.
 @MainActor
 public final class BrightnessOSD: OSDPresenting {
     /// 바꾸면 보이는 중이면 바로 반영된다.
@@ -76,6 +76,10 @@ public final class BrightnessOSD: OSDPresenting {
 
     public func hide() {
         sequencer.hide()
+    }
+
+    public func apply(_ appearance: OSDAppearance) {
+        self.appearance = appearance
     }
 
     // MARK: - 모양

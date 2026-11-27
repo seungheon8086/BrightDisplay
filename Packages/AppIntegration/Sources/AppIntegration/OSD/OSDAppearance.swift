@@ -30,7 +30,7 @@ public struct OSDRGBA: Equatable, Sendable {
     }
 }
 
-/// OSD 재질·색·접근성·표시 위치 설정. 설정 창(PR 3)이 바꾸고 `BrightnessOSD.appearance`로 넘긴다. (#63 Q7–Q9)
+/// OSD 재질·색·접근성·표시 위치 설정. 설정 창이 `BrightnessController.setOSDAppearance(_:)`로 바꾸고, 컨트롤러가 OSD에 넘긴다. (#63 Q7–Q9)
 ///
 /// 저장은 JSON이다. 없는 키는 기본값, 읽을 수 없는 값은 그 키만 기본값이다. 범위 밖 숫자는 범위로 자르고 로그를 남긴다.
 /// 크기·모서리·위치·아이콘·16칸·보이는 시간은 설정이 아니다(FR-4).
@@ -88,7 +88,7 @@ public struct OSDAppearance: Codable, Equatable, Sendable {
     public var followsReduceMotion: Bool
     /// `#RRGGBBAA`. 부스트 덧입힘 색
     public var boostColor: String
-    /// 메뉴 슬라이더에도 같은 색을 쓴다(PR 3에서 쓴다)
+    /// 메뉴 슬라이더에도 같은 색을 쓴다(`menuSliderBoostColor`)
     public var menuSliderUsesBoostColor: Bool
     public var screen: Screen
     public var showsOverFullScreen: Bool

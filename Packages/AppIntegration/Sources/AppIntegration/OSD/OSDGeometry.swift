@@ -50,7 +50,7 @@ enum OSDGeometry {
     /// 캡슐 오른쪽 끝 1717에서 멈췄다. 화면 폭 1728 − 1717 = 11pt.
     /// 왼쪽 여백은 진짜 기록이 없다. 좌우 대칭이라고 본 추론이다.
     static let screenEdgeInset: CGFloat = 11
-    /// 제어 센터 항목으로 보는 `AXIdentifier`. 기대한 값이고 확인하지 못했다.
+    /// 제어 센터 항목으로 보는 `AXIdentifier`의 일부. 확인함: `com.apple.menuextra.controlcenter`(2026-11-27, #69)
     static let controlCenterIdentifierKeyword = "controlcenter"
 
     /// 막대의 틀(캡슐 안, 왼쪽 아래 원점). 세로 가운데.
