@@ -169,15 +169,17 @@ public final class BrightnessOSD: OSDPresenting {
 
         func setBar(_ bar: OSDBar) { owner?.window.setBar(bar) }
 
-        func appear(fade: Duration) {
+        func appear(animated: Bool, fromCurrent: Bool) {
             guard let owner else { return }
-            owner.applyLook()
-            owner.placeWindow()
-            owner.window.appear(fade: fade)
+            // 사라지는 중이던 창에서 이어 나타날 때는 이미 모양과 위치가 정해져 있다.
+            if !fromCurrent {
+                owner.applyLook()
+                owner.placeWindow()
+            }
+            owner.window.appear(animated: animated, fromCurrent: fromCurrent)
         }
 
-        func reopaque() { owner?.window.reopaque() }
-        func disappear(fade: Duration) { owner?.window.disappear(fade: fade) }
+        func disappear(animated: Bool) { owner?.window.disappear(animated: animated) }
         func orderOut() { owner?.window.hideNow() }
     }
 }

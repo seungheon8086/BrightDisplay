@@ -1,22 +1,23 @@
 import Foundation
 
-/// OSD가 나타나고 사라지는 흐름. 창이나 시계 없이 계산만 한다. (#63 Q5)
+/// OSD가 나타나고 사라지는 흐름. 창이나 시계 없이 계산만 한다. (#63 Q5, #78)
 ///
-/// 숨음 → 나타나는 중 → 보임 → 사라지는 중 → 숨음. 마지막 `show`에서 `totalDuration`(1.55초) 뒤에 사라짐이 끝난다
-/// (0.1초 나타남, 1.15초 머묾, 0.3초 사라짐). 연속 `show`는 창을 한 번만 나타내고 사라질 시각만 다시 센다.
+/// 숨음 → 기다림 → 나타나는 중 → 보임 → 사라지는 중 → 숨음. `show`에서 `appearDelay` 뒤에 나타나기 시작하고,
+/// 마지막 `show`에서 `hold` 뒤에 사라지기 시작해 `disappearDuration` 뒤에 창을 내린다.
+/// 연속 `show`는 창을 한 번만 나타내고 사라질 시각만 다시 센다. 사라지는 중의 `show`는 지금 값에서 나타남을 다시 한다.
 /// 하는 일은 `Effect`로 돌려주고, 실제로 창을 바꾸고 타이머를 맞추는 것은 `OSDSequencer`가 한다.
 struct OSDPhaseMachine: Equatable {
-    enum Phase: Equatable { case hidden, fadingIn, visible, fadingOut }
+    enum Phase: Equatable { case hidden, waiting, appearing, visible, disappearing }
 
     /// 이름 있는 타이머. 같은 이름의 타이머는 하나뿐이다.
-    enum Timer: Equatable, Hashable { case fadeInEnd, fadeOutStart, fadeOutEnd }
+    enum Timer: Equatable, Hashable { case appearStart, appearEnd, disappearStart, disappearEnd }
 
     enum Effect: Equatable {
-        /// 위치를 정하고, 막대를 그리고, 투명하게 앞으로 가져와 `fade` 동안 불투명해진다(0이면 바로)
-        case appear(fade: Duration)
-        /// 사라지는 중이던 창을 곧바로 다시 불투명하게
-        case reopaque
-        case disappear(fade: Duration)
+        /// 위치를 정하고, 막대를 그리고, 앞으로 가져와 나타나기 시작한다.
+        /// `animated`가 거짓이면 곧바로 다 보인다. `fromCurrent`가 참이면 사라지는 중이던 창의 지금 값에서 이어 나타난다.
+        case appear(animated: Bool, fromCurrent: Bool)
+        /// `animated`가 거짓이면 창은 그대로 두고(내리는 것은 `orderOut`), 참이면 사라지는 애니메이션을 시작한다.
+        case disappear(animated: Bool)
         case orderOut
         case start(Timer, after: Duration)
         case cancel(Timer)
@@ -24,16 +25,33 @@ struct OSDPhaseMachine: Equatable {
     }
 
     struct Timing: Equatable {
-        var fadeIn: Duration
-        var fadeOut: Duration
+        /// 나타남·사라짐을 애니메이션으로 하는가(거짓이면 곧바로)
+        var animates: Bool
+        /// `show` → 나타남 시작
+        var appearDelay: Duration
+        var appearDuration: Duration
+        /// 마지막 `show` → 사라짐 시작
+        var hold: Duration
+        /// 사라짐 시작 → 창 내림
+        var disappearDuration: Duration
 
-        static let totalDuration: Duration = .milliseconds(1550)
-        static let animated = Timing(fadeIn: .milliseconds(100), fadeOut: .milliseconds(300))
-        /// 동작 줄이기: 페이드 없이 바로 나타나고 사라진다. 보이는 시간은 그대로다.
-        static let instant = Timing(fadeIn: .zero, fadeOut: .zero)
-
-        /// 마지막 `show`에서 사라짐이 시작될 때까지
-        var holdEnd: Duration { Self.totalDuration - fadeOut }
+        /// 진짜 OSD를 잰 값(`anim-results-1.md`)에 시각을 재측정(`anim-results-2.md`)으로 맞춘 값. 앱의 `show()`는 키 눌림 뒤 약 25ms에 불린다.
+        static let animated = Timing(
+            animates: true,
+            appearDelay: .milliseconds(80),
+            appearDuration: .milliseconds(OSDAnimationCurve.appearOpacityEnd),
+            hold: .milliseconds(1135),
+            disappearDuration: .milliseconds(450)
+        )
+        /// 동작 줄이기: 지연·머묾은 같고, 나타남·사라짐은 곧바로다.
+        /// 창은 애니메이션 투명도가 0.5를 지나는 때(사라짐 시작 뒤 80ms)에 내린다.
+        static let instant = Timing(
+            animates: false,
+            appearDelay: .milliseconds(80),
+            appearDuration: .zero,
+            hold: .milliseconds(1135),
+            disappearDuration: .milliseconds(80)
+        )
     }
 
     private(set) var phase: Phase = .hidden
@@ -43,37 +61,38 @@ struct OSDPhaseMachine: Equatable {
         self.timing = timing
         switch phase {
         case .hidden:
-            var effects: [Effect] = [.appear(fade: timing.fadeIn)]
-            if timing.fadeIn > .zero {
-                phase = .fadingIn
-                effects.append(.start(.fadeInEnd, after: timing.fadeIn))
-            } else {
-                phase = .visible
-            }
-            effects.append(.start(.fadeOutStart, after: timing.holdEnd))
+            phase = .waiting
+            return [.start(.appearStart, after: timing.appearDelay), .start(.disappearStart, after: timing.hold)]
+        case .waiting, .appearing, .visible:
+            return [.start(.disappearStart, after: timing.hold)]
+        case .disappearing:
+            var effects: [Effect] = [.cancel(.disappearEnd), .appear(animated: timing.animates, fromCurrent: true)]
+            effects += beginAppearing()
+            effects.append(.start(.disappearStart, after: timing.hold))
             return effects
-        case .fadingIn, .visible:
-            return [.start(.fadeOutStart, after: timing.holdEnd)]
-        case .fadingOut:
-            phase = .visible
-            return [.cancel(.fadeOutEnd), .reopaque, .start(.fadeOutStart, after: timing.holdEnd)]
         }
     }
 
     mutating func fire(_ timer: Timer) -> [Effect] {
         switch (timer, phase) {
-        case (.fadeInEnd, .fadingIn):
+        case (.appearStart, .waiting):
+            return [.appear(animated: timing.animates, fromCurrent: false)] + beginAppearing()
+        case (.appearEnd, .appearing):
             phase = .visible
             return []
-        case (.fadeOutStart, .fadingIn), (.fadeOutStart, .visible):
-            let cancelFadeIn: [Effect] = phase == .fadingIn ? [.cancel(.fadeInEnd)] : []
-            guard timing.fadeOut > .zero else {
+        case (.disappearStart, .waiting):
+            // 나타나기도 전에 사라질 때가 된 경우(지연이 머묾보다 긴 설정). 창을 띄우지 않고 끝낸다.
+            phase = .hidden
+            return [.cancel(.appearStart)]
+        case (.disappearStart, .appearing), (.disappearStart, .visible):
+            let cancelAppearEnd: [Effect] = phase == .appearing ? [.cancel(.appearEnd)] : []
+            guard timing.disappearDuration > .zero else {
                 phase = .hidden
-                return cancelFadeIn + [.orderOut]
+                return cancelAppearEnd + [.orderOut]
             }
-            phase = .fadingOut
-            return cancelFadeIn + [.disappear(fade: timing.fadeOut), .start(.fadeOutEnd, after: timing.fadeOut)]
-        case (.fadeOutEnd, .fadingOut):
+            phase = .disappearing
+            return cancelAppearEnd + [.disappear(animated: timing.animates), .start(.disappearEnd, after: timing.disappearDuration)]
+        case (.disappearEnd, .disappearing):
             phase = .hidden
             return [.orderOut]
         default:
@@ -82,11 +101,28 @@ struct OSDPhaseMachine: Equatable {
         }
     }
 
-    /// 곧바로 숨긴다. 이미 숨어 있으면 할 일이 없다.
+    /// 곧바로 숨긴다. 이미 숨어 있으면 할 일이 없다. 기다리는 중이면 창을 띄우지 않고 끝낸다.
     mutating func hide() -> [Effect] {
-        guard phase != .hidden else { return [] }
-        phase = .hidden
-        return [.cancelAll, .orderOut]
+        switch phase {
+        case .hidden:
+            return []
+        case .waiting:
+            phase = .hidden
+            return [.cancelAll]
+        case .appearing, .visible, .disappearing:
+            phase = .hidden
+            return [.cancelAll, .orderOut]
+        }
+    }
+
+    /// 나타나는 중으로 들어간다. 애니메이션이 없으면 곧바로 보임이다.
+    private mutating func beginAppearing() -> [Effect] {
+        guard timing.appearDuration > .zero else {
+            phase = .visible
+            return []
+        }
+        phase = .appearing
+        return [.start(.appearEnd, after: timing.appearDuration)]
     }
 }
 
@@ -94,10 +130,10 @@ struct OSDPhaseMachine: Equatable {
 @MainActor
 protocol OSDSurface: AnyObject {
     func setBar(_ bar: OSDBar)
-    /// 위치를 정하고 앞으로 가져온다. `fade`가 0이면 바로 불투명, 아니면 그 시간 동안 불투명해진다.
-    func appear(fade: Duration)
-    func reopaque()
-    func disappear(fade: Duration)
+    /// 위치를 정하고 앞으로 가져와 나타난다. `animated`가 거짓이면 곧바로 다 보인다.
+    /// `fromCurrent`가 참이면 사라지는 중이던 창의 지금 값에서 이어 나타난다(위치는 다시 정하지 않는다).
+    func appear(animated: Bool, fromCurrent: Bool)
+    func disappear(animated: Bool)
     func orderOut()
 }
 
@@ -131,9 +167,8 @@ final class OSDSequencer {
     private func perform(_ effects: [OSDPhaseMachine.Effect]) {
         for effect in effects {
             switch effect {
-            case .appear(let fade): surface.appear(fade: fade)
-            case .reopaque: surface.reopaque()
-            case .disappear(let fade): surface.disappear(fade: fade)
+            case .appear(let animated, let fromCurrent): surface.appear(animated: animated, fromCurrent: fromCurrent)
+            case .disappear(let animated): surface.disappear(animated: animated)
             case .orderOut: surface.orderOut()
             case .start(let timer, let delay):
                 timers[timer]?.cancel()
