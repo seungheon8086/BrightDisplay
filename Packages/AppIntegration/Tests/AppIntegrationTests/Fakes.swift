@@ -16,6 +16,7 @@ final class CallLog {
 final class FakeSlider: SliderAccess {
     var value: Float
     var getFails = false
+    var setFails = false
     var ignoresSet = false
     private(set) var sets: [Float] = []
     private let log: CallLog?
@@ -35,6 +36,7 @@ final class FakeSlider: SliderAccess {
     func set(_ newValue: Float) throws(SliderError) {
         sets.append(newValue)
         log?.add("slider.set(\(newValue))")
+        if setFails { throw .callFailed(symbol: "DisplayServicesSetBrightness", status: -1) }
         if !ignoresSet { value = newValue }
     }
 }

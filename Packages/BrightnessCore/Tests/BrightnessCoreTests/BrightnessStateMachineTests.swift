@@ -126,6 +126,70 @@ struct BrightnessStateMachineTests {
         #expect(actions == [.resetBoost, .showOSD(position: 1.0), .notify(.autoBrightnessOn)])
     }
 
+    // MARK: - 쓴 슬라이더 값 기억 (#58)
+
+    /// 잠자기와 깨기를 차례로 처리하고 깨기의 할 일을 돌려준다.
+    private func sleepAndWake(_ m: inout BrightnessStateMachine) -> (sleep: [BrightnessAction], wake: [BrightnessAction]) {
+        let sleep = m.handle(.willSleep)
+        let wake = m.handle(.didWake)
+        return (sleep, wake)
+    }
+
+    @Test("일반 0.5에서 메뉴로 부스트에 들어가고 잠자기·깨기 → 부스트로 깬다 (#58)")
+    func wakesBoostAfterEnteringFromBelow() throws {
+        var m = try machine(at: 0.5)
+        _ = m.handle(.menuSliderMoved(to: 1.8))
+        let result = sleepAndWake(&m)
+        #expect(m.state == .boosting(position: 1.8, hdrYielding: false))
+        #expect(result.wake == [.applyBoost(nits: boostFactor(at: 1.8, n100: try NativeMaxNits(500)) * 500)])
+    }
+
+    @Test("부스트에서 1.0 아래로 내려가 잠자기·깨기 → 일반으로 깬다 (#58)")
+    func wakesNormalAfterLeavingBoost() throws {
+        var m = try machine(at: 1.5)
+        let move = m.handle(.menuSliderMoved(to: 0.7))
+        #expect(move == [.resetBoost, .setSystemBrightness(0.7)])
+        let result = sleepAndWake(&m)
+        #expect(result.sleep.isEmpty)
+        #expect(result.wake.isEmpty)
+        #expect(m.state == .normal(position: 0.7))
+    }
+
+    @Test("부스트 → 1.0 아래 → 다시 부스트 뒤 잠자기·깨기 → 부스트로 깬다 (#58)")
+    func wakesBoostAfterReentering() throws {
+        var m = try machine(at: 0.5)
+        _ = m.handle(.menuSliderMoved(to: 1.5))
+        _ = m.handle(.menuSliderMoved(to: 0.7))
+        _ = m.handle(.menuSliderMoved(to: 1.5))
+        _ = sleepAndWake(&m)
+        #expect(m.state == .boosting(position: 1.5, hdrYielding: false))
+    }
+
+    @Test("막힘 자리에서 1.0으로 쓴 값을 기억한다 (#58)")
+    func remembersWriteWhenBlocked() throws {
+        var m = try machine(at: 0.5, autoBrightnessOn: true)
+        let blocked = m.handle(.menuSliderMoved(to: 1.5))
+        #expect(blocked == [.setSystemBrightness(1.0), .notify(.autoBrightnessOn)])
+        #expect(m.state == .normal(position: 1.0))
+        _ = m.handle(.autoBrightnessChanged(isOn: false))
+        _ = m.handle(.key(.up, fine: false))
+        _ = sleepAndWake(&m)
+        #expect(m.state == .boosting(position: 1.0625, hdrYielding: false))
+    }
+
+    @Test("HDR 물러남 중 들은 슬라이더 값이 남아도, 이후 부스트에 들어가면 1.0으로 본다 (#58)")
+    func enteringBoostOverwritesStaleSystemBrightness() throws {
+        var m = try machine(at: 1.5)
+        _ = m.handle(.engineYieldedToHDR)
+        _ = m.handle(.systemBrightnessChanged(to: 0.8))
+        #expect(m.state == .boosting(position: 1.5, hdrYielding: true))
+        _ = m.handle(.autoBrightnessChanged(isOn: true))
+        _ = m.handle(.autoBrightnessChanged(isOn: false))
+        _ = m.handle(.key(.up, fine: false))
+        _ = sleepAndWake(&m)
+        #expect(m.state == .boosting(position: 1.0625, hdrYielding: false))
+    }
+
     // MARK: - Q7 범위 밖 입력
 
     @Test("Q7: NaN 사건은 무시하고, 범위 밖은 끝값으로 맞춘다")

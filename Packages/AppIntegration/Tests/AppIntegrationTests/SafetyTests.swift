@@ -238,6 +238,32 @@ struct SafetyTests {
         #expect(h.controller.state == .boosting(position: 1.5, hdrYielding: false))
     }
 
+    @Test("슬라이더 쓰기가 실패하면 1초 뒤 일반으로 돌아가고 apply는 부르지 않는다 (#58)")
+    func sliderWriteFailureEndsAsNormal() async {
+        let h = Harness(slider: 0.5, sliderSetFails: true)
+        await h.start()
+        h.controller.menuSliderMoved(to: 1.5)
+        h.advance(.milliseconds(1500))
+        #expect(h.controller.state == .normal(position: 0.5))
+        #expect(h.engine.applied.isEmpty)
+        #expect(h.engine.count(.reset) >= 1)
+    }
+
+    @Test("슬라이더 쓰기 실패 뒤 1초 전에 잠자고 깨도, 깨는 apply가 실패하면 일반으로 돌아간다 (#58)")
+    func sliderWriteFailureThenSleepWake() async {
+        let h = Harness(slider: 0.5, sliderSetFails: true)
+        await h.start()
+        h.controller.menuSliderMoved(to: 1.5)
+        h.advance(.milliseconds(200))
+        h.controller.handle(.willSleep)
+        h.engine.applyError = .unavailable(.sliderNotAtTop)
+        let resetsBeforeWake = h.engine.count(.reset)
+        h.controller.handle(.didWake)
+        await h.controller.wakeTask?.value
+        #expect(h.controller.state == .normal(position: 0.5))
+        #expect(h.engine.count(.reset) > resetsBeforeWake)
+    }
+
     @Test("종료가 시작되면 잠자기 알림을 무시한다")
     func sleepAfterShutdown() async {
         let h = Harness(slider: 1.0)

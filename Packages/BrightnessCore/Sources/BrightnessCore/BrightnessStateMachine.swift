@@ -21,7 +21,8 @@ public struct BrightnessStateMachine: Sendable {
     public private(set) var autoBrightnessOn: Bool
     /// 엔진을 쓸 수 있는지(마지막으로 들은 값)
     public private(set) var engineAvailable: Bool
-    /// 마지막으로 들은 macOS 슬라이더 값(0.0–1.0). 일시 정지 뒤 깨어날 때 본다 (Q5-2).
+    /// 마지막으로 들었거나 상태 머신이 쓰라고 낸 macOS 슬라이더 값(0.0–1.0). 부스트로 들어가면 1.0이다.
+    /// 일시 정지 뒤 깨어날 때 본다 (Q5-2, #58).
     private var systemBrightness: Double
 
     /// - Parameter systemBrightness: 시작할 때의 macOS 슬라이더 값. 부스트 없이 이 위치에서 시작한다 (FR-8, Q3-4).
@@ -112,17 +113,24 @@ public struct BrightnessStateMachine: Sendable {
             if !wasBoosting, let blocker = boostBlocker {
                 reached = 1.0
                 if current != 1.0 { actions.append(.setSystemBrightness(1.0)) }
+                systemBrightness = 1.0  // 쓰든 안 쓰든 슬라이더는 1.0이다 (#58)
                 setNormal(1.0)
                 if showsOSD { actions.append(.showOSD(position: 1.0)) }
                 actions.append(.notify(blocker))
                 return actions
             }
-            if !wasBoosting, current != 1.0 { actions.append(.setSystemBrightness(1.0)) }
+            if !wasBoosting {
+                if current != 1.0 { actions.append(.setSystemBrightness(1.0)) }
+                systemBrightness = 1.0  // 일반 → 부스트: 슬라이더는 1.0에 있다 (#58)
+            }
             if !wasBoosting || target != current { actions.append(.applyBoost(nits: nits(at: target))) }
             state = .boosting(position: target, hdrYielding: hdrYielding)
         } else {
             if wasBoosting { actions.append(.resetBoost) }
-            if target != (wasBoosting ? 1.0 : current) { actions.append(.setSystemBrightness(target)) }
+            if target != (wasBoosting ? 1.0 : current) {
+                actions.append(.setSystemBrightness(target))
+                systemBrightness = target  // 쓰라고 낸 값을 기억한다 (#58)
+            }
             setNormal(target)
         }
         if showsOSD { actions.append(.showOSD(position: reached)) }
