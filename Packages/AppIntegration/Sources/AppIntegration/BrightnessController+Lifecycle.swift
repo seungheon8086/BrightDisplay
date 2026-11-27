@@ -2,7 +2,7 @@ import BrightnessCore
 import Foundation
 import SystemBridge
 
-/// 잠자기·잠금, 긴급 해제, 종료 (R6 C1 Q11, Q12)
+/// 잠자기·잠금, 긴급 해제, 종료 (R6 C1 Q11, Q12). 깨어날 때 슬라이더를 다시 읽어 넣는다 (#82).
 extension BrightnessController {
     // MARK: - 긴급 해제 (FR-8, P5)
 
@@ -50,7 +50,11 @@ extension BrightnessController {
         }
     }
 
-    /// 모든 이유가 풀렸다. 디스플레이가 바뀌었을 수 있으니 먼저 `probe()`를 한 번 하고 `didWake`를 넣는다.
+    /// 모든 이유가 풀렸다. 먼저 `probe()`를 한 번 하고, 부스트 중 잠들었다면 슬라이더를 다시 읽어 넣은 뒤 `didWake`를 넣는다 (#82).
+    ///
+    /// 일시 정지 중에는 슬라이더 값이 상태 머신에 들어가지 않는다. 그 사이 사용자가 밝기 키로 슬라이더를 내렸다면
+    /// `didWake`가 부스트를 되살려 `apply`와 `reset`이 한 번씩 헛돌 수 있으니, 깨기 직전에 읽은 값을 먼저 넣는다.
+    /// 상태 머신은 `paused`에서 값을 기억만 하고, 이어지는 `didWake`가 그 값을 본다.
     private func wake() {
         wakeTask?.cancel()
         wakeTask = Task { [weak self] in
@@ -62,8 +66,27 @@ extension BrightnessController {
             }
             // 기다리는 동안 다시 잠들었거나 종료가 시작됐다면 깨우지 않는다.
             guard !Task.isCancelled, !isShuttingDown, sleepReasons.isEmpty else { return }
+            rereadSliderOnWake()
             send(.didWake)
         }
+    }
+
+    /// 일시 정지 상태로 깨어날 때만 macOS 슬라이더를 읽어 상태 머신에 넣는다 (#82).
+    /// 엔진이 예약한 일이 남아 있거나(잠들 때 시작한 흔들기) 읽지 못하면 넣지 않는다.
+    private func rereadSliderOnWake() {
+        guard machine.state.isPaused else { return }
+        let pending = pendingEngineWork
+        if pending > 0 {
+            AppLog.sleep.notice("깨어날 때 엔진이 슬라이더를 흔드는 중이라 읽지 않음 (예약 \(pending, privacy: .public)개)")
+            return
+        }
+        guard let read = runner.currentSliderValue() else {
+            AppLog.sleep.notice("깨어날 때 슬라이더를 읽지 못함")
+            return
+        }
+        let value = EventTranslation.wakeSliderValue(read)
+        AppLog.sleep.notice("깨어날 때 슬라이더 \(read, format: .fixed(precision: 6), privacy: .public) 읽음 → \(value, format: .fixed(precision: 6), privacy: .public)으로 넣음")
+        send(.systemBrightnessChanged(to: value))
     }
 
     // MARK: - 종료 (Q12-2, P5)

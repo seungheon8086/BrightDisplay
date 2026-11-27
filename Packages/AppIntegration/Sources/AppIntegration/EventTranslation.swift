@@ -46,6 +46,14 @@ enum EventTranslation {
         return .engineStopped(.systemSliderMoved(to: value))
     }
 
+    // MARK: - 깨어날 때 슬라이더 (#82)
+
+    /// 깨어날 때 읽은 슬라이더 값을 상태 머신에 넣을 값으로 맞춘다.
+    /// 러너의 "맨 위" 기준(`BrightnessActionRunner.topThreshold`) 이상이면 1.0, 아니면 읽은 값 그대로다.
+    @MainActor static func wakeSliderValue(_ value: Double) -> Double {
+        Float(value) >= BrightnessActionRunner.topThreshold ? 1.0 : value
+    }
+
     // MARK: - apply 오류
 
     /// `apply`가 던진 오류를 어떻게 다룰지.

@@ -249,19 +249,115 @@ struct SafetyTests {
         #expect(h.engine.count(.reset) >= 1)
     }
 
-    @Test("슬라이더 쓰기 실패 뒤 1초 전에 잠자고 깨도, 깨는 apply가 실패하면 일반으로 돌아간다 (#58)")
+    @Test("슬라이더 쓰기 실패 뒤 1초 전에 잠자고 깨면, 깰 때 읽은 슬라이더로 바로 일반이 된다 (#58, #82)")
     func sliderWriteFailureThenSleepWake() async {
         let h = Harness(slider: 0.5, sliderSetFails: true)
         await h.start()
         h.controller.menuSliderMoved(to: 1.5)
         h.advance(.milliseconds(200))
         h.controller.handle(.willSleep)
-        h.engine.applyError = .unavailable(.sliderNotAtTop)
+        let applies = h.engine.applied.count
         let resetsBeforeWake = h.engine.count(.reset)
         h.controller.handle(.didWake)
         await h.controller.wakeTask?.value
         #expect(h.controller.state == .normal(position: 0.5))
-        #expect(h.engine.count(.reset) > resetsBeforeWake)
+        #expect(h.engine.applied.count == applies)
+        #expect(h.engine.count(.reset) == resetsBeforeWake)
+    }
+
+    // MARK: 깨어날 때 슬라이더를 다시 읽어 넣는다 (#82)
+
+    /// 부스트 1.5까지 가서 `apply`가 한 번 불린 상태로 잠들게 한다.
+    private func boostedAndAsleep(_ h: Harness) async {
+        await h.start()
+        h.boost(to: 1.5)
+        h.controller.handle(.willSleep)
+    }
+
+    @Test("부스트 중 잠든 사이 슬라이더를 내렸다면, 깨어날 때 읽은 값의 일반이 된다. apply·reset·OSD는 없다 (#82)")
+    func wakeRereadsLoweredSlider() async {
+        let h = Harness(slider: 1.0)
+        await boostedAndAsleep(h)
+        let applies = h.engine.applied.count
+        let resets = h.engine.count(.reset)
+        let shown = h.osd.shown.count
+        h.slider.value = 0.6
+        h.controller.handle(.didWake)
+        await h.controller.wakeTask?.value
+        h.advance(.milliseconds(300))
+        #expect(h.controller.state == .normal(position: Double(Float(0.6))))
+        #expect(h.engine.applied.count == applies)
+        #expect(h.engine.count(.reset) == resets)
+        #expect(h.osd.shown.count == shown)
+    }
+
+    @Test("슬라이더가 그대로 맨 위면 깨어날 때 부스트로 돌아오고 apply를 한 번 더 한다 (#82)")
+    func wakeKeepsBoostWhenSliderAtTop() async {
+        let h = Harness(slider: 1.0)
+        await boostedAndAsleep(h)
+        let applies = h.engine.applied.count
+        h.controller.handle(.didWake)
+        await h.controller.wakeTask?.value
+        h.advance(.milliseconds(300))
+        #expect(h.controller.state == .boosting(position: 1.5, hdrYielding: false))
+        #expect(h.engine.applied.count == applies + 1)
+    }
+
+    @Test("슬라이더가 1.0 바로 아래(0.99999994)여도 맨 위로 보고 부스트로 돌아온다 (#82)")
+    func wakeSnapsNearTopToTop() async {
+        let h = Harness(slider: 1.0)
+        await boostedAndAsleep(h)
+        h.slider.value = Float(1).nextDown
+        h.controller.handle(.didWake)
+        await h.controller.wakeTask?.value
+        #expect(h.controller.state == .boosting(position: 1.5, hdrYielding: false))
+    }
+
+    @Test("슬라이더가 기준(0.992) 바로 아래(0.99)면 그 값의 일반이 된다 (#82)")
+    func wakeBelowThresholdGoesNormal() async {
+        let h = Harness(slider: 1.0)
+        await boostedAndAsleep(h)
+        h.slider.value = 0.99
+        h.controller.handle(.didWake)
+        await h.controller.wakeTask?.value
+        #expect(h.controller.state == .normal(position: Double(Float(0.99))))
+    }
+
+    @Test("깨어날 때 슬라이더를 읽지 못하면 넣지 않고 부스트로 돌아온다 (#82)")
+    func wakeSliderReadFailureKeepsBoost() async {
+        let h = Harness(slider: 1.0)
+        await boostedAndAsleep(h)
+        let applies = h.engine.applied.count
+        h.slider.value = 0.6
+        h.slider.getFails = true
+        h.controller.handle(.didWake)
+        await h.controller.wakeTask?.value
+        h.advance(.milliseconds(300))
+        #expect(h.controller.state == .boosting(position: 1.5, hdrYielding: false))
+        #expect(h.engine.applied.count == applies + 1)
+    }
+
+    @Test("엔진이 슬라이더를 흔드는 중(예약 남음)이면 읽지 않고 부스트로 돌아온다 (#82)")
+    func wakeSkipsReadWhileEngineBusy() async {
+        let h = Harness(slider: 1.0)
+        await boostedAndAsleep(h)
+        h.engine.pendingWorkCount = 1
+        h.slider.value = 0.984375
+        h.controller.handle(.didWake)
+        await h.controller.wakeTask?.value
+        #expect(h.controller.state == .boosting(position: 1.5, hdrYielding: false))
+    }
+
+    @Test("일반 상태로 잠들었다 깨면 읽지 않는다. 상태 그대로, apply 없음 (#82)")
+    func wakeWhileNormalDoesNotRead() async {
+        let h = Harness(slider: 0.5)
+        await h.start()
+        h.controller.handle(.willSleep)
+        h.slider.value = 0.7
+        h.controller.handle(.didWake)
+        await h.controller.wakeTask?.value
+        #expect(h.controller.state == .normal(position: 0.5))
+        #expect(h.engine.applied.isEmpty)
     }
 
     @Test("종료가 시작되면 잠자기 알림을 무시한다")
