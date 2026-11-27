@@ -132,28 +132,28 @@ struct OSDDisplayRuleTests {
         sequencer = OSDSequencer(surface: surface, scheduler: scheduler, timing: { timing })
     }
 
-    @Test("show 뒤 35ms에 나타나고, 마지막 show에서 1105ms 뒤 사라지기 시작해 450ms 뒤 창을 내린다")
+    @Test("show 뒤 80ms에 나타나고, 마지막 show에서 1135ms 뒤 사라지기 시작해 450ms 뒤 창을 내린다")
     func timeline() {
         sequencer.show(OSDBar(position: 0.5))
         #expect(surface.events.isEmpty)
         #expect(sequencer.phase == .waiting)
-        scheduler.advance(.milliseconds(34))
+        scheduler.advance(.milliseconds(79))
         #expect(surface.events.isEmpty)
-        scheduler.advance(.milliseconds(1))  // 35ms: 나타남 시작
+        scheduler.advance(.milliseconds(1))  // 80ms: 나타남 시작
         #expect(surface.events == ["appear(true,false)"])
         #expect(sequencer.phase == .appearing)
-        scheduler.advance(.milliseconds(549))  // 584ms
+        scheduler.advance(.milliseconds(549))  // 629ms
         #expect(sequencer.phase == .appearing)
-        scheduler.advance(.milliseconds(1))  // 585ms: 나타남 끝
+        scheduler.advance(.milliseconds(1))  // 630ms: 나타남 끝
         #expect(sequencer.phase == .visible)
-        scheduler.advance(.milliseconds(519))  // 1104ms
+        scheduler.advance(.milliseconds(504))  // 1134ms
         #expect(sequencer.phase == .visible)
-        scheduler.advance(.milliseconds(1))  // 1105ms: 사라짐 시작
+        scheduler.advance(.milliseconds(1))  // 1135ms: 사라짐 시작
         #expect(sequencer.phase == .disappearing)
         #expect(surface.events == ["appear(true,false)", "disappear(true)"])
         scheduler.advance(.milliseconds(449))
         #expect(sequencer.phase == .disappearing)
-        scheduler.advance(.milliseconds(1))  // 1555ms: 창 내림
+        scheduler.advance(.milliseconds(1))  // 1585ms: 창 내림
         #expect(sequencer.phase == .hidden)
         #expect(surface.events == ["appear(true,false)", "disappear(true)", "orderOut"])
     }
@@ -167,8 +167,8 @@ struct OSDDisplayRuleTests {
         sequencer.show(OSDBar(position: 0.625))
         #expect(surface.count("appear") == 1)
         #expect(surface.bars == [OSDBar(position: 0.5), OSDBar(position: 0.5625), OSDBar(position: 0.625)])
-        // 마지막 show(2.0초)에서 1105ms 뒤인 3.105초에 사라지기 시작한다
-        scheduler.advance(.milliseconds(1104))
+        // 마지막 show(2.0초)에서 1135ms 뒤인 3.135초에 사라지기 시작한다
+        scheduler.advance(.milliseconds(1134))
         #expect(sequencer.phase == .visible)
         scheduler.advance(.milliseconds(1))
         #expect(sequencer.phase == .disappearing)
@@ -183,10 +183,10 @@ struct OSDDisplayRuleTests {
         scheduler.advance(.milliseconds(20))
         sequencer.show(OSDBar(position: 0.6))
         #expect(surface.events.isEmpty)
-        scheduler.advance(.milliseconds(15))  // 처음 show에서 35ms: 나타남 시작(타이머는 다시 세지 않는다)
+        scheduler.advance(.milliseconds(60))  // 처음 show에서 80ms: 나타남 시작(타이머는 다시 세지 않는다)
         #expect(surface.events == ["appear(true,false)"])
-        // 마지막 show(20ms)에서 1105ms 뒤 = 1125ms에 사라짐 시작
-        scheduler.advance(.milliseconds(1089))  // 1124ms
+        // 마지막 show(20ms)에서 1135ms 뒤 = 1155ms에 사라짐 시작
+        scheduler.advance(.milliseconds(1074))  // 1154ms
         #expect(sequencer.phase == .visible)
         scheduler.advance(.milliseconds(1))
         #expect(sequencer.phase == .disappearing)
@@ -195,29 +195,29 @@ struct OSDDisplayRuleTests {
     @Test("나타나는 중에 show가 와도 나타남은 한 번이고 곧 보임이 된다")
     func showWhileAppearing() {
         sequencer.show(OSDBar(position: 0.5))
-        scheduler.advance(.milliseconds(135))  // 나타남 시작 뒤 100ms
+        scheduler.advance(.milliseconds(180))  // 나타남 시작(80ms) 뒤 100ms
         #expect(sequencer.phase == .appearing)
         sequencer.show(OSDBar(position: 0.6))
         #expect(surface.count("appear") == 1)
-        scheduler.advance(.milliseconds(450))  // 585ms
+        scheduler.advance(.milliseconds(450))  // 630ms
         #expect(sequencer.phase == .visible)
     }
 
     @Test("사라지는 중 show가 오면 지금 값에서 나타남을 다시 하고 옛 창 내림은 취소된다")
     func showWhileDisappearing() {
         sequencer.show(OSDBar(position: 0.5))
-        scheduler.advance(.milliseconds(1205))  // 사라짐 시작 뒤 100ms
+        scheduler.advance(.milliseconds(1235))  // 사라짐 시작(1135ms) 뒤 100ms
         #expect(sequencer.phase == .disappearing)
         sequencer.show(OSDBar(position: 0.6))
         #expect(sequencer.phase == .appearing)
         #expect(surface.events.suffix(1) == ["appear(true,true)"])
-        scheduler.advance(.milliseconds(500))  // 1705ms: 옛 창 내림(1555ms)이 지났다. 내리면 안 된다
+        scheduler.advance(.milliseconds(500))  // 1735ms: 옛 창 내림(1585ms)이 지났다. 내리면 안 된다
         #expect(surface.count("orderOut") == 0)
         #expect(sequencer.phase == .appearing)
-        scheduler.advance(.milliseconds(50))  // 1755ms: 다시 나타남 끝
+        scheduler.advance(.milliseconds(50))  // 1785ms: 다시 나타남 끝
         #expect(sequencer.phase == .visible)
-        // 다시 센 사라짐 시작: 1205 + 1105 = 2310ms
-        scheduler.advance(.milliseconds(554))
+        // 다시 센 사라짐 시작: 1235 + 1135 = 2370ms
+        scheduler.advance(.milliseconds(584))
         #expect(sequencer.phase == .visible)
         scheduler.advance(.milliseconds(1))
         #expect(sequencer.phase == .disappearing)
@@ -230,7 +230,7 @@ struct OSDDisplayRuleTests {
     @Test("hide는 곧바로 숨기고 타이머를 취소한다")
     func hideNow() {
         sequencer.show(OSDBar(position: 0.5))
-        scheduler.advance(.milliseconds(35))
+        scheduler.advance(.milliseconds(80))
         sequencer.hide()
         #expect(sequencer.phase == .hidden)
         #expect(surface.events == ["appear(true,false)", "orderOut"])
@@ -242,7 +242,7 @@ struct OSDDisplayRuleTests {
         #expect(surface.count("orderOut") == 1)
         // 다시 show하면 다시 나타난다
         sequencer.show(OSDBar(position: 0.5))
-        scheduler.advance(.milliseconds(35))
+        scheduler.advance(.milliseconds(80))
         #expect(surface.count("appear") == 2)
     }
 
@@ -257,7 +257,7 @@ struct OSDDisplayRuleTests {
         #expect(surface.events.isEmpty)
         // 다시 show하면 처음처럼 나타난다
         sequencer.show(OSDBar(position: 0.5))
-        scheduler.advance(.milliseconds(35))
+        scheduler.advance(.milliseconds(80))
         #expect(surface.events == ["appear(true,false)"])
     }
 
@@ -282,19 +282,19 @@ struct OSDReduceMotionTests {
         let sequencer = OSDSequencer(surface: surface, scheduler: scheduler, timing: { .instant })
         sequencer.show(OSDBar(position: 0.5))
         #expect(sequencer.phase == .waiting)
-        scheduler.advance(.milliseconds(34))
+        scheduler.advance(.milliseconds(79))
         #expect(surface.events.isEmpty)
-        scheduler.advance(.milliseconds(1))  // 35ms
+        scheduler.advance(.milliseconds(1))  // 80ms
         #expect(surface.events == ["appear(false,false)"])
         #expect(sequencer.phase == .visible)
-        scheduler.advance(.milliseconds(1069))  // 1104ms
+        scheduler.advance(.milliseconds(1054))  // 1134ms
         #expect(sequencer.phase == .visible)
-        scheduler.advance(.milliseconds(1))  // 1105ms: 사라짐 시작
+        scheduler.advance(.milliseconds(1))  // 1135ms: 사라짐 시작
         #expect(sequencer.phase == .disappearing)
         #expect(surface.events == ["appear(false,false)", "disappear(false)"])
         scheduler.advance(.milliseconds(79))
         #expect(sequencer.phase == .disappearing)
-        scheduler.advance(.milliseconds(1))  // 1185ms: 창 내림
+        scheduler.advance(.milliseconds(1))  // 1215ms: 창 내림
         #expect(sequencer.phase == .hidden)
         #expect(surface.events == ["appear(false,false)", "disappear(false)", "orderOut"])
     }
@@ -310,7 +310,7 @@ struct OSDReduceMotionTests {
         sequencer.show(OSDBar(position: 0.6))
         #expect(sequencer.phase == .visible)
         #expect(surface.events.suffix(1) == ["appear(false,true)"])
-        scheduler.advance(.milliseconds(100))  // 옛 창 내림(1185ms)이 지났다
+        scheduler.advance(.milliseconds(100))  // 옛 창 내림(1215ms)이 지났다
         #expect(surface.count("orderOut") == 0)
     }
 
@@ -327,8 +327,8 @@ struct OSDReduceMotionTests {
         let animated = OSDPhaseMachine.Timing.animated
         let instant = OSDPhaseMachine.Timing.instant
         #expect(animated.animates && !instant.animates)
-        #expect(animated.appearDelay == .milliseconds(35) && instant.appearDelay == .milliseconds(35))
-        #expect(animated.hold == .milliseconds(1105) && instant.hold == .milliseconds(1105))
+        #expect(animated.appearDelay == .milliseconds(80) && instant.appearDelay == .milliseconds(80))
+        #expect(animated.hold == .milliseconds(1135) && instant.hold == .milliseconds(1135))
         #expect(animated.appearDuration == .milliseconds(550) && instant.appearDuration == .zero)
         #expect(animated.disappearDuration == .milliseconds(450) && instant.disappearDuration == .milliseconds(80))
     }
@@ -341,7 +341,7 @@ struct OSDPhaseMachineTests {
         var machine = OSDPhaseMachine()
         #expect(machine.phase == .hidden)
         #expect(machine.show(timing: .animated) == [
-            .start(.appearStart, after: .milliseconds(35)), .start(.disappearStart, after: .milliseconds(1105)),
+            .start(.appearStart, after: .milliseconds(80)), .start(.disappearStart, after: .milliseconds(1135)),
         ])
         #expect(machine.phase == .waiting)
         #expect(machine.fire(.appearStart) == [
@@ -365,7 +365,7 @@ struct OSDPhaseMachineTests {
         _ = machine.fire(.disappearStart)
         #expect(machine.show(timing: .animated) == [
             .cancel(.disappearEnd), .appear(animated: true, fromCurrent: true),
-            .start(.appearEnd, after: .milliseconds(550)), .start(.disappearStart, after: .milliseconds(1105)),
+            .start(.appearEnd, after: .milliseconds(550)), .start(.disappearStart, after: .milliseconds(1135)),
         ])
         #expect(machine.phase == .appearing)
         // 취소가 늦어 도착한 옛 창 내림은 무시한다
@@ -377,7 +377,7 @@ struct OSDPhaseMachineTests {
     func waiting() {
         var machine = OSDPhaseMachine()
         _ = machine.show(timing: .animated)
-        #expect(machine.show(timing: .animated) == [.start(.disappearStart, after: .milliseconds(1105))])
+        #expect(machine.show(timing: .animated) == [.start(.disappearStart, after: .milliseconds(1135))])
         #expect(machine.phase == .waiting)
         #expect(machine.hide() == [.cancelAll])
         #expect(machine.phase == .hidden)

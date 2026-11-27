@@ -35,21 +35,21 @@ struct OSDPhaseMachine: Equatable {
         /// 사라짐 시작 → 창 내림
         var disappearDuration: Duration
 
-        /// 진짜 OSD를 잰 값(`anim-results-1.md`). 앱의 `show()`는 키 눌림 뒤 약 70ms에 불린다.
+        /// 진짜 OSD를 잰 값(`anim-results-1.md`)에 시각을 재측정(`anim-results-2.md`)으로 맞춘 값. 앱의 `show()`는 키 눌림 뒤 약 25ms에 불린다.
         static let animated = Timing(
             animates: true,
-            appearDelay: .milliseconds(35),
+            appearDelay: .milliseconds(80),
             appearDuration: .milliseconds(OSDAnimationCurve.appearOpacityEnd),
-            hold: .milliseconds(1105),
+            hold: .milliseconds(1135),
             disappearDuration: .milliseconds(450)
         )
         /// 동작 줄이기: 지연·머묾은 같고, 나타남·사라짐은 곧바로다.
         /// 창은 애니메이션 투명도가 0.5를 지나는 때(사라짐 시작 뒤 80ms)에 내린다.
         static let instant = Timing(
             animates: false,
-            appearDelay: .milliseconds(35),
+            appearDelay: .milliseconds(80),
             appearDuration: .zero,
-            hold: .milliseconds(1105),
+            hold: .milliseconds(1135),
             disappearDuration: .milliseconds(80)
         )
     }
