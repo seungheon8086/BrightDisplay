@@ -12,6 +12,16 @@ public enum StartBrightness: String, Codable, Sendable, CaseIterable {
     case last
 }
 
+/// HDR 화면 표시를 언제 하는가 (FR-6, #84). 설정 창 "HDR 표시".
+///
+/// 원시값이 `settings.json`에 들어가는 문자열이다. 이름을 바꾸면 옛 파일의 값을 읽지 못하니 바꾸지 않는다.
+public enum HDRIndicatorScope: String, Codable, Sendable, CaseIterable {
+    /// 부스트 중일 때만 표시한다 (기본). D 엔진이 HDR 때문에 물러났을 때만 보인다.
+    case whileBoosting
+    /// 부스트하지 않을 때도 표시한다. 화면 밝기 여유값을 0.5초마다 읽는다(NFR-6의 예외).
+    case always
+}
+
 /// 사용자 설정. JSON 파일 하나에 저장한다. (R6 C1 Q14)
 ///
 /// 파일에 없는 키는 기본값을 쓴다. 나중에 키가 늘어도 옛 파일을 읽을 수 있다.
@@ -24,6 +34,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var osd: OSDAppearance
     /// 앱을 열 때의 밝기 (FR-8, #84). 로그인 때와 손으로 열 때를 나누지 않는다.
     public var startBrightness: StartBrightness
+    /// HDR 화면 표시 범위 (FR-6, #84)
+    public var hdrIndicator: HDRIndicatorScope
 
     public static let defaultNativeMaxNits: Double = 500
 
@@ -31,12 +43,14 @@ public struct AppSettings: Codable, Equatable, Sendable {
         nativeMaxNits: Double = AppSettings.defaultNativeMaxNits,
         followsSystemAutoBrightness: Bool = false,
         osd: OSDAppearance = OSDAppearance(),
-        startBrightness: StartBrightness = .current
+        startBrightness: StartBrightness = .current,
+        hdrIndicator: HDRIndicatorScope = .whileBoosting
     ) {
         self.nativeMaxNits = nativeMaxNits
         self.followsSystemAutoBrightness = followsSystemAutoBrightness
         self.osd = osd
         self.startBrightness = startBrightness
+        self.hdrIndicator = hdrIndicator
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -44,6 +58,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         case followsSystemAutoBrightness
         case osd
         case startBrightness
+        case hdrIndicator
     }
 
     public init(from decoder: any Decoder) throws {
@@ -55,6 +70,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         // 키가 없거나, 모르는 문자열이거나, 문자열이 아니면 이 키만 기본값. 다른 키는 그대로 읽힌다.
         // `try?`는 던지는 대신 nil을 돌려주고, `decodeIfPresent`의 nil과 합쳐 `?? .current`로 간다.
         startBrightness = (try? container.decodeIfPresent(StartBrightness.self, forKey: .startBrightness)) ?? .current
+        // 같은 규칙. 키가 없거나 모르는 값이거나 형식이 틀리면 이 키만 기본값(부스트 중일 때만).
+        hdrIndicator = (try? container.decodeIfPresent(HDRIndicatorScope.self, forKey: .hdrIndicator)) ?? .whileBoosting
     }
 }
 

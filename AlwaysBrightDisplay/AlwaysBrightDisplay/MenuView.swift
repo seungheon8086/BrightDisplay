@@ -28,9 +28,14 @@ struct MenuView: View {
                 Text(MenuTexts.engineStatus(controller.engineStatus))
                     .font(.callout)
                 if controller.engineStatus == .yieldedToHDR {
-                    Label("HDR 화면이 보여 밝기를 잠시 낮췄습니다", systemImage: "sun.max.trianglebadge.exclamationmark")
+                    Label(MenuTexts.hdrYielded, systemImage: MenuBarIcon.yieldedSymbol)
                         .font(.caption)
                         .foregroundStyle(.orange)
+                } else if controller.hdrVisibleOutsideBoost {
+                    // 부스트하지 않는 동안 HDR 화면이 보인다(설정 "HDR 표시: 항상"). 앱이 한 일이 아니라 "보인다"는 알림이라 경고색이 아니다.
+                    Label(MenuTexts.hdrVisible, systemImage: MenuBarIcon.hdrVisibleSymbol)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
                 if let notice = controller.latestNotice {
                     Text(MenuTexts.notice(notice))

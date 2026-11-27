@@ -78,6 +78,17 @@ extension BrightnessController {
         AppLog.settings.notice("시작할 때 밝기를 바꿈: \(value.rawValue, privacy: .public)")
     }
 
+    /// "HDR 표시" 범위를 바꾼다. 같은 값이면 아무것도 하지 않는다. 종료 중이면 무시한다.
+    ///
+    /// 저장하고 바로 적용한다(읽기를 시작하거나 멈춘다). 부스트를 끄거나 엔진을 다시 확인하지 않는다. (#84)
+    public func setHDRIndicator(_ scope: HDRIndicatorScope) {
+        guard !isShuttingDown, scope != settings.hdrIndicator else { return }
+        settings.hdrIndicator = scope
+        persistSettings()
+        AppLog.settings.notice("HDR 표시를 바꿈: \(scope.rawValue, privacy: .public)")
+        updateHDRWatch()
+    }
+
     /// 설정을 저장하고, 부스트를 끄고(reset), 상태 머신·엔진을 새로 만든다(위치 = 지금 슬라이더 값). 그다음 probe.
     /// 상태 머신과 엔진 설정은 만든 뒤 바꿀 수 없다(`let`).
     private func applySettings(_ updated: AppSettings, n100: NativeMaxNits) {

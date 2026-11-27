@@ -36,6 +36,8 @@ extension BrightnessController {
         }
         let transition = sleepReasons.set(reason, active: active)
         AppLog.sleep.notice("\(String(describing: reason), privacy: .public) \(active ? "걸림" : "풀림", privacy: .public) → 걸린 이유 \(String(describing: self.sleepReasons.active), privacy: .public), 알림 \(transition.map { String(describing: $0) } ?? "없음", privacy: .public)")
+        // 이유가 하나라도 걸려 있으면 HDR을 읽지 않고, 모두 풀리면 다시 읽는다(#84).
+        updateHDRWatch()
         switch transition {
         case .becameAsleep:
             wakeTask?.cancel()
@@ -77,6 +79,7 @@ extension BrightnessController {
             return
         }
         isShuttingDown = true
+        updateHDRWatch()
         shutdownCompletions = [completion]
         let began = scheduler.now()
         AppLog.shutdown.notice("종료 시작")

@@ -69,6 +69,21 @@ enum MenuTexts {
         }
     }
 
+    /// 메뉴의 HDR 줄 (FR-6). 물러난 줄은 부스트 중, 보입니다 줄은 부스트 밖(설정 "HDR 표시: 항상")
+    static let hdrYielded = "HDR 화면이 보여 밝기를 잠시 낮췄습니다"
+    static let hdrVisible = "HDR 화면이 보입니다"
+
+    /// 설정 창 "HDR 표시" 세그먼트의 이름 (FR-6, #84)
+    static func hdrIndicator(_ scope: HDRIndicatorScope) -> String {
+        switch scope {
+        case .whileBoosting: "부스트 중일 때만"
+        case .always: "항상"
+        }
+    }
+
+    static let hdrIndicatorTitle = "HDR 표시"
+    static let hdrIndicatorNote = "항상을 고르면 부스트하지 않을 때도 0.5초마다 화면 밝기 여유값을 읽습니다."
+
     static let startBrightnessTitle = "시작할 때 밝기"
     static let startBrightnessNote = "직전 밝기가 100%를 넘으면 엔진을 확인한 뒤 부스트합니다. 지난번에 비정상 종료했으면 부스트하지 않습니다. 다음에 앱을 열 때부터 적용됩니다."
 

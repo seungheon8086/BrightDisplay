@@ -46,6 +46,8 @@ public final class BrightnessController {
     public internal(set) var latestNotice: MenuNotice?
     /// 알림이 온 뒤 3초 동안 true. 메뉴바 아이콘이 바뀐다 (Q15)
     public internal(set) var isNoticeFlashing = false
+    /// 부스트 밖에서 HDR 화면이 보인다(설정 "HDR 표시: 항상"일 때만 읽는다). 부스트 중의 HDR은 `engineStatus == .yieldedToHDR`가 말한다. (FR-6, #84)
+    public internal(set) var hdrVisibleOutsideBoost = false
     public internal(set) var keyStatus: BrightnessKeyTapStatus = .stopped
     public internal(set) var settings: AppSettings
     /// N100 칸 옆에 보일 이유. 마지막 입력이 받아들여지면 nil
@@ -78,6 +80,8 @@ public final class BrightnessController {
     let crashMarker: any CrashMarkerStore
     /// 직전 밝기 위치 저장소(#84). nil이면 저장하지도 읽지도 않는다.
     let lastPosition: (any LastPositionStore)?
+    /// 부스트 밖 HDR 읽기(#84). nil이면(읽을 부품을 안 넘김) 읽지 않는다.
+    let hdrWatcher: HDRWatcher?
     let isAccessibilityTrusted: @MainActor () -> Bool
     let engineFactory: @MainActor (AppSettings) -> any BoostEngineDriver
     /// 엔진 문제 사건 앞뒤 값을 남기는 블랙박스(#77). 기록만 하고 컨트롤러 동작을 바꾸지 않는다. nil이면 쓰지 않는다.
@@ -150,6 +154,7 @@ public final class BrightnessController {
     ///   - slider: 내장 디스플레이 슬라이더. 못 만들었으면 nil이고, 위치 1.0으로 시작하며 엔진 사용 불가로 둔다.
     ///   - sliderUnavailableReason: `slider`가 nil인 이유. 메뉴에 보인다.
     ///   - blackBox: 엔진 사건 앞뒤 값을 남기는 블랙박스. 컨트롤러는 부스트 여부·엔진 사건·종료만 알려 준다.
+    ///   - screenHeadroom: 화면 밝기 여유값 읽기(FR-6, #84). 설정 "HDR 표시: 항상"일 때 부스트 밖에서 0.5초마다 읽는다. nil이면 읽지 않는다.
     ///   - lastPosition: 직전 밝기 위치 저장소(FR-8, #84). 정상 종료 때 쓰고, 설정이 "직전 밝기로"이면 시작 때 읽는다.
     public init(
         slider: (any SliderAccess)?,
@@ -163,7 +168,8 @@ public final class BrightnessController {
         osd: any OSDPresenting,
         isAccessibilityTrusted: @escaping @MainActor () -> Bool,
         blackBox: BlackBoxRecorder? = nil,
-        lastPosition: (any LastPositionStore)? = nil
+        lastPosition: (any LastPositionStore)? = nil,
+        screenHeadroom: (any ScreenHeadroomReading)? = nil
     ) {
         // 1. 슬라이더
         var startPosition = 1.0
@@ -224,6 +230,7 @@ public final class BrightnessController {
         self.settingsStore = settingsStore
         self.crashMarker = crashMarker
         self.lastPosition = lastPosition
+        hdrWatcher = screenHeadroom.map { HDRWatcher(reader: $0, scheduler: scheduler) }
         self.isAccessibilityTrusted = isAccessibilityTrusted
         crashRecoveryPending = crashMarker.isSet
 
@@ -258,6 +265,7 @@ public final class BrightnessController {
         applyStartBrightness()
         warmUp(.start, force: true)
         startKeyInput()
+        updateHDRWatch()
     }
 
     // MARK: - 사건 줄 (Q7-1)
@@ -308,6 +316,8 @@ public final class BrightnessController {
         updateCrashMarker()
         // 블랙박스는 부스트 상태가 바뀔 때 읽기를 시작하고 멈춘다. 같은 값이면 아무것도 하지 않는다.
         blackBox?.setBoosting(Self.isBoosting(machine.state))
+        // 부스트에 들어가면 읽기를 멈추고, 나오면 다시 읽는다(#84).
+        updateHDRWatch()
     }
 
     private static func isBoosting(_ state: BrightnessState) -> Bool {

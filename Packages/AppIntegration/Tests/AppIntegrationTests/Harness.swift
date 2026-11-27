@@ -37,7 +37,8 @@ final class Harness {
         stored: AppSettings? = nil,
         markerSet: Bool = false,
         autoBrightness: Bool? = false,
-        lastPosition: (any LastPositionStore)? = nil
+        lastPosition: (any LastPositionStore)? = nil,
+        screenHeadroom: (any ScreenHeadroomReading)? = nil
     ) {
         let log = CallLog()
         self.log = log
@@ -67,7 +68,8 @@ final class Harness {
             osd: osd,
             isAccessibilityTrusted: { trusted.value },
             blackBox: blackBox,
-            lastPosition: lastPosition
+            lastPosition: lastPosition,
+            screenHeadroom: screenHeadroom
         )
     }
 

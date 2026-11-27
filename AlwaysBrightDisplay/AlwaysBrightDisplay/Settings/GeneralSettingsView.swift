@@ -4,6 +4,7 @@ import SwiftUI
 /// 설정 창 "일반" 탭: N100과 "macOS 자동 밝기를 따름". 메뉴의 "설정" 접힘에 있던 것을 옮겼다. (#63 C2)
 /// 컨트롤러의 `setNativeMaxNits`, `setFollowsSystemAutoBrightness`를 그대로 쓴다. 입력 검사와 오류 문구도 같다.
 /// 아래의 "시작" 상자에는 시작할 때 밝기와 로그인 시 자동 실행이 있다(#84). 시작할 때 밝기는 컨트롤러의 `setStartBrightness`가 저장한다.
+/// 그 아래 "HDR" 상자에는 HDR 표시 범위가 있다(#84). `setHDRIndicator`가 저장하고 바로 적용한다.
 /// 로그인 시 자동 실행의 켜짐 여부는 시스템 값을 `LoginItemModel`이 읽어 온다.
 struct GeneralSettingsView: View {
     let controller: BrightnessController
@@ -82,6 +83,26 @@ struct GeneralSettingsView: View {
             }
             SettingsNote(text: "켜면 시스템 설정 → 일반 → 로그인 항목에 이 앱이 들어갑니다.")
             SettingsNote(text: MenuTexts.startBrightnessNote)
+
+            SettingsSectionTitle(title: "HDR")
+                .padding(.top, 8)
+            SettingsBox(spacing: 0, padding: 0) {
+                SettingsRow(title: MenuTexts.hdrIndicatorTitle) {
+                    // 바꾸면 바로 저장하고 바로 적용한다. 부스트를 끄거나 엔진을 다시 확인하지 않는다.
+                    Picker(MenuTexts.hdrIndicatorTitle, selection: Binding(
+                        get: { controller.settings.hdrIndicator },
+                        set: { controller.setHDRIndicator($0) }
+                    )) {
+                        ForEach(HDRIndicatorScope.allCases, id: \.self) { scope in
+                            Text(MenuTexts.hdrIndicator(scope)).tag(scope)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .fixedSize()
+                }
+            }
+            SettingsNote(text: MenuTexts.hdrIndicatorNote)
         }
         .padding(EdgeInsets(top: 20, leading: 24, bottom: 24, trailing: 24))
         .frame(width: SettingsLayout.width, alignment: .leading)
