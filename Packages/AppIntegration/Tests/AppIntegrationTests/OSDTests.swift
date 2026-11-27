@@ -386,6 +386,50 @@ struct OSDPlacementTests {
         // 고정 위치(1385)와 0.5pt 차이
         #expect(result.frame.minX - OSDGeometry.windowFrame(anchor: nil, screenFrame: screen).frame.minX == 0.5)
     }
+
+    @Test("항목 가운데가 오른쪽 끝 근처면 캡슐 오른쪽 끝이 화면에서 11pt 안쪽 (시계를 좁힌 real-002)")
+    func clampedRight() {
+        let item = CGRect(x: 1604, y: 0, width: 26, height: 33)  // 가운데 1617
+        let result = OSDGeometry.windowFrame(anchor: OSDGeometry.appKitFrame(fromAccessibilityFrame: item, primaryScreenHeight: 1117), screenFrame: screen)
+        #expect(result.usedAnchor)
+        #expect(result.frame.maxX == 1717)
+        #expect(result.frame.midX == 1564.5)
+        #expect(screen.maxX - result.frame.maxX == OSDGeometry.screenEdgeInset)
+    }
+
+    @Test("항목 가운데가 왼쪽 끝 근처면 캡슐 왼쪽 끝이 화면에서 11pt 안쪽")
+    func clampedLeft() {
+        let item = CGRect(x: 0, y: 1084, width: 26, height: 33)  // AppKit 좌표, 가운데 13
+        let result = OSDGeometry.windowFrame(anchor: item, screenFrame: screen)
+        #expect(result.usedAnchor)
+        #expect(result.frame.minX == 11)
+    }
+
+    @Test("자르는 경계: 가운데가 딱 한계면 그대로, 1pt 넘으면 한계로")
+    func clampBoundary() {
+        let atLimit = CGRect(x: 1564.5 - 13, y: 1084, width: 26, height: 33)  // 가운데 1564.5
+        #expect(OSDGeometry.windowFrame(anchor: atLimit, screenFrame: screen).frame.midX == 1564.5)
+        let beyond = CGRect(x: 1565.5 - 13, y: 1084, width: 26, height: 33)  // 가운데 1565.5
+        #expect(OSDGeometry.windowFrame(anchor: beyond, screenFrame: screen).frame.midX == 1564.5)
+    }
+
+    @Test("원점이 (−1440, 0)인 화면에서도 그 화면 안에서 자른다")
+    func clampedOnOffsetScreen() {
+        let left = CGRect(x: -1440, y: 0, width: 1440, height: 900)
+        let nearRight = CGRect(x: -30, y: 870, width: 26, height: 30)  // 가운데 −17
+        let r = OSDGeometry.windowFrame(anchor: nearRight, screenFrame: left)
+        #expect(r.usedAnchor)
+        #expect(r.frame.maxX == left.maxX - 11)
+        let nearLeft = CGRect(x: -1440, y: 870, width: 26, height: 30)  // 가운데 −1427
+        #expect(OSDGeometry.windowFrame(anchor: nearLeft, screenFrame: left).frame.minX == left.minX + 11)
+    }
+
+    @Test("고정 위치(앵커 없음)는 자르지 않는다: 이미 화면 안쪽")
+    func fixedNotClamped() {
+        let result = OSDGeometry.windowFrame(anchor: nil, screenFrame: screen)
+        #expect(result.frame.maxX == screen.maxX - 190.5 + 152.5)
+        #expect(screen.maxX - result.frame.maxX >= OSDGeometry.screenEdgeInset)
+    }
 }
 
 @Suite("메뉴바 항목 id·틀 고르기")

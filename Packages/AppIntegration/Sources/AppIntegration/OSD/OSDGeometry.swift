@@ -45,6 +45,11 @@ enum OSDGeometry {
     static let centerFromTop: CGFloat = 75
     /// 고정 위치일 때 캡슐 가운데의 가로 위치: 화면 오른쪽에서 왼쪽으로 190.5pt (진짜 창 틀 오른쪽 7pt + 367/2)
     static let fallbackCenterFromRight: CGFloat = 190.5
+    /// 캡슐과 화면 가장자리 사이의 최소 여백. 진짜 OSD 기록(osd-lab 20261126-222346)에서 잰 값이다.
+    /// 시계를 "시각만"으로 줄인 기록(real-002)에서 진짜 OSD는 항목 가운데(≈1617)에 못 가고,
+    /// 캡슐 오른쪽 끝 1717에서 멈췄다. 화면 폭 1728 − 1717 = 11pt.
+    /// 왼쪽 여백은 진짜 기록이 없다. 좌우 대칭이라고 본 추론이다.
+    static let screenEdgeInset: CGFloat = 11
     /// 제어 센터 항목으로 보는 `AXIdentifier`. 기대한 값이고 확인하지 못했다.
     static let controlCenterIdentifierKeyword = "controlcenter"
 
@@ -71,14 +76,18 @@ enum OSDGeometry {
     /// - Parameters:
     ///   - anchor: 제어 센터 항목의 틀(AppKit 좌표). 못 읽었으면 nil
     ///   - screenFrame: 고른 화면의 틀(AppKit 좌표). 여러 화면이면 원점이 (0, 0)이 아닐 수 있다
-    /// - Returns: 틀과, 항목 가운데를 썼는지(false면 고정 위치)
+    /// - Returns: 틀과, 항목 가운데를 썼는지(false면 고정 위치). 항목 가운데가 가장자리 쪽이라 잘렸어도 true다.
     static func windowFrame(anchor: CGRect?, screenFrame: CGRect) -> (frame: CGRect, usedAnchor: Bool) {
         let centerY = screenFrame.maxY - centerFromTop
         var centerX = screenFrame.maxX - fallbackCenterFromRight
         var usedAnchor = false
         // 항목이 고른 화면 위에 있을 때만 쓴다(다른 화면의 메뉴바 항목이면 고정 위치).
         if let anchor, screenFrame.contains(CGPoint(x: anchor.midX, y: anchor.midY)) {
-            centerX = anchor.midX
+            // 캡슐이 화면 가장자리에서 screenEdgeInset 안쪽에 머물게 가운데를 자른다.
+            let halfWidth = capsuleSize.width / 2
+            let lowest = screenFrame.minX + screenEdgeInset + halfWidth
+            let highest = screenFrame.maxX - screenEdgeInset - halfWidth
+            centerX = lowest <= highest ? min(max(anchor.midX, lowest), highest) : screenFrame.midX
             usedAnchor = true
         }
         let size = capsuleSize
