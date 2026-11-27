@@ -1,5 +1,6 @@
 // 출처: MonitorTool/MonitorTool/Settings/SettingsWindowController.swift (MonitorTool 커밋 38440ec, 사용자 본인 코드)
-// 옮겨 와서 탭을 일반·OSD 둘로 줄이고, 이 앱의 컨트롤러를 받도록 고쳤다. 창 높이 맞추기(`SettingsTabViewController`)는 그대로다.
+// 옮겨 와서 탭을 일반·OSD 모양·OSD 표시 셋으로 하고, 이 앱의 컨트롤러를 받도록 고쳤다.
+// 창 높이 맞추기(`SettingsTabViewController`)는 그대로 두고, 화면보다 길면 자르고 스크롤하도록 더했다(#75).
 
 import AppIntegration
 import AppKit
@@ -7,12 +8,13 @@ import QuartzCore
 import SwiftUI
 
 /// 설정 창. 메뉴바 앱이라 SwiftUI의 `Settings` 장면 대신 직접 만든 창을 쓴다.
-/// 위쪽 도구 막대의 탭(일반·OSD)으로 화면을 바꾼다. 창 하나를 만들어 다시 쓰고, 닫아도 앱은 끝나지 않는다.
+/// 위쪽 도구 막대의 탭(일반·OSD 모양·OSD 표시)으로 화면을 바꾼다. 창 하나를 만들어 다시 쓰고, 닫아도 앱은 끝나지 않는다.
 final class SettingsWindowController: NSObject, NSWindowDelegate {
     /// 설정 창의 탭 (왼쪽부터 차례대로)
     enum Tab: Int {
         case general
-        case osd
+        case osdLook
+        case osdDisplay
     }
 
     /// 처음 열 때 만든다(static let은 처음 쓸 때 만들어진다).
@@ -20,15 +22,21 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
     private let window: NSWindow
     private let tabs: SettingsTabViewController
+    /// 탭 내용의 최대 높이. 창이 있는 화면에 맞춰 `updateSizeLimit()`이 정한다.
+    private let sizeLimit: SettingsSizeLimit
+    private var screenObserver: (any NSObjectProtocol)?
 
     private init(controller: BrightnessController) {
         // super.init 전에는 self의 속성을 읽을 수 없어서, 지역 상수로 먼저 만들고 나중에 넣는다.
+        let limit = SettingsSizeLimit()
         let tabs = SettingsTabViewController()
         tabs.tabStyle = .toolbar
-        tabs.addTabViewItem(SettingsWindowController.tab(title: "일반", symbol: "gearshape",
+        tabs.addTabViewItem(SettingsWindowController.tab(title: "일반", symbol: "gearshape", limit: limit,
                                                          content: GeneralSettingsView(controller: controller)))
-        tabs.addTabViewItem(SettingsWindowController.tab(title: "OSD", symbol: "sun.max",
-                                                         content: OSDSettingsView(controller: controller)))
+        tabs.addTabViewItem(SettingsWindowController.tab(title: "OSD 모양", symbol: "paintpalette", limit: limit,
+                                                         content: OSDLookSettingsView(controller: controller)))
+        tabs.addTabViewItem(SettingsWindowController.tab(title: "OSD 표시", symbol: "sun.max", limit: limit,
+                                                         content: OSDDisplaySettingsView(controller: controller)))
 
         let window = NSWindow(contentViewController: tabs)
         window.styleMask = [.titled, .closable]
@@ -37,11 +45,33 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
         self.tabs = tabs
         self.window = window
+        self.sizeLimit = limit
         super.init()
 
         window.delegate = self
+        updateSizeLimit()
         tabs.fitWindowToSelectedTab(animated: false)
         window.center()
+
+        // 화면을 바꾸거나(연결·해상도) 창이 다른 화면으로 가면 최대 높이를 다시 정한다.
+        screenObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.updateSizeLimit() }
+        }
+    }
+
+    /// 탭 내용의 최대 높이를 창이 있는 화면(없으면 기본 화면)의 `visibleFrame`에 맞춰 정한다.
+    /// 값이 바뀌면 탭의 이상 높이가 바뀌고 `SettingsTabViewController`가 창을 맞춘다.
+    private func updateSizeLimit() {
+        guard let visible = tabs.currentVisibleFrame() else {
+            sizeLimit.maxContentHeight = .infinity
+            return
+        }
+        // 제목 막대·도구 막대 높이: 같은 내용 크기로 창 틀을 만들어 뺀다.
+        let probe: CGFloat = 100
+        let chrome = window.frameRect(forContentRect: NSRect(x: 0, y: 0, width: SettingsLayout.width, height: probe)).height - probe
+        sizeLimit.maxContentHeight = SettingsWindowSizing.maxContentHeight(visibleHeight: visible.height, chromeHeight: chrome)
     }
 
     /// 설정 창을 앞으로 가져온다. 메뉴바 앱은 먼저 앱을 활성화해야 창이 다른 앱 뒤에 숨지 않는다.
@@ -50,8 +80,14 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         if let tab {
             tabs.selectedTabViewItemIndex = tab.rawValue
         }
+        // 닫아 둔 사이에 화면이 바뀌었을 수 있다.
+        updateSizeLimit()
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
+    }
+
+    func windowDidChangeScreen(_ notification: Notification) {
+        updateSizeLimit()
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -59,8 +95,9 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         CustomColorPicker.shared.close()
     }
 
-    private static func tab<Content: View>(title: String, symbol: String, content: Content) -> NSTabViewItem {
-        let controller = NSHostingController(rootView: content)
+    private static func tab<Content: View>(title: String, symbol: String, limit: SettingsSizeLimit, content: Content) -> NSTabViewItem {
+        // 내용은 스크롤 영역 안에 둔다. 화면보다 길면 `limit`으로 잘려 스크롤된다.
+        let controller = NSHostingController(rootView: SettingsScrollTab(limit: limit) { content })
         controller.sizingOptions = [.preferredContentSize]
         controller.title = title
         let item = NSTabViewItem(viewController: controller)
@@ -95,8 +132,9 @@ private final class SettingsTabViewController: NSTabViewController {
         }
         guard size.width > 0, size.height > 0 else { return }
 
-        var frame = window.frameRect(forContentRect: NSRect(origin: .zero, size: size))
-        frame.origin = NSPoint(x: window.frame.minX, y: window.frame.maxY - frame.height)
+        // 창 크기(막대 포함). 위쪽·왼쪽 끝은 그대로 두고, 화면보다 길면 자르고, 화면 밖으로 빠져나가면 안으로 옮긴다.
+        let wanted = window.frameRect(forContentRect: NSRect(origin: .zero, size: size)).size
+        let frame = SettingsWindowSizing.topAnchoredFrame(current: window.frame, size: wanted, visible: currentVisibleFrame())
         guard frame != targetFrame ?? window.frame else { return }
         guard animated && window.isVisible else {
             targetFrame = nil
@@ -116,6 +154,11 @@ private final class SettingsTabViewController: NSTabViewController {
                 }
             }
         }
+    }
+
+    /// 창이 있는 화면의 `visibleFrame`(메뉴바·Dock 제외). 창이 아직 화면에 없으면 기본 화면. 화면이 없으면 nil.
+    func currentVisibleFrame() -> NSRect? {
+        (view.window?.screen ?? NSScreen.main ?? NSScreen.screens.first)?.visibleFrame
     }
 
     /// 지금 움직이고 있는 창 크기의 목표

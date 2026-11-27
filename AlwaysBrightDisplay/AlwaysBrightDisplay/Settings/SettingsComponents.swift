@@ -1,6 +1,7 @@
 // 출처: MonitorTool/MonitorTool/Settings/SettingsComponents.swift (MonitorTool 커밋 38440ec, 사용자 본인 코드)
 // 옮겨 와서 말투와 이름만 이 앱에 맞췄다. `SettingsRow`는 이 앱에서 새로 더한 조각이다.
 
+import Observation
 import SwiftUI
 
 // 설정 창의 탭들이 함께 쓰는 작은 조각
@@ -9,6 +10,31 @@ import SwiftUI
 enum SettingsLayout {
     /// 탭 내용의 폭
     static let width: CGFloat = 520
+}
+
+/// 탭 내용이 가질 수 있는 가장 큰 높이. 설정 창이 창이 있는 화면에 맞춰 정하고, 탭들이 함께 읽는다. (#75)
+/// 값이 바뀌면 탭의 이상 높이가 바뀌고, 창이 그 높이를 따라간다.
+@MainActor
+@Observable
+final class SettingsSizeLimit {
+    /// 화면을 모르는 동안은 제한이 없다.
+    var maxContentHeight: CGFloat = .infinity
+}
+
+/// 설정 창 탭 하나의 겉틀: 내용을 세로 스크롤 영역에 넣는다. (#75)
+/// 내용이 화면보다 길면 높이가 `maxContentHeight`로 잘려 스크롤되고, 짧으면 내용 높이 그대로라 스크롤 막대가 안 보이며 튕기지도 않는다.
+/// `ScrollView`의 이상 높이는 `min(내용 높이, maxContentHeight)`가 되고, 탭 컨트롤러가 창 높이를 그 값에 맞춘다.
+struct SettingsScrollTab<Content: View>: View {
+    let limit: SettingsSizeLimit
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ScrollView(.vertical) {
+            content
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(maxHeight: limit.maxContentHeight)
+    }
 }
 
 /// 설정 창의 소제목 (예: "재질")

@@ -24,9 +24,10 @@ struct MenuBarItemInfo: Equatable, Sendable {
 
 /// OSD의 모양·위치 계산. 화면이나 창 없이 계산만 하므로 `swift test`로 확인한다. (#63)
 enum OSDGeometry {
-    // MARK: 모양 (설정이 아님, FR-4)
+    // MARK: 모양 (캡슐 너비·높이만 설정이다, FR-4·FR-10, #75)
 
-    static let capsuleSize = CGSize(width: 305, height: 60)
+    /// 캡슐 크기의 기본값. 실제 크기는 설정(`OSDAppearance.capsuleSize`)이고, 배치 함수는 크기를 인자로 받는다.
+    static let defaultCapsuleSize = CGSize(width: OSDAppearance.defaultCapsuleWidth, height: OSDAppearance.defaultCapsuleHeight)
     static let iconPointSize: CGFloat = 26
     /// 아이콘 칸의 한 변. osd-lab과 같게 글자 크기의 1.3배다.
     static let iconSide: CGFloat = 26 * 1.3
@@ -53,8 +54,18 @@ enum OSDGeometry {
     /// 제어 센터 항목으로 보는 `AXIdentifier`의 일부. 확인함: `com.apple.menuextra.controlcenter`(2026-11-27, #69)
     static let controlCenterIdentifierKeyword = "controlcenter"
 
-    /// 막대의 틀(캡슐 안, 왼쪽 아래 원점). 세로 가운데.
-    static var barFrame: CGRect {
+    /// 캡슐의 모서리 반지름. 늘 높이의 절반이다(캡슐). 유리·불투명 캡슐·창 모양 그림이 모두 이 값을 쓴다.
+    static func cornerRadius(capsuleSize: CGSize) -> CGFloat {
+        capsuleSize.height / 2
+    }
+
+    /// 아이콘의 틀(캡슐 안, 왼쪽 아래 원점). 왼쪽 여백은 그대로고 세로 가운데. 크기는 캡슐을 따라 바뀌지 않는다.
+    static func iconFrame(capsuleSize: CGSize) -> CGRect {
+        CGRect(x: leftInset, y: (capsuleSize.height - iconSide) / 2, width: iconSide, height: iconSide)
+    }
+
+    /// 막대의 틀(캡슐 안, 왼쪽 아래 원점). 세로 가운데. 왼쪽·오른쪽 여백과 두께는 그대로고 너비만 캡슐 너비를 따라 바뀐다.
+    static func barFrame(capsuleSize: CGSize) -> CGRect {
         let x = leftInset + iconSide + iconBarGap
         return CGRect(x: x, y: (capsuleSize.height - barThickness) / 2, width: capsuleSize.width - x - barRightInset, height: barThickness)
     }
@@ -74,24 +85,26 @@ enum OSDGeometry {
 
     /// OSD 창의 틀(AppKit 좌표). 창 틀은 캡슐 크기와 같다(그림자 여백이 없다).
     /// - Parameters:
+    ///   - capsuleSize: 설정한 캡슐 크기. 가장자리 `screenEdgeInset` 자르기도 이 너비로 계산한다.
     ///   - anchor: 제어 센터 항목의 틀(AppKit 좌표). 못 읽었으면 nil
     ///   - screenFrame: 고른 화면의 틀(AppKit 좌표). 여러 화면이면 원점이 (0, 0)이 아닐 수 있다
-    /// - Returns: 틀과, 항목 가운데를 썼는지(false면 고정 위치). 항목 가운데가 가장자리 쪽이라 잘렸어도 true다.
-    static func windowFrame(anchor: CGRect?, screenFrame: CGRect) -> (frame: CGRect, usedAnchor: Bool) {
+    /// - Returns: 틀과, 항목 가운데를 썼는지(false면 고정 위치). 가운데가 가장자리 쪽이라 잘렸어도 항목을 읽었으면 true다.
+    static func windowFrame(anchor: CGRect?, screenFrame: CGRect, capsuleSize: CGSize) -> (frame: CGRect, usedAnchor: Bool) {
         let centerY = screenFrame.maxY - centerFromTop
         var centerX = screenFrame.maxX - fallbackCenterFromRight
         var usedAnchor = false
         // 항목이 고른 화면 위에 있을 때만 쓴다(다른 화면의 메뉴바 항목이면 고정 위치).
         if let anchor, screenFrame.contains(CGPoint(x: anchor.midX, y: anchor.midY)) {
-            // 캡슐이 화면 가장자리에서 screenEdgeInset 안쪽에 머물게 가운데를 자른다.
-            let halfWidth = capsuleSize.width / 2
-            let lowest = screenFrame.minX + screenEdgeInset + halfWidth
-            let highest = screenFrame.maxX - screenEdgeInset - halfWidth
-            centerX = lowest <= highest ? min(max(anchor.midX, lowest), highest) : screenFrame.midX
+            centerX = anchor.midX
             usedAnchor = true
         }
-        let size = capsuleSize
-        return (CGRect(x: centerX - size.width / 2, y: centerY - size.height / 2, width: size.width, height: size.height), usedAnchor)
+        // 캡슐이 화면 가장자리에서 screenEdgeInset 안쪽에 머물게 가운데를 자른다. 고정 위치도 자른다:
+        // 가운데가 오른쪽에서 190.5pt라서 너비가 359pt를 넘으면 가장자리 여백이 11pt보다 줄기 때문이다.
+        let halfWidth = capsuleSize.width / 2
+        let lowest = screenFrame.minX + screenEdgeInset + halfWidth
+        let highest = screenFrame.maxX - screenEdgeInset - halfWidth
+        centerX = lowest <= highest ? min(max(centerX, lowest), highest) : screenFrame.midX
+        return (CGRect(x: centerX - capsuleSize.width / 2, y: centerY - capsuleSize.height / 2, width: capsuleSize.width, height: capsuleSize.height), usedAnchor)
     }
 
     // MARK: 테두리

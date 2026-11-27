@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// 한 가지 색. 0–1. 순서는 빨강, 초록, 파랑, 투명도. AppKit 없이 계산하려고 따로 둔다.
@@ -33,7 +34,7 @@ public struct OSDRGBA: Equatable, Sendable {
 /// OSD 재질·색·접근성·표시 위치 설정. 설정 창이 `BrightnessController.setOSDAppearance(_:)`로 바꾸고, 컨트롤러가 OSD에 넘긴다. (#63 Q7–Q9)
 ///
 /// 저장은 JSON이다. 없는 키는 기본값, 읽을 수 없는 값은 그 키만 기본값이다. 범위 밖 숫자는 범위로 자르고 로그를 남긴다.
-/// 크기·모서리·위치·아이콘·16칸·보이는 시간은 설정이 아니다(FR-4).
+/// 캡슐 너비·높이(#75)는 설정이다. 모서리(높이의 절반)·위치·아이콘·16칸·보이는 시간은 설정이 아니다(FR-4, FR-10).
 public struct OSDAppearance: Codable, Equatable, Sendable {
     public enum Glass: String, Codable, Sendable { case regular, clear }
     public enum Scheme: String, Codable, Sendable { case dark, light, system }
@@ -92,6 +93,17 @@ public struct OSDAppearance: Codable, Equatable, Sendable {
     public var menuSliderUsesBoostColor: Bool
     public var screen: Screen
     public var showsOverFullScreen: Bool
+    /// 캡슐 너비(pt). 막대 길이가 이 너비를 따라 늘고 준다. 범위 밖 저장값은 기본값으로 읽는다. (#75)
+    public var capsuleWidth: Double
+    /// 캡슐 높이(pt). 모서리 반지름은 늘 이 값의 절반이다. 범위 밖 저장값은 기본값으로 읽는다. (#75)
+    public var capsuleHeight: Double
+
+    /// 진짜 OSD와 나란히 맞출 값. 기본은 osd-lab 캡처에서 잰 305 × 60이다.
+    public static let defaultCapsuleWidth = 305.0
+    public static let defaultCapsuleHeight = 60.0
+    /// 240에서도 막대 16칸이 그려진다(막대 너비 약 147pt, 칸 약 8pt).
+    public static let capsuleWidthRange: ClosedRange<Double> = 240...400
+    public static let capsuleHeightRange: ClosedRange<Double> = 40...90
 
     public static let tintRange: ClosedRange<Double> = -1...1
     public static let blurRange: ClosedRange<Double> = 0...1
@@ -115,7 +127,9 @@ public struct OSDAppearance: Codable, Equatable, Sendable {
         boostColor: String = OSDAppearance.defaultBoostColor,
         menuSliderUsesBoostColor: Bool = true,
         screen: Screen = .builtIn,
-        showsOverFullScreen: Bool = true
+        showsOverFullScreen: Bool = true,
+        capsuleWidth: Double = OSDAppearance.defaultCapsuleWidth,
+        capsuleHeight: Double = OSDAppearance.defaultCapsuleHeight
     ) {
         self.glass = glass
         self.tint = tint
@@ -129,6 +143,8 @@ public struct OSDAppearance: Codable, Equatable, Sendable {
         self.menuSliderUsesBoostColor = menuSliderUsesBoostColor
         self.screen = screen
         self.showsOverFullScreen = showsOverFullScreen
+        self.capsuleWidth = capsuleWidth
+        self.capsuleHeight = capsuleHeight
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -136,6 +152,7 @@ public struct OSDAppearance: Codable, Equatable, Sendable {
         case glass, tint, blur, appearance, rim
         case followsReduceTransparency, followsIncreaseContrast, followsReduceMotion
         case boostColor, menuSliderUsesBoostColor, screen, showsOverFullScreen
+        case capsuleWidth, capsuleHeight
     }
 
     public init(from decoder: any Decoder) throws {
@@ -152,6 +169,9 @@ public struct OSDAppearance: Codable, Equatable, Sendable {
         menuSliderUsesBoostColor = Self.value(container, .menuSliderUsesBoostColor, default: defaults.menuSliderUsesBoostColor)
         screen = Self.value(container, .screen, default: defaults.screen)
         showsOverFullScreen = Self.value(container, .showsOverFullScreen, default: defaults.showsOverFullScreen)
+        // 크기 키가 없는 옛 저장값은 기본값이다. 크기는 범위 밖이면 자르지 않고 기본값으로 돌린다(#75).
+        capsuleWidth = Self.number(container, .capsuleWidth, default: defaults.capsuleWidth, range: Self.capsuleWidthRange, name: "capsuleWidth", outOfRange: .useDefault)
+        capsuleHeight = Self.number(container, .capsuleHeight, default: defaults.capsuleHeight, range: Self.capsuleHeightRange, name: "capsuleHeight", outOfRange: .useDefault)
 
         let color = Self.value(container, .boostColor, default: defaults.boostColor)
         if let parsed = OSDRGBA(hex: color) {
@@ -169,17 +189,27 @@ public struct OSDAppearance: Codable, Equatable, Sendable {
         (try? container.decodeIfPresent(Value.self, forKey: key)) ?? fallback
     }
 
-    /// 숫자는 범위로 자르고 로그를 남긴다. NaN·무한대는 기본값이다.
+    /// 범위 밖 숫자를 어떻게 읽을지
+    fileprivate enum OutOfRange { case clamp, useDefault }
+
+    /// 숫자를 읽는다. 키가 없거나 숫자가 아니거나 NaN·무한대면 기본값이다.
+    /// 범위 밖이면 `outOfRange`에 따라 범위로 자르거나(`.clamp`, 기본) 기본값으로 돌리고, 로그를 남긴다.
     fileprivate static func number<Key: CodingKey>(
-        _ container: KeyedDecodingContainer<Key>, _ key: Key, default fallback: Double, range: ClosedRange<Double>, name: String
+        _ container: KeyedDecodingContainer<Key>, _ key: Key, default fallback: Double, range: ClosedRange<Double>, name: String,
+        outOfRange: OutOfRange = .clamp
     ) -> Double {
         guard let raw = try? container.decodeIfPresent(Double.self, forKey: key) else { return fallback }
         guard raw.isFinite else { return fallback }
-        let clamped = min(max(raw, range.lowerBound), range.upperBound)
-        if clamped != raw {
+        guard !range.contains(raw) else { return raw }
+        switch outOfRange {
+        case .clamp:
+            let clamped = min(max(raw, range.lowerBound), range.upperBound)
             AppLog.osd.notice("\(name, privacy: .public) \(raw, privacy: .public)는 범위 밖이라 \(clamped, privacy: .public)로 자름")
+            return clamped
+        case .useDefault:
+            AppLog.osd.notice("\(name, privacy: .public) \(raw, privacy: .public)는 범위 밖이라 기본값 \(fallback, privacy: .public)을 씀")
+            return fallback
         }
-        return clamped
     }
 
     // MARK: - 계산
@@ -194,6 +224,11 @@ public struct OSDAppearance: Codable, Equatable, Sendable {
     public var blurRadius: Int {
         guard blur >= Self.blurOffThreshold else { return 0 }
         return Int((min(blur, Self.blurRange.upperBound) * Double(Self.maxBlurRadius)).rounded())
+    }
+
+    /// 캡슐 크기(pt)
+    public var capsuleSize: CGSize {
+        CGSize(width: capsuleWidth, height: capsuleHeight)
     }
 
     /// 부스트 덧입힘 색. 설정에 틀린 값이 들어와도 기본값으로 돌아간다.

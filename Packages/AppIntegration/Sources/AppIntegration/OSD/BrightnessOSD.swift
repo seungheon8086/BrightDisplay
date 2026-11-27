@@ -11,6 +11,10 @@ public final class BrightnessOSD: OSDPresenting {
         didSet {
             guard appearance != oldValue else { return }
             applyLook()
+            // 보이는 중에 크기가 바뀌면 새 크기로 위치를 다시 정한다(가장자리 자르기가 너비에 달려 있다). 안 보일 때는 보이기 시작할 때 정한다. (#75)
+            if appearance.capsuleSize != oldValue.capsuleSize, sequencer.phase != .hidden {
+                placeWindow()
+            }
         }
     }
 
@@ -150,7 +154,7 @@ public final class BrightnessOSD: OSDPresenting {
             detail = failure.description
         }
 
-        let placement = OSDGeometry.windowFrame(anchor: anchorFrame, screenFrame: screenFrame)
+        let placement = OSDGeometry.windowFrame(anchor: anchorFrame, screenFrame: screenFrame, capsuleSize: appearance.capsuleSize)
         if placement.usedAnchor { method = "손쉬운 사용" } else if anchorFrame != nil { detail += ", 다른 화면" }
         AppLog.osd.notice("OSD 위치: \(method, privacy: .public)(\(detail, privacy: .public)), 창 틀 \(NSStringFromRect(placement.frame), privacy: .public)")
         window.place(frame: placement.frame)

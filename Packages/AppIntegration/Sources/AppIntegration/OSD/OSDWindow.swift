@@ -22,12 +22,16 @@ final class OSDWindow: LiquidGlassPanel {
     private let rimView = OSDRimView()
     /// 지금 정한 창 뒤 흐림 반지름. 창이 화면에 올라올 때마다 다시 건다.
     private var backgroundBlurRadius = 0
+    /// 지금 캡슐 크기(#75). `setCapsuleSize(_:)`로 바꾼다.
+    private(set) var capsuleSize = OSDGeometry.defaultCapsuleSize
+    /// 마지막으로 그린 테두리. 크기가 바뀌면 같은 값을 새 크기로 다시 그린다.
+    private var rimLook: OSDResolvedLook.Rim = .off
 
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
     init() {
-        let size = OSDGeometry.capsuleSize
+        let size = OSDGeometry.defaultCapsuleSize
         super.init(
             contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.borderless, .nonactivatingPanel],
@@ -45,30 +49,53 @@ final class OSDWindow: LiquidGlassPanel {
         animationBehavior = .none
         collectionBehavior = Self.collectionBehavior(showsOverFullScreen: true)
 
-        let bounds = NSRect(origin: .zero, size: size)
-        solidView.frame = bounds
         solidView.wantsLayer = true
-        solidView.layer?.cornerRadius = size.height / 2
         solidView.layer?.cornerCurve = .continuous
-
-        glassView.frame = bounds
-        glassView.cornerRadius = size.height / 2
-        // 창 서버가 흐림·그림자를 캡슐 모양으로 만들게 한다(없으면 사각형 전체가 흐려진다).
-        setCornerRadius(size.height / 2)
-
-        content.frame = bounds
 
         iconView.imageScaling = .scaleProportionallyUpOrDown
         iconView.image = NSImage(systemSymbolName: "sun.max.fill", accessibilityDescription: nil)?
             .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: OSDGeometry.iconPointSize, weight: .bold))
-        let side = OSDGeometry.iconSide
-        iconView.frame = NSRect(x: OSDGeometry.leftInset, y: (size.height - side) / 2, width: side, height: side)
-        barView.frame = OSDGeometry.barFrame
-
-        rimView.frame = bounds
         for view in [iconView, barView, rimView] { content.addSubview(view) }
 
+        layoutViews(for: size)
         installBase(glass: true)
+    }
+
+    // MARK: - 크기 (#75)
+
+    /// 캡슐 크기를 바꾼다. 보이는 중에 불러도 바로 반영된다. 같은 크기면 아무것도 하지 않는다.
+    /// 창 틀은 가운데를 그대로 두고 크기만 바꾼다. 가운데를 어디에 둘지는 `BrightnessOSD`가 `place(frame:)`로 다시 정한다.
+    func setCapsuleSize(_ size: CGSize) {
+        guard size != capsuleSize else { return }
+        capsuleSize = size
+        let current = frame
+        setFrame(
+            NSRect(x: current.midX - size.width / 2, y: current.midY - size.height / 2, width: size.width, height: size.height),
+            display: false
+        )
+        // 창이 크기를 화소에 맞춰 반올림하면(예: 화면이 없는 1배 환경) 안쪽도 창이 실제로 가진 크기를 따른다.
+        layoutViews(for: frame.size)
+    }
+
+    /// 창 안의 틀과 모서리 반지름을 `size`에 맞게 다시 정한다. 바닥 뷰는 지금 쓰지 않는 쪽도 함께 맞춘다.
+    private func layoutViews(for size: CGSize) {
+        let bounds = NSRect(origin: .zero, size: size)
+        let radius = OSDGeometry.cornerRadius(capsuleSize: size)
+
+        solidView.frame = bounds
+        solidView.layer?.cornerRadius = radius
+        glassView.frame = bounds
+        glassView.cornerRadius = radius
+        // 창 서버가 흐림·그림자를 캡슐 모양으로 만들게 한다(없으면 사각형 전체가 흐려진다).
+        setCornerRadius(radius)
+
+        content.frame = bounds
+        iconView.frame = OSDGeometry.iconFrame(capsuleSize: size)
+        barView.frame = OSDGeometry.barFrame(capsuleSize: size)
+        // 칸 배치가 막대 너비에 달려 있어 다시 그린다.
+        barView.needsDisplay = true
+        rimView.frame = bounds
+        rimView.configure(rimLook)
     }
 
     /// 창의 바닥 뷰를 모드에 맞게 두고 `content`를 그 안에 넣는다. 이미 그 모드면 아무것도 하지 않는다.
@@ -94,8 +121,10 @@ final class OSDWindow: LiquidGlassPanel {
 
     // MARK: - 모양
 
-    /// 설정과 접근성 설정을 그림에 옮긴다. 보이는 중에 불러도 된다.
+    /// 설정과 접근성 설정을 그림에 옮긴다(크기 포함). 보이는 중에 불러도 된다.
     func apply(_ appearance: OSDAppearance, look: OSDResolvedLook) {
+        // 테두리는 크기로 그리므로 크기를 먼저 맞춘다.
+        setCapsuleSize(appearance.capsuleSize)
         collectionBehavior = Self.collectionBehavior(showsOverFullScreen: appearance.showsOverFullScreen)
         switch appearance.appearance {
         case .dark: self.appearance = NSAppearance(named: .darkAqua)
@@ -121,6 +150,7 @@ final class OSDWindow: LiquidGlassPanel {
         let foreground: NSColor = appearance.appearance == .dark ? .white : .labelColor
         iconView.contentTintColor = foreground
         barView.configure(content: foreground, boost: appearance.boostRGBA)
+        rimLook = look.rim
         rimView.configure(look.rim)
 
         // 불투명 캡슐은 뒤가 비치지 않으니 흐림이 필요 없다.

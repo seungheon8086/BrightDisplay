@@ -115,7 +115,7 @@ struct OSDWindowTests {
         let window = OSDWindow()
         // 늘 활성 모습·모양 그림은 SystemBridge의 LiquidGlassPanel이 한다(그 테스트가 확인). 여기서는 이 창이 그 클래스를 잇는지만 본다.
         #expect(window is LiquidGlassPanel)
-        #expect(window.cornerRadius == Optional(Double(OSDGeometry.capsuleSize.height / 2)))
+        #expect(window.cornerRadius == Optional(Double(OSDGeometry.defaultCapsuleSize.height / 2)))
         #expect(window.cornerMaskImage != nil)
         // 보이는 상태와 키 창 여부는 그대로다(키 창이 되지 않는다)
         #expect(!window.canBecomeKey && !window.canBecomeMain)

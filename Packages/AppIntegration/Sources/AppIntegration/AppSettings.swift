@@ -8,7 +8,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var nativeMaxNits: Double
     /// "macOS 자동 밝기를 따름" (FR-7). false면 자동 밝기가 켜진 동안 부스트하지 않는다.
     public var followsSystemAutoBrightness: Bool
-    /// OSD 재질·색·접근성·표시 위치 (#63 C2). 설정 창의 OSD 탭이 바꾼다.
+    /// OSD 재질·색·접근성·표시 위치 (#63 C2). 설정 창의 "OSD 모양"·"OSD 표시" 탭이 바꾼다.
     public var osd: OSDAppearance
 
     public static let defaultNativeMaxNits: Double = 500
