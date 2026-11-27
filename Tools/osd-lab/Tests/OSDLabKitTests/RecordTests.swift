@@ -286,34 +286,116 @@ struct FrameAnalyzerTests {
 
 @Suite("정규화")
 struct RecordNormalizationTests {
-    @Test("가장 오래 일정했던 0이 아닌 구간을 찾는다 (더 긴 0 구간은 뺀다)")
+    /// 프레임 간격이 일정한 시각 (i * step)
+    private func even(_ count: Int, step: Double = 8) -> [Double] { (0..<count).map { Double($0) * step } }
+
+    @Test("유지 시간이 가장 긴 0이 아닌 구간을 찾는다 (더 긴 0 구간은 뺀다)")
     func plateauFound() throws {
         let values: [Double?] = [0, 0, 0, 0, 0, 0, 0, 0, 10, 20, 30, 30.3, 30.4, 30.5, 30.4, 20, 10, 0]
-        let plateau = try #require(RecordNormalization.plateau(values, rest: 0, epsilon: 0.5))
+        let plateau = try #require(RecordNormalization.plateau(values, times: even(18), endMs: 144, rest: 0, epsilon: 0.5))
         #expect(plateau.range == 10..<15)
         #expect(plateau.median == 30.4)
+        #expect(plateau.startMs == 80)
+        #expect(plateau.endMs == 120)
+        #expect(plateau.durationMs == 40)
     }
 
     @Test("변화가 2%를 넘으면 구간이 끊긴다")
     func stepTolerance() throws {
-        // 30 → 30.6은 2% 이내, 30.6 → 31.3은 2%를 넘음
+        // 30 → 30.6은 2% 이내, 30.6 → 31.3은 2%를 넘음. 앞 구간이 20ms, 뒤 구간이 16ms
         let values: [Double?] = [30, 30.6, 31.3, 31.4]
-        let plateau = try #require(RecordNormalization.plateau(values, rest: 0, epsilon: 0.5))
+        let plateau = try #require(RecordNormalization.plateau(values, times: [0, 10, 20, 28], endMs: 36, rest: 0, epsilon: 0.5))
+        #expect(plateau.range == 0..<2)
+        #expect(plateau.durationMs == 20)
+    }
+
+    @Test("실제 스트림 모양: 머무는 동안 줄이 없어도 1프레임 구간이 머문 구간이 된다 (사라짐 꼬리에 속지 않는다)")
+    func realStreamShape() throws {
+        var values: [Double?] = [0]
+        var times: [Double] = [0]
+        // 나타남 10프레임(8ms 간격): 3.5, 7, …, 35
+        for k in 1...10 { values.append(3.5 * Double(k)); times.append(8 * Double(k)) }
+        // 머문 값 한 프레임, 다음 프레임까지 1100ms
+        values.append(40); times.append(88)
+        // 사라짐 30프레임: 앞 20프레임은 30에서 2.0까지 빠르게(단계마다 12%), 꼬리 10프레임은 2.0에서 2% 이내로 천천히 줄어듦
+        for j in 0..<20 { values.append(30 * pow(2.0 / 30.0, Double(j) / 20)); times.append(1188 + 8 * Double(j)) }
+        for k in 0..<10 { values.append(2.0 * pow(0.997, Double(k))); times.append(1188 + 8 * Double(20 + k)) }
+        let endMs = times.last! + 8
+
+        // 꼬리는 프레임이 10개로 가장 많지만 유지 시간은 80ms뿐이다
+        let tail = try #require(RecordNormalization.plateau(Array(values[32...]), times: Array(times[32...]), endMs: endMs, rest: 0, epsilon: 0.5))
+        #expect(tail.range.count == 10)
+        #expect(tail.durationMs == 80)
+
+        let plateau = try #require(RecordNormalization.plateau(values, times: times, endMs: endMs, rest: 0, epsilon: 0.5))
+        #expect(plateau.range == 11..<12)
+        #expect(plateau.median == 40)
+        #expect(abs(plateau.durationMs - 1100) < 0.001)
+        #expect(plateau.startMs == 88)
+        #expect(plateau.endMs == 1188)
+    }
+
+    @Test("짧고 촘촘한 구간보다 긴 1프레임 구간이 이긴다")
+    func longSingleFrameWins() throws {
+        let values: [Double?] = [10, 10, 10, 10, 50, 100]
+        let plateau = try #require(RecordNormalization.plateau(values, times: [0, 8, 16, 24, 32, 532], endMs: 540, rest: 0, epsilon: 0.5))
+        #expect(plateau.range == 4..<5)
+        #expect(plateau.durationMs == 500)
+    }
+
+    @Test("유지 시간이 같으면 앞의 구간")
+    func tie() throws {
+        let values: [Double?] = [10, 10, 50, 20, 20]
+        let plateau = try #require(RecordNormalization.plateau(values, times: even(5), endMs: 40, rest: 0, epsilon: 0.5))
         #expect(plateau.range == 0..<2)
     }
 
-    @Test("nil 값은 구간을 끊고, 일정한 구간이 없으면 nil")
-    func none() {
-        #expect(RecordNormalization.plateau([0, 0, 0], rest: 0, epsilon: 0.5) == nil)
-        #expect(RecordNormalization.plateau([nil, 10, nil, 20, nil], rest: 0, epsilon: 0.5) == nil)
-        #expect(RecordNormalization.plateau([], rest: 0, epsilon: 0.5) == nil)
+    @Test("마지막 프레임은 endMs까지 유지된다")
+    func lastFrameHoldsUntilEnd() throws {
+        let values: [Double?] = [0, 0, 40]
+        let plateau = try #require(RecordNormalization.plateau(values, times: [0, 8, 16], endMs: 616, rest: 0, epsilon: 0.5))
+        #expect(plateau.range == 2..<3)
+        #expect(plateau.startMs == 16)
+        #expect(plateau.endMs == 616)
+        #expect(plateau.durationMs == 600)
+        // 기록이 마지막 프레임 시각에 끝나면 유지 시간이 0이라 구간이 아니다
+        #expect(RecordNormalization.plateau(values, times: [0, 8, 16], endMs: 16, rest: 0, epsilon: 0.5) == nil)
+    }
+
+    @Test("rest 근처 구간(기준 배경이 오래 유지)은 뺀다")
+    func restIsExcluded() throws {
+        let glass = try #require(RecordNormalization.plateau([0, 40], times: [0, 1000], endMs: 1008, rest: 0, epsilon: 0.5))
+        #expect(glass.range == 1..<2)
+        #expect(glass.durationMs == 8)
+        // stripe는 1이 기준 배경
+        let stripe = try #require(RecordNormalization.plateau([1.0, 0.2], times: [0, 1000], endMs: 1008, rest: 1, epsilon: 0.02))
+        #expect(stripe.range == 1..<2)
+        #expect(RecordNormalization.plateau([0, 0.001], times: [0, 1000], endMs: 1008, rest: 0, epsilon: 0.5) == nil)
+    }
+
+    @Test("nil 값은 구간을 끊는다. 값이 없거나 길이가 다르면 nil")
+    func none() throws {
+        // nil이 없으면 0..<6이 하나로 이어져 48ms가 되지만, 끊겨서 뒤 구간(24ms)이 이긴다
+        let values: [Double?] = [10, 10, nil, 10, 10, 10]
+        let plateau = try #require(RecordNormalization.plateau(values, times: even(6), endMs: 48, rest: 0, epsilon: 0.5))
+        #expect(plateau.range == 3..<6)
+        #expect(plateau.durationMs == 24)
+
+        #expect(RecordNormalization.plateau([nil, nil], times: [0, 8], endMs: 16, rest: 0, epsilon: 0.5) == nil)
+        #expect(RecordNormalization.plateau([0, 0, 0], times: even(3), endMs: 24, rest: 0, epsilon: 0.5) == nil)
+        #expect(RecordNormalization.plateau([], times: [], endMs: 0, rest: 0, epsilon: 0.5) == nil)
+        #expect(RecordNormalization.plateau([10, 10, 10], times: [0, 8], endMs: 24, rest: 0, epsilon: 0.5) == nil)
         #expect(RecordNormalization.scaled([1, 2], by: nil) == [nil, nil])
     }
 
-    @Test("길이가 같으면 앞의 구간")
-    func tie() throws {
-        let values: [Double?] = [10, 10, 50, 20, 20]
-        #expect(try #require(RecordNormalization.plateau(values, rest: 0, epsilon: 0.5)).range == 0..<2)
+    @Test("값은 유지 시간으로 가중한 중앙값")
+    func weightedMedian() throws {
+        // 그냥 중앙값이면 10.1. 900ms 유지된 10이 이긴다
+        let values: [Double?] = [10, 10.1, 10.15]
+        let plateau = try #require(RecordNormalization.plateau(values, times: [0, 900, 910], endMs: 920, rest: 0, epsilon: 0.5))
+        #expect(plateau.range == 0..<3)
+        #expect(plateau.median == 10)
+        #expect(plateau.durationMs == 920)
     }
 
     @Test("glass·content는 머문 구간 중앙값이 1, stripe는 기준 배경 1 → 머문 구간 0")
@@ -332,8 +414,11 @@ struct RecordNormalizationTests {
             row(6, glass: 10, content: 5, stripe: 0.7),
             row(7, glass: 0, content: 0, stripe: 1),
         ]
-        let plateaus = RecordFrameRow.normalize(&rows)
+        let plateaus = RecordFrameRow.normalize(&rows, endMs: 64)
         #expect(plateaus.glass?.range == 2..<6)
+        #expect(plateaus.glass?.durationMs == 32)
+        #expect(plateaus.content?.range == 2..<6)
+        #expect(plateaus.stripe?.range == 3..<6)
         #expect(abs(try #require(rows[3].glassN) - 1.0) < 0.01)
         #expect(rows[0].glassN == 0)
         #expect(abs(try #require(rows[1].glassN) - 0.5) < 0.01)
@@ -341,6 +426,20 @@ struct RecordNormalizationTests {
         #expect(abs(try #require(rows[3].stripeN)) < 0.01)
         #expect(rows[0].stripeN == 1)
         #expect(abs(try #require(rows[1].stripeN) - 0.5) < 0.01)  // (0.6 − 0.2) / 0.8
+    }
+
+    @Test("normalize는 기록 끝 시각을 넘겨 마지막 프레임의 유지 시간을 잰다")
+    func normalizeUsesEndMs() throws {
+        func row(_ index: Int, _ t: Double, glass: Double) -> RecordFrameRow {
+            RecordFrameRow(tMs: t, index: index, metrics: FrameMetrics(changed: 1, box: nil, glass: glass, content: nil, stripe: nil))
+        }
+        var rows = [row(0, 0, glass: 0), row(1, 8, glass: 20), row(2, 16, glass: 40)]
+        let plateaus = RecordFrameRow.normalize(&rows, endMs: 1016)
+        #expect(plateaus.glass?.range == 2..<3)
+        #expect(plateaus.glass?.durationMs == 1000)
+        #expect(rows[2].glassN == 1)
+        #expect(rows[1].glassN == 0.5)
+        #expect(plateaus.content == nil)
     }
 }
 
@@ -449,6 +548,24 @@ struct RecordSummaryTests {
             readyMs: 50, endMs: 4000, tapPlacement: "cghidEventTap", tapReenabledMs: [], idleFrames: 3, mismatchedFrames: 0,
             pngCount: 11, pngLimitReached: false, glassPlateau: nil, keyClockOffsetMs: -0.2
         )
+    }
+
+    @Test("[전체]에 정규화에 쓴 머문 구간을 한 줄로 낸다")
+    func plateauLines() {
+        var withPlateau = input
+        withPlateau.glassPlateau = RecordNormalization.Plateau(range: 6..<7, median: 41.25, startMs: 160, endMs: 1600, durationMs: 1440)
+        let text = RecordSummary.lines(withPlateau).joined(separator: "\n")
+        #expect(text.contains("머문 구간(glass): 160.0 ms ~ 1600.0 ms, 값 41.250, 유지 1440.0 ms"))
+        #expect(!text.contains("머문 구간(content)"))
+        #expect(!text.contains("머문 구간(stripe)"))
+
+        withPlateau.contentPlateau = RecordNormalization.Plateau(range: 7..<8, median: 20.5, startMs: 1600, endMs: 1620, durationMs: 20)
+        withPlateau.stripePlateau = RecordNormalization.Plateau(range: 6..<7, median: 0.2, startMs: 160, endMs: 1600, durationMs: 1440)
+        let both = RecordSummary.lines(withPlateau).joined(separator: "\n")
+        #expect(both.contains("머문 구간(content): 1600.0 ms ~ 1620.0 ms, 값 20.500, 유지 20.0 ms"))
+        #expect(both.contains("머문 구간(stripe): 160.0 ms ~ 1600.0 ms, 값 0.2000, 유지 1440.0 ms"))
+
+        #expect(RecordSummary.lines(input).joined(separator: "\n").contains("머문 구간(glass): 없음"))
     }
 
     @Test("나타남 구간: 이미 떠 있던 창은 세지 않는다")
