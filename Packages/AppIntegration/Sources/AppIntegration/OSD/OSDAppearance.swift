@@ -77,10 +77,10 @@ public struct OSDAppearance: Codable, Equatable, Sendable {
     }
 
     public var glass: Glass
-    /// -1…1. 음수는 검정(알파 |t|), 양수는 흰색(알파 t), 0은 색조 없음
+    /// -1…1. 음수는 검정(알파 |t|×0.85), 양수는 흰색(알파 t×0.85), 0은 색조 없음
     public var tint: Double
-    /// 0…1. 유리 배경에만 건다. 아이콘·막대·테두리는 늘 불투명이다.
-    public var opacity: Double
+    /// 0…1. 창 뒤 배경 흐림 세기. `blurRadius`로 반지름(0–40)이 된다.
+    public var blur: Double
     public var appearance: Scheme
     public var rim: Rim
     public var followsReduceTransparency: Bool
@@ -94,13 +94,19 @@ public struct OSDAppearance: Codable, Equatable, Sendable {
     public var showsOverFullScreen: Bool
 
     public static let tintRange: ClosedRange<Double> = -1...1
-    public static let opacityRange: ClosedRange<Double> = 0...1
+    public static let blurRange: ClosedRange<Double> = 0...1
+    /// 색조 알파의 최대값. 색조 ±1이 알파 0.85다(MonitorTool 패널 배경과 같다).
+    public static let tintMaxAlpha = 0.85
+    /// 흐림 반지름의 최대값(pt). 흐림 1이 이 값이다.
+    public static let maxBlurRadius = 40
+    /// 이 값보다 작은 흐림은 끈 것으로 본다.
+    public static let blurOffThreshold = 0.02
     public static let defaultBoostColor = "#FF9F0AFF"
 
     public init(
         glass: Glass = .clear,
-        tint: Double = -0.25,
-        opacity: Double = 1.0,
+        tint: Double = -0.3,
+        blur: Double = 0,
         appearance: Scheme = .dark,
         rim: Rim = Rim(),
         followsReduceTransparency: Bool = true,
@@ -113,7 +119,7 @@ public struct OSDAppearance: Codable, Equatable, Sendable {
     ) {
         self.glass = glass
         self.tint = tint
-        self.opacity = opacity
+        self.blur = blur
         self.appearance = appearance
         self.rim = rim
         self.followsReduceTransparency = followsReduceTransparency
@@ -126,7 +132,8 @@ public struct OSDAppearance: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case glass, tint, opacity, appearance, rim
+        // 옛 버전이 저장한 `opacity`는 키로 두지 않는다(읽을 때 무시하고, 다시 저장할 때 사라진다).
+        case glass, tint, blur, appearance, rim
         case followsReduceTransparency, followsIncreaseContrast, followsReduceMotion
         case boostColor, menuSliderUsesBoostColor, screen, showsOverFullScreen
     }
@@ -136,7 +143,7 @@ public struct OSDAppearance: Codable, Equatable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         glass = Self.value(container, .glass, default: defaults.glass)
         tint = Self.number(container, .tint, default: defaults.tint, range: Self.tintRange, name: "tint")
-        opacity = Self.number(container, .opacity, default: defaults.opacity, range: Self.opacityRange, name: "opacity")
+        blur = Self.number(container, .blur, default: defaults.blur, range: Self.blurRange, name: "blur")
         appearance = Self.value(container, .appearance, default: defaults.appearance)
         rim = Self.value(container, .rim, default: defaults.rim)
         followsReduceTransparency = Self.value(container, .followsReduceTransparency, default: defaults.followsReduceTransparency)
@@ -177,10 +184,16 @@ public struct OSDAppearance: Codable, Equatable, Sendable {
 
     // MARK: - 계산
 
-    /// 유리에 입힐 색조. 없으면 nil. `white` 0이면 검정, 1이면 흰색이다.
+    /// 유리에 입힐 색조. 없으면 nil. `white` 0이면 검정, 1이면 흰색이고, 알파는 |색조|×0.85다.
     public var tintComponents: (white: Double, alpha: Double)? {
         guard tint != 0 else { return nil }
-        return (tint < 0 ? 0 : 1, abs(tint))
+        return (tint < 0 ? 0 : 1, abs(tint) * Self.tintMaxAlpha)
+    }
+
+    /// 창 뒤 흐림 반지름(0–40pt). 흐림이 0.02보다 작으면 0(끔)이다.
+    public var blurRadius: Int {
+        guard blur >= Self.blurOffThreshold else { return 0 }
+        return Int((min(blur, Self.blurRange.upperBound) * Double(Self.maxBlurRadius)).rounded())
     }
 
     /// 부스트 덧입힘 색. 설정에 틀린 값이 들어와도 기본값으로 돌아간다.

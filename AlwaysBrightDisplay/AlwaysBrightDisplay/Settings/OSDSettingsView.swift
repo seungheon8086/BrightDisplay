@@ -1,6 +1,6 @@
 // 구성과 문구는 MonitorTool/MonitorTool/Settings/PanelSettingsView.swift의 `PanelBackgroundRow`와
 // AppearanceSettingsView.swift의 `ItemColorRow`(MonitorTool 커밋 38440ec, 사용자 본인 코드)를 따라 이 앱의 OSD 항목으로 다시 썼다.
-// 배경 흐림(비공개 API)은 옮기지 않았다.
+// 배경 흐림 행도 같은 모양이다(2026-11-27 #73). 흐림을 거는 비공개 호출은 SystemBridge의 `LiquidGlassPanel`에 있고, 여기는 값만 바꾼다.
 
 import AppIntegration
 import SwiftUI
@@ -71,10 +71,14 @@ struct OSDSettingsView: View {
                     Text("밝게").font(.system(size: 11)).foregroundStyle(.secondary)
                 }
                 Divider()
-                SettingsSliderRow(
-                    title: "불투명도", value: binding(\.opacity), range: OSDAppearance.opacityRange,
-                    valueText: Self.percent(osd.opacity)
-                )
+                SettingsRow(title: "배경 흐림") {
+                    Text("없음").font(.system(size: 11)).foregroundStyle(.secondary)
+                    Slider(value: binding(\.blur), in: OSDAppearance.blurRange)
+                        .frame(width: 180)
+                        .disabled(!BrightnessOSD.isBackgroundBlurAvailable)
+                        .accessibilityLabel(Text("OSD 뒤 배경 흐림"))
+                    Text("강하게").font(.system(size: 11)).foregroundStyle(.secondary)
+                }
                 Divider()
                 SettingsRow(title: "밝음·어두움") {
                     Picker("밝음·어두움", selection: binding(\.appearance)) {

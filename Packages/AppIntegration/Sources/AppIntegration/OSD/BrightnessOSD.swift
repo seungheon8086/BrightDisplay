@@ -1,8 +1,9 @@
 import AppKit
 import CoreGraphics
+import SystemBridge
 
 /// 실제 OSD. `NSPanel` 창 하나를 만들어 다시 쓰고, 위치·모양·나타남과 사라짐을 맡는다. (#63 C2)
-/// 공개 API만 쓴다(P3). 설정 값은 컨트롤러가 `apply(_:)`로 넘긴다. 설정 창과 저장은 앱·컨트롤러 쪽이다.
+/// 비공개 API는 직접 부르지 않는다(P3. 필요한 것은 SystemBridge의 `LiquidGlassPanel`이 한다). 설정 값은 컨트롤러가 `apply(_:)`로 넘긴다. 설정 창과 저장은 앱·컨트롤러 쪽이다.
 @MainActor
 public final class BrightnessOSD: OSDPresenting {
     /// 바꾸면 보이는 중이면 바로 반영된다.
@@ -12,6 +13,9 @@ public final class BrightnessOSD: OSDPresenting {
             applyLook()
         }
     }
+
+    /// 이 Mac에서 창 뒤 흐림을 쓸 수 있는지. 설정 창이 흐림 슬라이더를 켤지 정한다.
+    public static var isBackgroundBlurAvailable: Bool { LiquidGlassPanel.isBackgroundBlurAvailable }
 
     private let window: OSDWindow
     private let surface: Surface

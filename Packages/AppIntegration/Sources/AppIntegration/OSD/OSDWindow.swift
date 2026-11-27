@@ -1,18 +1,27 @@
 import AppKit
 import QuartzCore
+import SystemBridge
 
-/// OSD 창. 테두리 없는 `NSPanel` 하나를 만들어 다시 쓴다. 공개 API만 쓴다(P3). EDR 내용은 그리지 않는다.
+/// OSD 창. 테두리 없는 `NSPanel` 하나를 만들어 다시 쓴다. EDR 내용은 그리지 않는다.
+/// 비공개 API는 직접 부르지 않는다(P3). 늘 활성 모습·둥근 모양 그림·창 뒤 흐림은 SystemBridge의 `LiquidGlassPanel`이 한다.
 ///
-/// 층: 바닥에 유리(`NSGlassEffectView`) 또는 불투명 캡슐 → 아이콘·막대 → 맨 위에 테두리.
-/// 불투명도는 유리 층에만 건다. 창 전체 `alphaValue`는 페이드에만 쓴다.
+/// 뷰 구조: 창의 바닥 뷰(`contentView`)가 유리(`NSGlassEffectView`) 또는 불투명 캡슐이고,
+/// 아이콘·막대·테두리는 그 안의 `content`에 있다(테두리가 맨 위). 유리가 창의 바닥 뷰여야 가장자리 굴절이 그려진다.
+/// 유리 모드에서는 `glassView.contentView = content`, 불투명 모드에서는 `solidView.addSubview(content)`다.
+/// 모드가 바뀔 때만 `content`를 옮긴다.
+/// 유리의 `alphaValue`는 바꾸지 않는다(투명도를 직접 바꾸면 유리 효과가 약해진다). 창 전체 `alphaValue`는 페이드에만 쓴다.
 @MainActor
-final class OSDWindow: NSPanel {
-    private let container = NSView()
-    private let glassView = NSGlassEffectView()
-    private let solidView = NSView()
+final class OSDWindow: LiquidGlassPanel {
+    let glassView = NSGlassEffectView()
+    let solidView = NSView()
+    /// 아이콘·막대·테두리를 품는 평범한 뷰. `wantsLayer`를 켜지 않는다(osd-lab과 같다).
+    /// 유리가 자기 `contentView`를 직접 호스팅하고, 테두리는 스스로 layer를 만든다.
+    let content = NSView()
     private let iconView = NSImageView()
     private let barView = OSDBarView()
     private let rimView = OSDRimView()
+    /// 지금 정한 창 뒤 흐림 반지름. 창이 화면에 올라올 때마다 다시 건다.
+    private var backgroundBlurRadius = 0
 
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
@@ -36,16 +45,18 @@ final class OSDWindow: NSPanel {
         animationBehavior = .none
         collectionBehavior = Self.collectionBehavior(showsOverFullScreen: true)
 
-        container.frame = NSRect(origin: .zero, size: size)
-        container.wantsLayer = true
-        contentView = container
-
+        let bounds = NSRect(origin: .zero, size: size)
+        solidView.frame = bounds
         solidView.wantsLayer = true
         solidView.layer?.cornerRadius = size.height / 2
         solidView.layer?.cornerCurve = .continuous
-        solidView.isHidden = true
 
+        glassView.frame = bounds
         glassView.cornerRadius = size.height / 2
+        // 창 서버가 흐림·그림자를 캡슐 모양으로 만들게 한다(없으면 사각형 전체가 흐려진다).
+        setCornerRadius(size.height / 2)
+
+        content.frame = bounds
 
         iconView.imageScaling = .scaleProportionallyUpOrDown
         iconView.image = NSImage(systemSymbolName: "sun.max.fill", accessibilityDescription: nil)?
@@ -54,10 +65,25 @@ final class OSDWindow: NSPanel {
         iconView.frame = NSRect(x: OSDGeometry.leftInset, y: (size.height - side) / 2, width: side, height: side)
         barView.frame = OSDGeometry.barFrame
 
-        for view in [glassView, solidView, iconView, barView, rimView] {
-            if view !== iconView && view !== barView { view.frame = container.bounds }
-            container.addSubview(view)
+        rimView.frame = bounds
+        for view in [iconView, barView, rimView] { content.addSubview(view) }
+
+        installBase(glass: true)
+    }
+
+    /// 창의 바닥 뷰를 모드에 맞게 두고 `content`를 그 안에 넣는다. 이미 그 모드면 아무것도 하지 않는다.
+    private func installBase(glass: Bool) {
+        let base: NSView = glass ? glassView : solidView
+        guard contentView !== base else { return }
+        // 이전 주인에게서 먼저 떼어 낸다(한 뷰가 두 곳에 있지 않게).
+        glassView.contentView = nil
+        content.removeFromSuperview()
+        if glass {
+            glassView.contentView = content
+        } else {
+            solidView.addSubview(content)
         }
+        contentView = base
     }
 
     static func collectionBehavior(showsOverFullScreen: Bool) -> NSWindow.CollectionBehavior {
@@ -77,12 +103,10 @@ final class OSDWindow: NSPanel {
         case .system: self.appearance = nil
         }
 
-        glassView.isHidden = !look.showsGlass
-        solidView.isHidden = look.showsGlass
+        installBase(glass: look.showsGlass)
         if look.showsGlass {
             glassView.style = appearance.glass == .clear ? .clear : .regular
             glassView.tintColor = appearance.tintComponents.map { NSColor(white: $0.white, alpha: $0.alpha) }
-            glassView.alphaValue = appearance.opacity
         } else {
             // 불투명 캡슐. 어두움은 어두운 회색, 밝음은 밝은 회색. 시스템은 현재 모드를 따른다.
             let color = NSColor(name: nil) { appearance in
@@ -94,10 +118,22 @@ final class OSDWindow: NSPanel {
         }
 
         // 아이콘·막대 색: 어두움이면 흰색, 아니면 그 모드의 라벨 색
-        let content: NSColor = appearance.appearance == .dark ? .white : .labelColor
-        iconView.contentTintColor = content
-        barView.configure(content: content, boost: appearance.boostRGBA)
+        let foreground: NSColor = appearance.appearance == .dark ? .white : .labelColor
+        iconView.contentTintColor = foreground
+        barView.configure(content: foreground, boost: appearance.boostRGBA)
         rimView.configure(look.rim)
+
+        // 불투명 캡슐은 뒤가 비치지 않으니 흐림이 필요 없다.
+        backgroundBlurRadius = look.showsGlass ? appearance.blurRadius : 0
+        applyBackgroundBlur()
+    }
+
+    /// 창 번호가 생긴 뒤(한 번이라도 화면에 올린 뒤)에만 된다. 못 걸면 흐림 없이 그대로 둔다.
+    private func applyBackgroundBlur() {
+        guard windowNumber > 0 else { return }
+        if !setBackgroundBlur(radius: backgroundBlurRadius), backgroundBlurRadius > 0 {
+            AppLog.osd.notice("창 뒤 흐림 \(self.backgroundBlurRadius, privacy: .public)을 걸지 못함(흐림 없이 계속)")
+        }
     }
 
     func setBar(_ bar: OSDBar) {
@@ -119,6 +155,8 @@ final class OSDWindow: NSPanel {
             alphaValue = 1
             orderFrontRegardless()
         }
+        // 화면에 올라온 뒤라야 창 번호가 있다. 보일 때마다 다시 건다.
+        applyBackgroundBlur()
     }
 
     func reopaque() {

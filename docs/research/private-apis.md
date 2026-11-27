@@ -74,9 +74,9 @@
 | 항목 | 내용 |
 |---|---|
 | 무엇 | `NSWindow`(`NSPanel`)의 비공개 메서드 `_hasActiveAppearance`, `_hasActiveAppearanceIgnoringKeyFocus`, `_hasKeyAppearance`, `_hasMainAppearance`. 인자 없이 BOOL을 돌려준다(타입 인코딩 `B16@0:8`). AppKit이 "이 창을 활성 모습으로 그릴지" 물을 때 부른다. Liquid Glass는 창이 활성이 아니면 더 뿌옇고 납작하게 그려진다 |
-| 쓰는 방법 | 호출하지 않고 **덮어쓴다**. 패널 하위 클래스에 `@objc nonisolated func _hasActiveAppearance() -> Bool` 같은 메서드를 두면 Objective-C 런타임이 이름(셀렉터)으로 찾아 부모 것 대신 부른다. 켜면 true, 끄면 `class_getInstanceMethod(NSPanel.self, …)`로 찾은 원래 구현을 같은 객체에 불러 그 답을 돌려준다(원래 구현을 못 찾으면 false). 키 입력·포커스의 실제 상태는 바꾸지 않는다. 다른 스레드에서도 불릴 수 있어 `nonisolated`로 두고 상태는 `Mutex`로 지킨다 |
-| 쓰는 곳 | Tools/osd-lab `PrivateWindowTricks.swift`의 `TrickPanel` (`set activeLook on/off`, #63 2차). **본 구현은 쓰지 않음(2026-11-26 #63)** |
-| 확인한 macOS | 27.2.1 (26B131), 2026-11-26: 네 메서드가 `NSPanel`에 있고 인코딩이 `B16@0:8`임을 `class_getInstanceMethod`로 확인했다. 화면에서의 효과(유리 느낌이 살아나는지)는 사용자 시험 뒤에 채운다 |
+| 쓰는 방법 | 호출하지 않고 **덮어쓴다**. 패널 하위 클래스에 `@objc nonisolated func _hasActiveAppearance() -> Bool { true }` 같은 메서드를 두면 Objective-C 런타임이 이름(셀렉터)으로 찾아 부모 것 대신 부른다. 네 메서드 모두 늘 true를 돌려준다. 키 입력·포커스의 실제 상태(`isKeyWindow` 등)는 바꾸지 않는다. osd-lab `TrickPanel`은 끄면 `class_getInstanceMethod(NSPanel.self, …)`로 찾은 원래 구현의 답을 돌려주는 스위치가 있었지만, 본 구현에는 스위치가 없다 |
+| 쓰는 곳 | SystemBridge `LiquidGlassPanel` → AppIntegration `OSDWindow`(앱 OSD 창)이 잇는다 (#73). Tools/osd-lab `PrivateWindowTricks.swift`의 `TrickPanel`은 시험용(`set activeLook on/off`, #63 2차) |
+| 확인한 macOS | 27.2.1 (26B131), 2026-11-26: 네 메서드가 `NSPanel`에 있고 인코딩이 `B16@0:8`임을 `class_getInstanceMethod`로 확인했다. 화면에서의 효과(유리 느낌이 살아나는지)는 사용자 시험 뒤에 채운다. 본 구현(#73)의 macOS 27.2.1 화면 확인은 사용자가 채운다: (    ) |
 
 찾은 방법
 - 사용자 본인의 이전 프로젝트 MonitorTool(커밋 5677ab7) `MonitorTool/Panel/SidePanel.swift`가 같은 네 메서드를 덮어써 "Liquid Glass는 창이 활성이 아니면 뿌연 모습으로 바뀐다"는 문제를 풀었다. 이 저장소는 그 방법을 따랐다.
@@ -87,9 +87,9 @@
 | 항목 | 내용 |
 |---|---|
 | 무엇 | `NSWindow`의 비공개 메서드 `_cornerMask`. `NSImage?`를 돌려준다(인코딩 `@16@0:8`). 창 서버가 이 모양으로 창 뒤 흐림과 그림자를 만든다. 없으면 창 전체 사각형이 흐려져 둥근 유리 바깥 모서리에 네모가 보인다 |
-| 쓰는 방법 | 위와 같이 덮어쓴다. 지금 창 크기·모서리에 맞는 캡슐 모양 그림(`NSImage`, 알파로 모양을 나타냄, `capInsets` = 모서리 반지름, `resizingMode = .stretch`)을 미리 비트맵으로 만들어 돌려준다. 모양이 바뀌면 다시 만들고 `invalidateShadow()`(공개)로 창 서버에 알린다. 끄면 원래 구현의 답을 돌려준다 |
-| 쓰는 곳 | Tools/osd-lab `PrivateWindowTricks.swift`의 `TrickPanel` (`set cornerMask on/off`, #63 2차). **본 구현은 쓰지 않음(2026-11-26 #63)** |
-| 확인한 macOS | 27.2.1 (26B131), 2026-11-26: `NSPanel`에 있고 인코딩이 `@16@0:8`임을 확인했다. 화면 효과는 사용자 시험 뒤에 채운다 |
+| 쓰는 방법 | 위와 같이 덮어쓴다. 모서리 반지름(OSD는 높이의 절반)을 받아 미리 만든 늘어나는 비트맵(`NSImage`, 알파로 모양을 나타냄, 부드러운(continuous) 모서리, `capInsets` = 반지름을 올림한 값, `resizingMode = .stretch`)을 돌려준다. 반지름을 정하기 전에는 nil을 돌려준다. 반지름이 바뀌면 그림을 다시 만들고 `invalidateShadow()`(공개)로 창 서버에 알린다. 다른 스레드에서 불릴 수 있어 `nonisolated`로 두고 `Mutex`로 지킨다 |
+| 쓰는 곳 | SystemBridge `LiquidGlassPanel.setCornerRadius(_:)` → AppIntegration `OSDWindow`이 잇는다 (#73). Tools/osd-lab `TrickPanel`은 시험용(`set cornerMask on/off`, #63 2차) |
+| 확인한 macOS | 27.2.1 (26B131), 2026-11-26: `NSPanel`에 있고 인코딩이 `@16@0:8`임을 확인했다. 화면 효과는 사용자 시험 뒤에 채운다. 본 구현(#73)의 macOS 27.2.1 화면 확인은 사용자가 채운다: (    ) |
 
 찾은 방법: 위와 같은 MonitorTool 5677ab7 `SidePanel.swift`(그 주석이 Chromium·Electron이 테두리 없는 창에 쓰는 비공개 메서드라고 밝힌다. 그 코드는 보지 않았다).
 
@@ -98,9 +98,9 @@
 | 항목 | 내용 |
 |---|---|
 | 선언 | `int CGSMainConnectionID(void)`(창 서버 연결 번호), `int CGSSetWindowBackgroundBlurRadius(int connection, int windowNumber, int radius)`. 반환값 0이 성공이다. 창 뒤 배경을 radius만큼 흐리게 한다(0이면 끔). **가설**: 인자 형식은 MonitorTool 코드에서 가져왔고 이 저장소에서 따로 검증하지 않았다 |
-| 불러오는 방법 | `dlsym(RTLD_DEFAULT, 이름)`(RTLD_DEFAULT = `bitPattern: -2`). 이미 불러온 라이브러리(CoreGraphics 포함)에서 찾는다. 링크하지 않는다. 못 찾거나 실패하면 흐림만 꺼지고 `set blur`는 0보다 큰 값을 거부하며 이유를 보인다 |
-| 쓰는 곳 | Tools/osd-lab `PrivateWindowTricks.swift`의 `WindowBlur` (`set blur 0–40`, #63 2차). **본 구현은 쓰지 않음(2026-11-26 #63)** |
-| 확인한 macOS | 27.2.1 (26B131), 2026-11-26: 두 심볼 모두 `dlsym(RTLD_DEFAULT)`로 찾아진다. 호출 결과와 화면 효과는 사용자 시험 뒤에 채운다 |
+| 불러오는 방법 | `dlsym(RTLD_DEFAULT, 이름)`(RTLD_DEFAULT = `bitPattern: -2`). 이미 불러온 라이브러리(CoreGraphics 포함)에서 찾는다. 링크하지 않는다. 못 찾거나 실패하거나 창 번호가 없으면(`windowNumber <= 0`) 흐림 없이 그대로 두고 호출한 쪽에 false를 돌려준다. 창이 화면에 올라온 뒤에 걸고, 보일 때마다 다시 건다 |
+| 쓰는 곳 | SystemBridge `LiquidGlassPanel.setBackgroundBlur(radius:)` → AppIntegration `OSDWindow`이 잇는다 (#73). Tools/osd-lab `PrivateWindowTricks.swift`의 `WindowBlur`는 시험용(`set blur 0–40`, #63 2차) |
+| 확인한 macOS | 27.2.1 (26B131), 2026-11-26: 두 심볼 모두 `dlsym(RTLD_DEFAULT)`로 찾아진다. 호출 결과와 화면 효과는 사용자 시험 뒤에 채운다. 본 구현(#73)의 호출 결과와 화면 효과는 사용자가 채운다: (    ) |
 
 찾은 방법: 사용자 본인의 MonitorTool 5677ab7 `MonitorTool/Support/WindowBlur.swift`. 그 코드의 주석에 따르면 iTerm2·Alacritty가 '창 뒤 흐림'에 같은 함수를 쓴다고 알려져 있다. 이 저장소는 그 프로젝트들의 코드를 보거나 가져오지 않았다.
 

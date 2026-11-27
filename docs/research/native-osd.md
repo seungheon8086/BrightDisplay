@@ -126,7 +126,7 @@ macOS 밝기 OSD와 **똑같이 생긴** 앱 OSD를 띄운다. 사용자가 다�
 
 | 항목 | 본 것 |
 |---|---|
-| `activeLook` on/off 차이 | 효과 없음 |
+| `activeLook` on/off 차이 | 효과 없음. 단, 이 시험 때 osd-lab은 활성 앱이었을 수 있다(이미 활성 모습으로 그려졌을 것). 활성이 아닌 메뉴바 앱에서는 다를 수 있다(확인 안 함, #73) |
 | `cornerMask` on/off 차이 | 최적 조합에서는 끔 |
 | `appearance` system/dark/light | 진짜 OSD는 밝음 모드에서도 어두운 캡슐에 흰 아이콘이다. 기본은 dark. 진짜 OSD의 반사 테두리는 `appearance`를 바꿔도 살아나지 않아 **직접 그린다**(그라데이션 선) |
 | `bar` segmented/continuous | 진짜처럼 16칸(segmented). 칸 사이 1pt, 두께 4.5pt. osd-lab은 막대 오른쪽 여백이 18pt라 진짜보다 약 11pt 길었고, 2차 캡처에서 잰 값은 30.5pt다 |

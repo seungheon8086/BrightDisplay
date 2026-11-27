@@ -15,13 +15,13 @@ extension OSDAppearance {
         menuSliderUsesBoostColor ? .custom(boostRGBA) : .systemOrange
     }
 
-    /// 재질 상자에 있는 값(유리·색조·불투명도·밝음어두움·테두리)만 기본값으로 되돌린다.
+    /// 재질 상자에 있는 값(유리·색조·배경 흐림·밝음어두움·테두리)만 기본값으로 되돌린다.
     /// 접근성·막대 색·표시 설정은 그대로 둔다.
     public mutating func resetMaterial() {
         let defaults = OSDAppearance()
         glass = defaults.glass
         tint = defaults.tint
-        opacity = defaults.opacity
+        blur = defaults.blur
         appearance = defaults.appearance
         rim = defaults.rim
     }

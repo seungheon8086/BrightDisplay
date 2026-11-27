@@ -570,8 +570,8 @@ struct OSDAppearanceTests {
     func defaults() {
         let a = OSDAppearance()
         #expect(a.glass == .clear)
-        #expect(a.tint == -0.25)
-        #expect(a.opacity == 1.0)
+        #expect(a.tint == -0.3)
+        #expect(a.blur == 0)
         #expect(a.appearance == .dark)
         #expect(a.rim == .init(on: true, width: 0.5, top: 0.45, bottom: 0.08, angle: 0))
         #expect(a.followsReduceTransparency && a.followsIncreaseContrast && !a.followsReduceMotion)
@@ -584,7 +584,7 @@ struct OSDAppearanceTests {
     @Test("JSON 왕복")
     func roundTrip() throws {
         let custom = OSDAppearance(
-            glass: .regular, tint: 0.5, opacity: 0.6, appearance: .system,
+            glass: .regular, tint: 0.5, blur: 0.6, appearance: .system,
             rim: .init(on: false, width: 2, top: 0.9, bottom: 0.1, angle: 45),
             followsReduceTransparency: false, followsIncreaseContrast: false, followsReduceMotion: true,
             boostColor: "#34C759CC", menuSliderUsesBoostColor: false, screen: .mouseScreen, showsOverFullScreen: false
@@ -603,13 +603,13 @@ struct OSDAppearanceTests {
 
     @Test("키 하나만 틀린 값이면 그 키만 기본값")
     func badKeyOnly() throws {
-        let a = try decode(#"{"glass": "mirror", "tint": 0.5, "appearance": "light", "rim": {"width": "wide", "angle": 90}, "opacity": null, "followsReduceMotion": "yes", "screen": 3}"#)
+        let a = try decode(#"{"glass": "mirror", "tint": 0.5, "appearance": "light", "rim": {"width": "wide", "angle": 90}, "blur": null, "followsReduceMotion": "yes", "screen": 3}"#)
         #expect(a.glass == .clear)  // 모르는 값
         #expect(a.tint == 0.5)
         #expect(a.appearance == .light)
         #expect(a.rim.width == 0.5)  // 숫자가 아님
         #expect(a.rim.angle == 90)
-        #expect(a.opacity == 1.0)
+        #expect(a.blur == 0)  // null
         #expect(a.followsReduceMotion == false)
         #expect(a.screen == .builtIn)
     }
@@ -623,14 +623,14 @@ struct OSDAppearanceTests {
 
     @Test("범위 밖 숫자는 범위로 자른다")
     func clamps() throws {
-        let a = try decode(#"{"tint": -4, "opacity": 7, "rim": {"width": 0.01, "top": 2, "bottom": -1, "angle": 400}}"#)
+        let a = try decode(#"{"tint": -4, "blur": 7, "rim": {"width": 0.01, "top": 2, "bottom": -1, "angle": 400}}"#)
         #expect(a.tint == -1)
-        #expect(a.opacity == 1)
+        #expect(a.blur == 1)
         #expect(a.rim.width == 0.25)
         #expect(a.rim.top == 1)
         #expect(a.rim.bottom == 0)
         #expect(a.rim.angle == 360)
-        #expect(try decode(#"{"opacity": -0.5, "tint": 3}"#).opacity == 0)
+        #expect(try decode(#"{"blur": -0.5, "tint": 3}"#).blur == 0)
     }
 
     @Test("형식이 틀린 색은 기본값. 맞는 색은 대문자로 맞춘다")
@@ -649,11 +649,41 @@ struct OSDAppearanceTests {
         #expect(try decode(#"{"future": {"a": 1}, "tint": 0.1}"#).tint == 0.1)
     }
 
-    @Test("색조: 음수는 검정, 양수는 흰색, 0은 없음")
-    func tintComponents() {
-        #expect(OSDAppearance(tint: -0.25).tintComponents?.white == 0)
-        #expect(OSDAppearance(tint: -0.25).tintComponents?.alpha == 0.25)
-        #expect(OSDAppearance(tint: 0.4).tintComponents?.white == 1)
-        #expect(OSDAppearance(tint: 0).tintComponents == nil)
+    @Test("색조: 음수는 검정, 양수는 흰색, 0은 없음. 알파는 |색조|×0.85")
+    func tintComponents() throws {
+        let cases: [(tint: Double, white: Double?, alpha: Double?)] = [
+            (-1, 0, 0.85), (-0.25, 0, 0.2125), (0, nil, nil), (0.5, 1, 0.425), (1, 1, 0.85),
+        ]
+        for c in cases {
+            let result = OSDAppearance(tint: c.tint).tintComponents
+            #expect(result?.white == c.white, "tint \(c.tint)")
+            if let alpha = c.alpha {
+                #expect(abs(try #require(result).alpha - alpha) < 1e-12, "tint \(c.tint)")
+            } else {
+                #expect(result == nil)
+            }
+        }
+    }
+
+    @Test("배경 흐림 0…1은 반지름 0–40이고, 0.02 아래는 0(끔)")
+    func blurRadius() {
+        let cases: [(blur: Double, radius: Int)] = [
+            (0, 0), (0.019, 0), (0.02, 1), (0.025, 1), (0.1, 4), (0.5, 20), (0.99, 40), (1, 40),
+        ]
+        for c in cases {
+            #expect(OSDAppearance(blur: c.blur).blurRadius == c.radius, "blur \(c.blur)")
+        }
+    }
+
+    @Test("옛 저장값의 opacity는 읽을 때 무시하고, 다시 저장하면 사라진다")
+    func legacyOpacityIgnored() throws {
+        let a = try decode(#"{"glass": "regular", "tint": 0.5, "opacity": 0.4, "rim": {"width": 2}}"#)
+        #expect(a.glass == .regular && a.tint == 0.5 && a.rim.width == 2)
+        #expect(a.blur == 0)
+        #expect(a == OSDAppearance(glass: .regular, tint: 0.5, rim: .init(width: 2)))
+        // 글자가 틀린 opacity도 디코딩을 깨뜨리지 않는다
+        #expect(try decode(#"{"opacity": "high", "tint": 0.1}"#).tint == 0.1)
+        let saved = try JSONEncoder().encode(a)
+        #expect(!String(decoding: saved, as: UTF8.self).contains("opacity"))
     }
 }

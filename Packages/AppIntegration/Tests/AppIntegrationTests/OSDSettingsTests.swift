@@ -11,7 +11,7 @@ struct OSDSettingsFormatTests {
     }
 
     private let custom = OSDAppearance(
-        glass: .regular, tint: 0.5, opacity: 0.6, appearance: .system,
+        glass: .regular, tint: 0.5, blur: 0.6, appearance: .system,
         rim: .init(on: false, width: 2, top: 0.9, bottom: 0.1, angle: 45),
         followsReduceTransparency: false, followsIncreaseContrast: false, followsReduceMotion: true,
         boostColor: "#32D74BFF", menuSliderUsesBoostColor: false, screen: .mouseScreen, showsOverFullScreen: false
@@ -338,7 +338,7 @@ struct OSDMaterialResetTests {
     func anyMaterialChange() {
         var a = OSDAppearance(); a.glass = .regular; #expect(!a.materialIsDefault)
         a = OSDAppearance(); a.tint = 0; #expect(!a.materialIsDefault)
-        a = OSDAppearance(); a.opacity = 0.9; #expect(!a.materialIsDefault)
+        a = OSDAppearance(); a.blur = 0.9; #expect(!a.materialIsDefault)
         a = OSDAppearance(); a.appearance = .system; #expect(!a.materialIsDefault)
         a = OSDAppearance(); a.rim.angle = 10; #expect(!a.materialIsDefault)
         a = OSDAppearance(); a.rim.on = false; #expect(!a.materialIsDefault)
@@ -358,14 +358,14 @@ struct OSDMaterialResetTests {
     @Test("재질만 기본으로 돌리고 나머지는 그대로 둔다")
     func resetsOnlyMaterial() {
         var a = OSDAppearance(
-            glass: .regular, tint: 0.7, opacity: 0.3, appearance: .light,
+            glass: .regular, tint: 0.7, blur: 0.3, appearance: .light,
             rim: .init(on: false, width: 3, top: 1, bottom: 0, angle: 200),
             followsReduceTransparency: false, followsIncreaseContrast: false, followsReduceMotion: true,
             boostColor: "#32D74BFF", menuSliderUsesBoostColor: false, screen: .menuBarScreen, showsOverFullScreen: false
         )
         a.resetMaterial()
         #expect(a.materialIsDefault)
-        #expect(a.glass == .clear && a.tint == -0.25 && a.opacity == 1 && a.appearance == .dark && a.rim == .init())
+        #expect(a.glass == .clear && a.tint == -0.3 && a.blur == 0 && a.appearance == .dark && a.rim == .init())
         #expect(!a.followsReduceTransparency && !a.followsIncreaseContrast && a.followsReduceMotion)
         #expect(a.boostColor == "#32D74BFF")
         #expect(!a.menuSliderUsesBoostColor)
