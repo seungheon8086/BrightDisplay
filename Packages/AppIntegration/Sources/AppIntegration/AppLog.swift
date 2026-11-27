@@ -30,4 +30,5 @@ enum AppLog {
     static let engineEvents = Logger(subsystem: "AlwaysBrightDisplay", category: "EngineEvents")
     static let blackBox = Logger(subsystem: "AlwaysBrightDisplay", category: "BlackBox")
     static let context = Logger(subsystem: "AlwaysBrightDisplay", category: "Context")
+    static let loginItem = Logger(subsystem: "AlwaysBrightDisplay", category: "LoginItem")
 }

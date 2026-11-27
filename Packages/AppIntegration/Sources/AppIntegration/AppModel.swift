@@ -15,6 +15,8 @@ public final class AppModel {
     public static let shared = AppModel()
 
     public let controller: BrightnessController
+    /// 설정 창 "시작" 상자의 "로그인 시 자동 실행". 컨트롤러와 따로 둔다(#84).
+    public let loginItem = LoginItemModel(item: SMAppLoginItem())
 
     private let hotKey = EmergencyHotKey()
     private let systemEvents: any SystemEventSource = WorkspaceEventSource()
@@ -92,6 +94,9 @@ public final class AppModel {
 
         contextEvents.onEvent = { [blackBox] event in blackBox.noteContext(event) }
         contextEvents.start()
+
+        // 로그인 항목은 상태만 읽는다. 앱이 스스로 등록하지 않는다(#84).
+        loginItem.start()
 
         let status = hotKey.register { [weak controller] in controller?.emergencyRelease() }
         if status != noErr {

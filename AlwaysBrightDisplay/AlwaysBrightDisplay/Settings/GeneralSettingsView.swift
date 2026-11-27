@@ -3,15 +3,18 @@ import SwiftUI
 
 /// 설정 창 "일반" 탭: N100과 "macOS 자동 밝기를 따름". 메뉴의 "설정" 접힘에 있던 것을 옮겼다. (#63 C2)
 /// 컨트롤러의 `setNativeMaxNits`, `setFollowsSystemAutoBrightness`를 그대로 쓴다. 입력 검사와 오류 문구도 같다.
+/// 아래의 "시작" 상자에는 로그인 시 자동 실행이 있다(#84). 켜짐 여부는 시스템 값을 `LoginItemModel`이 읽어 온다.
 struct GeneralSettingsView: View {
     let controller: BrightnessController
+    let loginItem: LoginItemModel
 
     @State private var nitsText: String
     @State private var nitsIsNotANumber = false
     @FocusState private var nitsIsFocused: Bool
 
-    init(controller: BrightnessController) {
+    init(controller: BrightnessController, loginItem: LoginItemModel) {
         self.controller = controller
+        self.loginItem = loginItem
         _nitsText = State(initialValue: Self.format(controller.settings.nativeMaxNits))
     }
 
@@ -45,14 +48,53 @@ struct GeneralSettingsView: View {
                 }
             }
             SettingsNote(text: "이 둘을 바꾸면 부스트가 꺼지고 엔진을 다시 확인합니다.")
+
+            SettingsSectionTitle(title: "시작")
+                .padding(.top, 8)
+            // 다음 PR(시작할 때 밝기)이 이 상자에 줄을 더한다. 줄 사이는 Divider로 나눈다.
+            SettingsBox(spacing: 0, padding: 0) {
+                SettingsRow(title: "로그인 시 자동 실행") {
+                    Toggle("로그인 시 자동 실행", isOn: Binding(
+                        get: { loginItem.isOn },
+                        set: { loginItem.setOn($0) }
+                    ))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                }
+                if let problem = loginItem.problem {
+                    loginItemProblemRow(problem)
+                }
+            }
+            SettingsNote(text: "켜면 시스템 설정 → 일반 → 로그인 항목에 이 앱이 들어갑니다.")
         }
         .padding(EdgeInsets(top: 20, leading: 24, bottom: 24, trailing: 24))
         .frame(width: SettingsLayout.width, alignment: .leading)
-        .onAppear(perform: refreshNitsText)
+        .onAppear {
+            refreshNitsText()
+            // 탭이 보일 때 시스템의 현재 값을 읽는다. 시스템 설정에서 바꿨을 수 있다.
+            loginItem.refresh()
+        }
         // 설정 창에는 "확인" 버튼이 없으니 칸을 벗어날 때도 입력을 받아들인다.
         .onChange(of: nitsIsFocused) { _, isFocused in
             if !isFocused { commitNits() }
         }
+    }
+
+    /// 토글 아래 한 줄. 허락 필요는 주황 + 단추, 나머지는 빨강.
+    private func loginItemProblemRow(_ problem: LoginItemProblem) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(MenuTexts.loginItemProblem(problem))
+                .font(.system(size: 11))
+                .foregroundStyle(problem == .needsApproval ? Color.orange : Color.red)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            if problem == .needsApproval {
+                Button(MenuTexts.openLoginItems) { loginItem.openSystemSettings() }
+                    .controlSize(.small)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.bottom, 6)
     }
 
     private func errorText(_ text: String) -> some View {

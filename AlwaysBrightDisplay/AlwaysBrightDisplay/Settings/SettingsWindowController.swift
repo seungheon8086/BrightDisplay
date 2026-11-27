@@ -18,7 +18,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     }
 
     /// 처음 열 때 만든다(static let은 처음 쓸 때 만들어진다).
-    static let shared = SettingsWindowController(controller: AppModel.shared.controller)
+    static let shared = SettingsWindowController(controller: AppModel.shared.controller, loginItem: AppModel.shared.loginItem)
 
     private let window: NSWindow
     private let tabs: SettingsTabViewController
@@ -26,13 +26,13 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     private let sizeLimit: SettingsSizeLimit
     private var screenObserver: (any NSObjectProtocol)?
 
-    private init(controller: BrightnessController) {
+    private init(controller: BrightnessController, loginItem: LoginItemModel) {
         // super.init 전에는 self의 속성을 읽을 수 없어서, 지역 상수로 먼저 만들고 나중에 넣는다.
         let limit = SettingsSizeLimit()
         let tabs = SettingsTabViewController()
         tabs.tabStyle = .toolbar
         tabs.addTabViewItem(SettingsWindowController.tab(title: "일반", symbol: "gearshape", limit: limit,
-                                                         content: GeneralSettingsView(controller: controller)))
+                                                         content: GeneralSettingsView(controller: controller, loginItem: loginItem)))
         tabs.addTabViewItem(SettingsWindowController.tab(title: "OSD 모양", symbol: "paintpalette", limit: limit,
                                                          content: OSDLookSettingsView(controller: controller)))
         tabs.addTabViewItem(SettingsWindowController.tab(title: "OSD 표시", symbol: "sun.max", limit: limit,

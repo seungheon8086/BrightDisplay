@@ -49,6 +49,17 @@ enum MenuTexts {
         }
     }
 
+    /// 설정 창 "로그인 시 자동 실행" 토글 아래 한 줄 (#84)
+    static func loginItemProblem(_ problem: LoginItemProblem) -> String {
+        switch problem {
+        case .needsApproval: "시스템 설정에서 허락해야 로그인 때 열립니다"
+        case .notFound: "앱 위치를 찾지 못했습니다. 앱을 응용 프로그램 폴더로 옮긴 뒤 다시 켜 주세요"
+        case .changeFailed(let reason): "로그인 항목을 바꾸지 못했습니다: \(reason)"
+        }
+    }
+
+    static let openLoginItems = "로그인 항목 열기…"
+
     static func nativeMaxNitsError(_ error: NativeMaxNitsError) -> String {
         switch error {
         case .notANumber: "숫자가 아닙니다"
