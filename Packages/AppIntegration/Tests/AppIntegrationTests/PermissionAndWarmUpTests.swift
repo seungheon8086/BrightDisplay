@@ -102,19 +102,19 @@ struct PermissionTests {
 @Suite("미리 데우기")
 @MainActor
 struct WarmUpTests {
-    @Test("넘긴 키의 다음 위치가 1.0에 닿으면 probe한다. 그 전 칸에서는 하지 않는다")
+    @Test("삼킨 키의 다음 위치가 1.0에 닿으면 probe한다. 그 전 칸에서는 하지 않는다")
     func keyReachingTop() async {
         let early = Harness(slider: 0.875)
         await early.start()
         early.advance(.seconds(2))
-        #expect(early.press(.up) == .pass)  // 15/16
+        #expect(early.press(.up) == .swallow)  // 15/16
         early.flush()
         #expect(early.engine.count(.probe) == 1)  // 시작 때 한 번뿐
 
         let h = Harness(slider: 0.9375)
         await h.start()
         h.advance(.seconds(2))
-        #expect(h.press(.up) == .pass)  // 1.0에 닿는다
+        #expect(h.press(.up) == .swallow)  // 1.0에 닿는다
         // 처리 함수 안에서는 부르지 않는다
         #expect(h.engine.count(.probe) == 1)
         h.flush()
@@ -196,7 +196,7 @@ struct WarmUpTests {
         h.controller.menuOpened()
         await h.settle()
         #expect(h.controller.autoBrightnessOn)
-        #expect(h.press(.up) == .pass)  // 이제 막힌다
+        #expect(h.press(.up) == .swallow)  // 이제 막힌다. 앱이 받고 알림을 보인다
         h.flush()
         #expect(h.controller.latestNotice == .brightness(.autoBrightnessOn))
 
