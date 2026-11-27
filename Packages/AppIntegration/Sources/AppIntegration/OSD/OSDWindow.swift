@@ -9,7 +9,11 @@ import SystemBridge
 /// 아이콘·막대·테두리는 그 안의 `content`에 있다(테두리가 맨 위). 유리가 창의 바닥 뷰여야 가장자리 굴절이 그려진다.
 /// 유리 모드에서는 `glassView.contentView = content`, 불투명 모드에서는 `solidView.addSubview(content)`다.
 /// 모드가 바뀔 때만 `content`를 옮긴다.
-/// 유리의 `alphaValue`는 바꾸지 않는다(투명도를 직접 바꾸면 유리 효과가 약해진다). 창 전체 `alphaValue`는 페이드에만 쓴다.
+/// 유리의 `alphaValue`는 바꾸지 않는다(투명도를 직접 바꾸면 유리 효과가 약해진다).
+///
+/// 나타남·사라짐(#78): `OSDAnimator`가 화면 새로 고침마다 세 값을 정해 이 창에 준다.
+/// 투명도는 창 `alphaValue`, 크기는 바닥 뷰 layer의 변환(캡슐 가운데 기준 축소만),
+/// 위치는 창 틀의 y(기준 틀에서 위로)다. layer를 위로 옮기면 창이 캡슐 크기라 위가 잘리므로 위치는 창 틀로 한다.
 @MainActor
 final class OSDWindow: LiquidGlassPanel {
     let glassView = NSGlassEffectView()
@@ -26,12 +30,25 @@ final class OSDWindow: LiquidGlassPanel {
     private(set) var capsuleSize = OSDGeometry.defaultCapsuleSize
     /// 마지막으로 그린 테두리. 크기가 바뀌면 같은 값을 새 크기로 다시 그린다.
     private var rimLook: OSDResolvedLook.Rim = .off
+    /// 기준 틀: 위로 올라가기 전의 창 틀. `place(frame:)`이 정하고, 애니메이션은 여기에 y만 더한다.
+    private(set) var baseFrame: NSRect
+    /// 지금 창 틀에 더해 둔 위쪽 오프셋(pt)
+    private var appliedLift: CGFloat = 0
+    /// 세 값을 정하는 애니메이터. 테스트가 `tick()`을 직접 부를 수 있다.
+    private(set) var animator: OSDAnimator!
 
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
-    init() {
+    /// - Parameters:
+    ///   - clock: 애니메이션 시계. 테스트가 가짜로 바꾼다.
+    ///   - frameSource: 새로 고침마다 부르는 쪽. 비우면 창의 바닥 뷰에 거는 display link를 쓴다.
+    init(
+        clock: @escaping @MainActor () -> ContinuousClock.Instant = { .now },
+        frameSource: (any OSDFrameSource)? = nil
+    ) {
         let size = OSDGeometry.defaultCapsuleSize
+        baseFrame = NSRect(origin: .zero, size: size)
         super.init(
             contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.borderless, .nonactivatingPanel],
@@ -59,6 +76,12 @@ final class OSDWindow: LiquidGlassPanel {
 
         layoutViews(for: size)
         installBase(glass: true)
+
+        animator = OSDAnimator(
+            clock: clock,
+            frames: frameSource ?? OSDDisplayLinkSource(view: { [weak self] in self?.contentView }),
+            apply: { [weak self] values in self?.render(values) }
+        )
     }
 
     // MARK: - 크기 (#75)
@@ -68,11 +91,11 @@ final class OSDWindow: LiquidGlassPanel {
     func setCapsuleSize(_ size: CGSize) {
         guard size != capsuleSize else { return }
         capsuleSize = size
-        let current = frame
-        setFrame(
-            NSRect(x: current.midX - size.width / 2, y: current.midY - size.height / 2, width: size.width, height: size.height),
-            display: false
-        )
+        // 가운데는 위로 올라가기 전 자리에서 잡는다. 올라가 있는 중이면 기준 틀이 정확하고(창 틀은 화소에 맞춰 반올림돼 있다),
+        // 아니면 지금 창 틀이 기준이다. 기준 틀도 같은 가운데에서 새 크기로 다시 잡는다.
+        let center = appliedLift != 0 ? CGPoint(x: baseFrame.midX, y: baseFrame.midY) : CGPoint(x: frame.midX, y: frame.midY)
+        baseFrame = NSRect(x: center.x - size.width / 2, y: center.y - size.height / 2, width: size.width, height: size.height)
+        setFrame(framed(baseFrame, lift: appliedLift), display: false)
         // 창이 크기를 화소에 맞춰 반올림하면(예: 화면이 없는 1배 환경) 안쪽도 창이 실제로 가진 크기를 따른다.
         layoutViews(for: frame.size)
     }
@@ -111,6 +134,10 @@ final class OSDWindow: LiquidGlassPanel {
             solidView.addSubview(content)
         }
         contentView = base
+        // 쓰지 않게 된 바닥 뷰에 변환이 남지 않게 하고, 새 바닥 뷰에 지금 값을 다시 입힌다(애니메이션 도중에 바뀌어도 맞는다).
+        glassView.layer?.transform = CATransform3DIdentity
+        solidView.layer?.transform = CATransform3DIdentity
+        if let current = animator?.current { render(current) }
     }
 
     static func collectionBehavior(showsOverFullScreen: Bool) -> NSWindow.CollectionBehavior {
@@ -172,43 +199,72 @@ final class OSDWindow: LiquidGlassPanel {
 
     // MARK: - 나타남·사라짐
 
+    /// 기준 틀을 정한다. 올라가 있는 중이면 그만큼 얹어 둔다.
     func place(frame: NSRect) {
-        setFrame(frame, display: false)
+        baseFrame = frame
+        setFrame(framed(frame, lift: appliedLift), display: false)
     }
 
-    func appear(fade: Duration) {
-        if fade > .zero {
-            alphaValue = 0
+    /// 앞으로 가져와 나타난다. `animated`가 거짓이면 곧바로 다 보인다.
+    /// `fromCurrent`가 참이면 사라지는 중이던 지금 값에서 이어 나타난다. 아니면 투명·0.92배·위 3.25pt에서 시작한다.
+    func appear(animated: Bool, fromCurrent: Bool) {
+        if !animated {
+            animator.set(.shown)
             orderFrontRegardless()
-            animateAlpha(to: 1, over: fade)
+        } else if fromCurrent {
+            animator.startReappear()
         } else {
-            alphaValue = 1
+            // 앞으로 가져오기 전에 시작 모습을 먼저 정한다(처음 한 프레임이 깜빡이지 않게).
+            animator.set(.appearStart)
             orderFrontRegardless()
+            animator.startAppear()
         }
         // 화면에 올라온 뒤라야 창 번호가 있다. 보일 때마다 다시 건다.
         applyBackgroundBlur()
     }
 
-    func reopaque() {
-        // 진행 중인 페이드를 끊고 곧바로 불투명하게
-        animateAlpha(to: 1, over: .zero)
-        alphaValue = 1
+    /// 사라지는 애니메이션을 시작한다. `animated`가 거짓이면 모습은 그대로 둔다(내리는 것은 `hideNow()`).
+    func disappear(animated: Bool) {
+        if animated {
+            animator.startDisappear()
+        } else {
+            animator.set(.shown)
+        }
     }
 
-    func disappear(fade: Duration) {
-        animateAlpha(to: 0, over: fade)
-    }
-
+    /// 곧바로 내린다. 애니메이션을 멈추고 다음에 쓸 수 있게 변환·틀·투명도를 제자리로 돌려 둔다.
     func hideNow() {
         orderOut(nil)
+        animator.set(.shown)
     }
 
-    private func animateAlpha(to value: CGFloat, over duration: Duration) {
-        let (seconds, attoseconds) = duration.components
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = TimeInterval(seconds) + TimeInterval(attoseconds) / 1e18
-            animator().alphaValue = value
-        }
+    /// 애니메이터가 정한 값을 창에 옮긴다. 암묵 애니메이션은 끈다.
+    private func render(_ values: OSDAnimationValues) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+
+        alphaValue = values.opacity
+        contentView?.layer?.transform = Self.centeredScale(values.scale, layer: contentView?.layer)
+        appliedLift = values.lift
+        setFrameOrigin(framed(baseFrame, lift: values.lift).origin)
+    }
+
+    private func framed(_ base: NSRect, lift: CGFloat) -> NSRect {
+        var frame = base
+        frame.origin.y += lift
+        return frame
+    }
+
+    /// 캡슐 가운데 기준 축소 변환. layer의 anchorPoint가 어디든 가운데에서 줄어든다.
+    private static func centeredScale(_ scale: Double, layer: CALayer?) -> CATransform3D {
+        guard let layer, scale != 1 else { return CATransform3DIdentity }
+        let s = CGFloat(scale)
+        let size = layer.bounds.size
+        // 변환은 anchorPoint를 기준으로 걸린다. 가운데 c를 기준으로 줄이려면 anchor a에서 (1 − s)(c − a)만큼 옮긴다.
+        let dx = (1 - s) * (size.width / 2 - layer.anchorPoint.x * size.width)
+        let dy = (1 - s) * (size.height / 2 - layer.anchorPoint.y * size.height)
+        return CATransform3DMakeAffineTransform(CGAffineTransform(a: s, b: 0, c: 0, d: s, tx: dx, ty: dy))
     }
 }
 
