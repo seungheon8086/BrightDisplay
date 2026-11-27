@@ -144,6 +144,108 @@ struct BoostEntryTests {
     }
 }
 
+/// #61, C2 Q3-3. 슬라이더를 쓴 직후(0.3초 안)에 온 `applyBoost`는 같은 배열이 아니어도 미룬다.
+/// 키를 누른 채 1.0을 넘으면, 1.0을 쓴 다음 누름(약 33ms 뒤)의 `applyBoost`가 macOS 백라이트 램프와 겹치지 않게 한다.
+@Suite("슬라이더를 쓴 직후의 apply")
+@MainActor
+struct ApplyAfterWriteTests {
+    @Test("0.9375에서 위 키로 1.0을 쓰고 33ms 뒤 위 키: apply가 곧바로 불리지 않고, 쓰기 0.3초 뒤에 불린다")
+    func nextKeyAfterReachingTopIsDeferred() async {
+        let h = Harness(slider: 0.9375)
+        await h.start()
+
+        #expect(h.press(.up) == .swallow)
+        h.flush()
+        #expect(h.slider.sets == [1.0])
+        #expect(h.controller.state == .normal(position: 1.0))
+        #expect(h.engine.applied.isEmpty)
+
+        h.advance(.milliseconds(33))
+        #expect(h.press(.up) == .swallow)
+        h.flush()
+        #expect(h.controller.state == .boosting(position: 1.0625, hdrYielding: false))
+        #expect(h.engine.applied.isEmpty)  // 곧바로 부르지 않았다
+        #expect(h.controller.runner.hasPendingApply)
+        #expect(h.slider.sets == [1.0])  // 슬라이더는 다시 쓰지 않는다
+
+        h.advance(.milliseconds(250))  // 쓴 지 283ms
+        #expect(h.engine.applied.isEmpty)
+        h.advance(.milliseconds(60))  // 쓴 지 343ms. 슬라이더는 맨 위로 읽힌다
+        #expect(h.engine.applied == [h.nits(at: 1.0625)])
+        #expect(!h.controller.runner.hasPendingApply)
+    }
+
+    @Test("0.3초와 1초는 마지막 쓰기부터 센다. 미룬 시각부터가 아니다")
+    func countsFromLastWrite() async {
+        let h = Harness(slider: 0.9375)
+        await h.start()
+        _ = h.press(.up)
+        h.flush()
+        h.advance(.milliseconds(200))  // 쓴 지 200ms
+        _ = h.press(.up)
+        h.flush()
+        #expect(h.engine.applied.isEmpty)
+        h.advance(.milliseconds(100))  // 쓴 지 300ms, 미룬 지 100ms. 쓰기부터 세므로 이 안에 불린다
+        #expect(h.engine.applied == [h.nits(at: 1.0625)])
+    }
+
+    @Test("마지막 쓰기부터 1초 안에 슬라이더가 맨 위로 읽히지 않으면 슬라이더 값으로 부스트를 끝낸다")
+    func givesUpOneSecondAfterLastWrite() async {
+        let h = Harness(slider: 0.9375)
+        await h.start()
+        _ = h.press(.up)
+        h.flush()
+        h.advance(.milliseconds(100))
+        _ = h.press(.up)  // 이 키를 판단할 때는 슬라이더가 1.0이다
+        h.slider.value = 0.5  // 그 뒤 다른 곳(제어 센터)에서 내렸다
+        h.flush()
+        h.advance(.milliseconds(850))  // 쓴 지 950ms
+        #expect(h.controller.engineStatus == .boosting)
+        h.advance(.milliseconds(100))  // 쓴 지 1050ms
+        #expect(h.engine.applied.isEmpty)
+        #expect(h.controller.state == .normal(position: 0.5))
+    }
+
+    @Test("마지막 쓰기에서 0.3초가 지난 뒤에 온 applyBoost는 곧바로 부른다")
+    func appliesImmediatelyAfterSettleDelay() async {
+        let h = Harness(slider: 0.9375)
+        await h.start()
+        _ = h.press(.up)
+        h.flush()
+        h.advance(.milliseconds(400))
+        _ = h.press(.up)
+        h.flush()
+        #expect(h.engine.applied == [h.nits(at: 1.0625)])
+        #expect(!h.controller.runner.hasPendingApply)
+    }
+
+    @Test("쓰기가 없었던 applyBoost(슬라이더가 이미 1.0)는 곧바로 부른다")
+    func appliesImmediatelyWithoutWrite() async {
+        let h = Harness(slider: 1.0)
+        await h.start()
+        _ = h.press(.up)
+        h.flush()
+        #expect(h.engine.applied == [h.nits(at: 1.0625)])
+        #expect(h.slider.sets.isEmpty)
+    }
+
+    @Test("미룬 apply가 있는 동안 온 applyBoost는 목표만 바꾼다. apply는 한 번이다")
+    func keysWhileDeferredOnlyChangeTarget() async {
+        let h = Harness(slider: 0.9375)
+        await h.start()
+        _ = h.press(.up)
+        h.flush()
+        h.advance(.milliseconds(33))
+        _ = h.press(.up)
+        h.flush()
+        h.advance(.milliseconds(33))
+        _ = h.press(.up)
+        h.flush()
+        h.advance(.milliseconds(300))
+        #expect(h.engine.applied == [h.nits(at: 1.125)])
+    }
+}
+
 /// Issue 테스트 4. 부스트 → 1.0 아래(Q5): 슬라이더 쓰기가 reset보다 먼저
 @Suite("부스트에서 1.0 아래로")
 @MainActor

@@ -39,6 +39,8 @@ final class BrightnessActionRunner {
     private let osd: any OSDPresenting
     private let hooks: Hooks
     private var pending: PendingApply?
+    /// 마지막으로 슬라이더를 쓴 시각(쓰기가 성공한 때). 이 시각에서 `settleDelay` 안에 온 `applyBoost`는 미룬다. (C2 Q3-3, #61)
+    private var lastWriteAt: ContinuousClock.Instant?
 
     /// 슬라이더를 쓰고 미뤄 둔 apply
     private struct PendingApply {
@@ -80,13 +82,15 @@ final class BrightnessActionRunner {
             switch ordered[index] {
             case .setSystemBrightness(let value):
                 if writeSlider(value) {
+                    lastWriteAt = scheduler.now()
                     // 상태 머신은 자기가 낸 `setSystemBrightness`로 macOS 슬라이더가 바뀐 것을 모른다(`systemBrightness`는
                     // `systemBrightnessChanged`로만 갱신된다). 잠자기에서 깨어날 때 이 값을 쓰므로, 쓴 값을 사건으로 알려 준다.
                     // 줄에 들어가 배열이 끝난 뒤 처리되고, 일반이든 부스트든 위치를 바꾸지 않는다(같은 값이다).
                     // 읽어서 확인한 값이 아니라 쓴 값을 쓴다. 슬라이더가 맨 위로 읽히기를 기다리는 일(Q4)을 이 사건이 끝내지 않게 하려는 것이다.
                     hooks.emit(.systemBrightnessChanged(to: value))
                 }
-                // Q4: 슬라이더를 1.0으로 쓴 바로 다음 applyBoost는 미뤄 둔다.
+                // Q4: 슬라이더를 1.0으로 쓴 바로 다음 applyBoost는 미뤄 둔다. 쓰기가 성공했다면 아래 `applyBoost`의
+                // "쓴 직후" 규칙과 같은 일이다. 쓰기가 실패한 경우에도 미루려고(1초 제한에서 사건으로 끝난다) 이 짝 규칙을 남겼다.
                 if value == 1.0, index + 1 < ordered.count, case .applyBoost(let nits) = ordered[index + 1] {
                     deferApply(nits: nits)
                     index += 2
@@ -97,6 +101,10 @@ final class BrightnessActionRunner {
                     // 기다리는 중 다른 배열의 applyBoost는 목표만 바꾼다.
                     pending?.nits = nits
                     AppLog.runner.notice("기다리는 apply의 목표를 \(nits, privacy: .public)nit로 바꿈")
+                } else if let wrote = lastWriteAt, scheduler.now() - wrote < Self.settleDelay {
+                    // 슬라이더를 쓴 지 얼마 안 됐다. macOS 백라이트 램프(0.25–0.3초)가 끝나기 전에 엔진이 쓰면 겹친다. (#61)
+                    // 같은 배열이 아니어도(키를 누른 채 1.0을 넘는 다음 누름) 같은 규칙이다.
+                    deferApply(nits: nits, wroteAt: wrote)
                 } else {
                     callApply(nits: nits, resuming: nil)
                 }
@@ -160,9 +168,10 @@ final class BrightnessActionRunner {
 
     // MARK: - apply와 기다리기 (Q4)
 
-    private func deferApply(nits: Double) {
+    /// - Parameter wroteAt: 슬라이더를 마지막으로 쓴 시각. 0.3초와 1초를 이 시각부터 센다. nil이면 지금.
+    private func deferApply(nits: Double, wroteAt: ContinuousClock.Instant? = nil) {
         pending?.work?.cancel()
-        var next = PendingApply(nits: nits, wroteAt: scheduler.now())
+        var next = PendingApply(nits: nits, wroteAt: wroteAt ?? scheduler.now())
         next.work = scheduler.schedule(after: Self.pollInterval) { [weak self] in self?.poll() }
         pending = next
         AppLog.runner.notice("apply를 미룸: \(nits, privacy: .public)nit, 슬라이더가 맨 위가 되고 0.3초 뒤에 부른다")
