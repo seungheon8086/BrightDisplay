@@ -413,7 +413,7 @@ public final class DirectEngine: BoostEngine {
             return true
         }
         headroomMismatches += 1
-        Self.logger.info("headroom 불일치 \(self.headroomMismatches)번째: NSScreen \(screen), CoreBrightness \(cbd.value)")
+        Self.logger.notice("headroom 불일치 \(self.headroomMismatches, privacy: .public)번째: NSScreen \(screen, privacy: .public), CoreBrightness \(cbd.value, privacy: .public)")
         if headroomMismatches >= Self.headroomMismatchLimit { turnOff(.headroomMismatch) }
         return false
     }

@@ -78,6 +78,8 @@ public final class BrightnessController {
     let crashMarker: any CrashMarkerStore
     let isAccessibilityTrusted: @MainActor () -> Bool
     let engineFactory: @MainActor (AppSettings) -> any BoostEngineDriver
+    /// 엔진 문제 사건 앞뒤 값을 남기는 블랙박스(#77). 기록만 하고 컨트롤러 동작을 바꾸지 않는다. nil이면 쓰지 않는다.
+    let blackBox: BlackBoxRecorder?
     /// 슬라이더를 읽고 쓸 수 있는가. 없으면 엔진을 쓰지 않는다.
     let sliderIsUsable: Bool
 
@@ -137,6 +139,7 @@ public final class BrightnessController {
     /// - Parameters:
     ///   - slider: 내장 디스플레이 슬라이더. 못 만들었으면 nil이고, 위치 1.0으로 시작하며 엔진 사용 불가로 둔다.
     ///   - sliderUnavailableReason: `slider`가 nil인 이유. 메뉴에 보인다.
+    ///   - blackBox: 엔진 사건 앞뒤 값을 남기는 블랙박스. 컨트롤러는 부스트 여부·엔진 사건·종료만 알려 준다.
     public init(
         slider: (any SliderAccess)?,
         sliderUnavailableReason: UnavailableReason? = nil,
@@ -147,7 +150,8 @@ public final class BrightnessController {
         settingsStore: any SettingsStore,
         crashMarker: any CrashMarkerStore,
         osd: any OSDPresenting,
-        isAccessibilityTrusted: @escaping @MainActor () -> Bool
+        isAccessibilityTrusted: @escaping @MainActor () -> Bool,
+        blackBox: BlackBoxRecorder? = nil
     ) {
         // 1. 슬라이더
         var startPosition = 1.0
@@ -197,6 +201,7 @@ public final class BrightnessController {
             engineUnavailableReason = sliderReason
         }
         self.engineFactory = engineFactory
+        self.blackBox = blackBox
         engine = engineFactory(loaded)
         self.keyInput = keyInput
         self.statusReader = statusReader
@@ -286,6 +291,12 @@ public final class BrightnessController {
         if engineAvailable != machine.engineAvailable { engineAvailable = machine.engineAvailable }
         if autoBrightnessOn != machine.autoBrightnessOn { autoBrightnessOn = machine.autoBrightnessOn }
         updateCrashMarker()
+        // 블랙박스는 부스트 상태가 바뀔 때 읽기를 시작하고 멈춘다. 같은 값이면 아무것도 하지 않는다.
+        blackBox?.setBoosting(Self.isBoosting(machine.state))
+    }
+
+    private static func isBoosting(_ state: BrightnessState) -> Bool {
+        if case .boosting = state { true } else { false }
     }
 
     /// 부스트가 되면 쓰고 부스트가 아니게 되면 지운다. 바뀔 때만 쓴다. (Q13)
@@ -309,6 +320,8 @@ public final class BrightnessController {
     private func engineEventReceived(_ engineEvent: DirectEngineEvent) {
         let translated = EventTranslation.event(for: engineEvent, sliderValue: { runner.currentSliderValue() })
         AppLog.engineEvents.notice("엔진 사건 \(String(describing: engineEvent), privacy: .public) → \(translated.map { String(describing: $0) } ?? "기록만", privacy: .public)")
+        // 블랙박스에 먼저 알린다. `send`가 상태를 바꿔 부스트가 끝나기 전에 덩어리를 열어야, 끝난 뒤 뒤 구간을 마저 읽는다(Q1-3).
+        blackBox?.engineEvent(engineEvent)
         if let translated { send(translated) }
     }
 
