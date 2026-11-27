@@ -117,11 +117,12 @@ public final class BlackBoxRecorder {
         ring = []
     }
 
-    /// 기록을 부르는 엔진 사건 (Q4). `turnedOff(sliderBelowTop)`는 사용자가 슬라이더를 내린 것이라 뺀다.
+    /// 기록을 부르는 엔진 사건 (Q4). `turnedOff`는 이유와 관계없이 부른다. `sliderBelowTop`도 밝기 키가 아니라
+    /// 제어 센터 슬라이더나 macOS가 슬라이더를 움직였을 때 나므로 넣는다.
     static func isTrigger(_ event: DirectEngineEvent) -> Bool {
         switch event {
         case .overwritten, .resetUnverified: true
-        case .turnedOff(let reason): reason != .sliderBelowTop
+        case .turnedOff: true
         case .backedOffForHDR, .resumedAfterHDR, .osCapLimited, .reapplied, .autoBrightnessActive: false
         }
     }

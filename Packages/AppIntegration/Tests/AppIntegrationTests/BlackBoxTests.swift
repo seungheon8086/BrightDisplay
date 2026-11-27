@@ -87,7 +87,6 @@ struct BlackBoxTests {
         h.engineEvent(.autoBrightnessActive)
         h.engineEvent(.backedOffForHDR)
         h.engineEvent(.resumedAfterHDR)
-        h.engineEvent(.turnedOff(.sliderBelowTop))
         h.feed(8)
         #expect(h.blackBoxSink.blackBoxLines.isEmpty)
     }
@@ -101,7 +100,7 @@ struct BlackBoxTests {
         #expect(BlackBoxRecorder.isTrigger(.turnedOff(.readbackMismatch(key: "BLNitsCap", wrote: 1200, read: nil))))
         #expect(BlackBoxRecorder.isTrigger(.turnedOff(.writeFailed("x"))))
         #expect(BlackBoxRecorder.isTrigger(.turnedOff(.autoBrightnessOn)))
-        #expect(!BlackBoxRecorder.isTrigger(.turnedOff(.sliderBelowTop)))
+        #expect(BlackBoxRecorder.isTrigger(.turnedOff(.sliderBelowTop)))
         #expect(!BlackBoxRecorder.isTrigger(.reapplied(countInWindow: 2)))
         #expect(!BlackBoxRecorder.isTrigger(.osCapLimited(capNits: 1200)))
         #expect(!BlackBoxRecorder.isTrigger(.autoBrightnessActive))
@@ -207,6 +206,18 @@ struct BlackBoxTests {
         #expect(h.blackBoxSink.blackBoxLines.last?.contains("끝: 시간 다 됨") == true)
         #expect(!h.blackBoxSource.isRunning)
         #expect(h.blackBoxSource.startCount == 1)
+    }
+
+    @Test("sliderBelowTop 꺼짐도 덩어리를 열고 머리 줄에 이유가 들어간다")
+    func sliderBelowTopOpensChunk() async {
+        let h = await boosting()
+        h.feed(8)
+        h.engineEvent(.turnedOff(.sliderBelowTop))
+        let lines = h.blackBoxSink.blackBoxLines
+        #expect(lines.count == 1 + 8)
+        #expect(lines[0].hasPrefix("블랙박스 #1 사건 turnedOff"))
+        #expect(lines[0].contains("sliderBelowTop"))
+        #expect(lines[0].hasSuffix("앞 구간 8개"))
     }
 
     @Test("부스트가 끝나는데 열린 덩어리가 없으면 바로 멈춘다")
