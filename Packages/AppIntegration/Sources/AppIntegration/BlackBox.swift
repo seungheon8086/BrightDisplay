@@ -27,6 +27,8 @@ final class LogBlackBoxSink: BlackBoxLogSink {
 /// - 엔진 사건 중 기록을 부르는 것(`isTrigger`)이 나면 덩어리 하나를 연다:
 ///   머리 줄 → 앞 구간(들고 있던 것 전부) → 뒤 구간(들어오는 대로) → 끝 줄.
 /// - 뒤 구간 안에 또 부르는 사건이 나면 같은 덩어리에 사건 줄을 넣고 뒤 구간을 그 사건에서 10초로 늘린다.
+/// - 부스트가 이미 끝나 읽기가 멈춰 있을 때 덩어리가 열리면(주로 reset 뒤의 `resetUnverified`) 뒤 구간 10초 동안만 다시 읽는다.
+///   앞 구간은 부스트가 끝날 때까지 읽은 것이라, 앞 구간 끝과 사건 사이의 틈이 상대 시각에 보인다. 덩어리가 끝나면 부스트가 아니니 멈춘다.
 /// - 앱이 끝날 때 열린 덩어리가 있으면 끝 줄을 쓰고 읽기를 멈춘다.
 ///
 /// ## 하지 않는 일
@@ -73,6 +75,7 @@ public final class BlackBoxRecorder {
     // MARK: - 컨트롤러가 알려 주는 것
 
     /// 부스트 여부. 같은 값이면 아무것도 하지 않는다. 부스트가 끝나도 열린 덩어리가 있으면 그 끝까지 읽는다 (Q1-3).
+    /// 부스트가 끝난 뒤에 덩어리가 열리면 그 덩어리의 뒤 구간 동안 다시 읽고, 덩어리가 끝날 때 부스트가 아니면 멈춘다 (`openChunk`).
     func setBoosting(_ boosting: Bool) {
         guard !isTerminated, boosting != isBoosting else { return }
         isBoosting = boosting
@@ -170,6 +173,9 @@ public final class BlackBoxRecorder {
         }
         chunk = Chunk(number: number, origin: now, endsAt: now + Self.window)
         scheduleEnd()
+        // 부스트가 이미 끝나 읽기가 멈춰 있으면 뒤 구간 동안 다시 읽는다. 덩어리가 끝나면 `closeChunk`가 (부스트가 아니니) 멈춘다.
+        // 첫 틱은 `start` 안에서 바로 불리므로 `chunk`를 먼저 잡아 두어 그 틱이 뒤 구간 첫 줄(+0.00초)로 들어가게 한다.
+        startSource()
     }
 
     private func scheduleEnd() {

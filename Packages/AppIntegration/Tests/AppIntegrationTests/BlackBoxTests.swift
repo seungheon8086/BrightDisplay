@@ -219,6 +219,68 @@ struct BlackBoxTests {
         #expect(h.blackBoxSink.blackBoxLines.isEmpty)
     }
 
+    @Test("부스트가 끝난 뒤 부르는 사건이 나면 앞 구간을 쓰고 뒤 10초를 다시 읽은 뒤 멈춘다")
+    func eventAfterBoostEndReadsBackWindowAgain() async {
+        let h = await boosting()
+        h.feed(8)  // 부스트 중 2.00초
+        h.controller.emergencyRelease()  // 부스트 끝
+        #expect(!h.blackBoxSource.isRunning)
+        #expect(h.blackBoxSource.startCount == 1)
+
+        h.advance(.milliseconds(1500))
+        h.engineEvent(.resetUnverified(level: 600, cap: 700))  // reset 흔들기가 끝난 뒤 난 사건
+        #expect(h.blackBoxSource.startCount == 2)  // 다시 읽기 시작
+        #expect(h.blackBoxSource.isRunning)
+        // 앞 구간: 부스트 때 읽은 8개가 그대로 나온다. 읽기가 멈춰 있던 1.5초가 상대 시각의 틈으로 보인다.
+        #expect(h.blackBoxSink.blackBoxLines.first?.hasSuffix("앞 구간 8개") == true)
+        #expect(h.blackBoxSink.snapshotLines.count == 8)
+        #expect(h.blackBoxSink.snapshotLines.first?.contains("#1 -3.25초") == true)
+        #expect(h.blackBoxSink.snapshotLines.last?.contains("#1 -1.50초") == true)
+
+        // 뒤 구간: 새 소스의 첫 틱(+0.00초)부터 들어오는 대로 쓴다.
+        h.blackBoxSource.emit(h.snapshot())
+        h.feed(4)
+        #expect(h.blackBoxSink.snapshotLines.count == 8 + 5)
+        #expect(h.blackBoxSink.snapshotLines.last?.contains("#1 +1.00초") == true)
+
+        h.feed(35)  // +9.75초
+        #expect(h.blackBoxSource.isRunning)
+        h.advance(.milliseconds(250))  // 사건에서 10초
+        #expect(h.blackBoxSink.blackBoxLines.last == "블랙박스 #1 끝: 시간 다 됨, 사건 1개, 뒤 구간 40개")
+        #expect(!h.blackBoxSource.isRunning)
+    }
+
+    @Test("부스트가 끝난 뒤 연 덩어리 동안 부스트가 다시 시작되면 소스를 이어 쓰고, 덩어리가 끝나도 멈추지 않는다")
+    func boostRestartsDuringLateChunk() async {
+        let h = await boosting()
+        h.feed(4)
+        h.controller.emergencyRelease()
+        h.advance(.milliseconds(1500))
+        h.engineEvent(.resetUnverified(level: 600, cap: 700))
+        #expect(h.blackBoxSource.startCount == 2)
+
+        h.boost(to: 1.5)  // 덩어리가 열려 있는 동안 부스트가 다시 시작된다
+        #expect(h.controller.engineStatus == .boosting)
+        #expect(h.blackBoxSource.startCount == 2)  // 새로 만들지 않는다
+
+        h.advance(.seconds(10))
+        #expect(h.blackBoxSink.blackBoxLines.last?.contains("끝: 시간 다 됨") == true)
+        #expect(h.blackBoxSource.isRunning)  // 부스트 중이라 멈추지 않는다
+        #expect(h.blackBoxSource.stopCount == 1)  // 처음 부스트가 끝날 때의 한 번뿐
+    }
+
+    @Test("앱이 끝난 뒤 난 사건은 소스를 시작하지 않는다")
+    func eventAfterTerminationDoesNotStartSource() async {
+        let h = await boosting()
+        h.feed(4)
+        h.controller.shutDown {}
+        #expect(!h.blackBoxSource.isRunning)
+        h.engineEvent(.resetUnverified(level: 600, cap: 700))
+        #expect(h.blackBoxSource.startCount == 1)
+        #expect(!h.blackBoxSource.isRunning)
+        #expect(h.blackBoxSink.blackBoxLines.isEmpty)
+    }
+
     // MARK: - 테스트 7
 
     @Test("Space·앞 앱 바뀜은 부스트와 관계없이 한 줄씩 쓴다")
