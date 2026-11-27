@@ -18,6 +18,9 @@ public final class AppModel {
 
     private let hotKey = EmergencyHotKey()
     private let systemEvents: any SystemEventSource = WorkspaceEventSource()
+    /// Space·앞 앱 바뀜 기록(#77). 컨트롤러 동작에는 들어가지 않는다.
+    private let contextEvents: any ContextEventSource = WorkspaceContextSource()
+    private let blackBox: BlackBoxRecorder
     /// 디스패치 신호 소스는 아무도 붙잡지 않으면 해제되어 신호를 받지 못한다. 앱이 끝날 때까지 붙잡아 둔다. (direct-engine-lab과 같다)
     private var signalSources: [any DispatchSourceSignal] = []
     private var hasStarted = false
@@ -37,6 +40,15 @@ public final class AppModel {
             unavailable = .noBuiltInDisplay
         }
 
+        let scheduler = TimerScheduler()
+        let sink = LogBlackBoxSink()
+        let recorder = BlackBoxRecorder(
+            scheduler: scheduler,
+            sink: sink,
+            makeSource: { LiveBlackBoxSource.make(note: { sink.blackBox("블랙박스 읽기: \($0)") }) }
+        )
+        blackBox = recorder
+
         controller = BrightnessController(
             slider: slider,
             sliderUnavailableReason: unavailable,
@@ -48,12 +60,13 @@ public final class AppModel {
             },
             keyInput: BrightnessKeyTap(),
             statusReader: CoreBrightnessStatusReader(),
-            scheduler: TimerScheduler(),
+            scheduler: scheduler,
             settingsStore: FileSettingsStore.standard(),
             crashMarker: UserDefaultsCrashMarker(),
             osd: BrightnessOSD(),
             // 대화상자 없이 권한만 본다(공개 API). 요청 대화상자는 `BrightnessKeyTap.start()`가 띄운다.
-            isAccessibilityTrusted: { AXIsProcessTrusted() }
+            isAccessibilityTrusted: { AXIsProcessTrusted() },
+            blackBox: recorder
         )
     }
 
@@ -77,6 +90,9 @@ public final class AppModel {
         systemEvents.onEvent = { [weak controller] event in controller?.handle(event) }
         systemEvents.start()
 
+        contextEvents.onEvent = { [blackBox] event in blackBox.noteContext(event) }
+        contextEvents.start()
+
         let status = hotKey.register { [weak controller] in controller?.emergencyRelease() }
         if status != noErr {
             AppLog.controller.error("긴급 키 ⌃⌥⌘B를 등록하지 못함: OSStatus \(status, privacy: .public). 메뉴의 긴급 해제 버튼은 쓸 수 있다")
@@ -96,6 +112,7 @@ public final class AppModel {
         // `reply`는 `.terminateLater`를 돌려준 뒤에 부른다. 대기 없이 바로 끝나면 `.terminateNow`를 돌려준다.
         let call = TerminationCall()
         systemEvents.stop()
+        contextEvents.stop()
         controller.shutDown(cleanup: { [hotKey] in hotKey.unregister() }) {
             if call.isInsideDelegateCall {
                 call.finishedInline = true

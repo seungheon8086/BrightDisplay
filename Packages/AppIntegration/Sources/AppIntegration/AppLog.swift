@@ -10,6 +10,12 @@ import os
 /// - 자주 반복되는 줄은 `info`로 둔다. 예: 키 하나하나의 판단 줄(반복 입력은 약 33ms마다 와서 양이 많다),
 ///   "방금 데웠음" 같은 거른 줄.
 ///
+/// 블랙박스(엔진 문제 사건 앞뒤 값)와 맥락 줄:
+/// - `BlackBox`: 엔진이 기록을 부르는 사건(`overwritten`, `turnedOff`, `resetUnverified`)이 나면 덩어리 하나를 남긴다.
+///   머리 줄 → 사건 앞 10초의 스냅숏 → 사건 뒤 10초의 스냅숏 → 끝 줄. 스냅숏 하나가 한 줄이고 `#N`은 덩어리 번호다.
+/// - `Context`: Space 바뀜과 앞 앱 바뀜(번들 ID만)을 부스트와 상관없이 날 때마다 한 줄. 열린 덩어리가 있으면 그 안에도 한 줄 넣는다.
+/// - 한 사건을 같이 보려면: `... AND (category == "BlackBox" OR category == "EngineEvents" OR category == "Context")`
+///
 /// 확인할 때: `/usr/bin/log show --predicate 'subsystem == "AlwaysBrightDisplay"' --last 30m --style compact`
 /// (zsh에서는 `log`가 셸 내장 명령과 겹쳐서 `/usr/bin/log`로 써야 한다.)
 enum AppLog {
@@ -22,4 +28,6 @@ enum AppLog {
     static let settings = Logger(subsystem: "AlwaysBrightDisplay", category: "Settings")
     static let osd = Logger(subsystem: "AlwaysBrightDisplay", category: "OSD")
     static let engineEvents = Logger(subsystem: "AlwaysBrightDisplay", category: "EngineEvents")
+    static let blackBox = Logger(subsystem: "AlwaysBrightDisplay", category: "BlackBox")
+    static let context = Logger(subsystem: "AlwaysBrightDisplay", category: "Context")
 }

@@ -287,3 +287,45 @@ direct-lab(§2)과 같은 표다: 0 `quit`·EOF·도움말, 1 시작 실패(기�
 
 ### 8.3 `restoreSystemValues()` (Q13)
 앱이 부스트 중에 크래시하거나 `kill -9`로 죽으면 다음 실행이 되돌린다. 새 실행의 엔진은 `touched == false`라 `reset()`만으로는 흔들지 않으므로, `DirectEngine.restoreSystemValues()`가 `probe()` 뒤 쓴 적이 없어도 흔들기를 시작한다. probe 전에는 아무것도 하지 않는다.
+
+## 9. 블랙박스 기록 보는 법 (#77, Refs #70)
+가끔만 나는 엔진 문제(#70)를 재현하지 못해, 앱이 엔진 사건 앞뒤의 값을 스스로 통합 로그에 남긴다. `log stream`이나 `probe watch`를 미리 켜 두지 않아도 된다. 설정 항목은 없고 늘 켜져 있다.
+
+### 9.1 무엇이 언제 남나
+| 항목 | 내용 |
+|---|---|
+| 읽는 때 | 부스트 중에만. 엔진과 같은 간격(0.25초, CoreBrightness 1초). 엔진의 스냅숏이 아니라 블랙박스가 따로 읽는다(읽기만 하고 프레임버퍼·슬라이더에 쓰지 않는다) |
+| 들고 있는 것 | 최근 10초치 스냅숏. 평소에는 줄을 쓰지 않는다 |
+| 기록을 부르는 사건 | `overwritten`, `turnedOff`(이유 모두), `resetUnverified` |
+| 덩어리 | 머리 줄 → 사건 앞 10초(들고 있던 것 전부, 사건 때 한꺼번에) → 사건 뒤 10초(들어오는 대로) → 끝 줄 |
+| 이어 붙임 | 뒤 구간 안에 부르는 사건이 또 나면 같은 덩어리에 사건 줄을 넣고, 뒤 구간을 그 사건에서 10초로 늘린다 |
+| 부스트가 끝나도 | 열린 뒤 구간은 마저 읽는다(꺼진 뒤 macOS가 무엇을 하는지 보려는 것). 열린 덩어리가 없으면 부스트가 끝날 때 바로 멈춘다. 부스트가 끝난 뒤에 열린 덩어리도 뒤 10초 동안 다시 읽고, 끝나면 멈춘다 |
+| 앱이 끝날 때 | 열린 덩어리가 있으면 끝 줄(`앱 종료`)을 쓰고 읽기를 멈춘다 |
+| 맥락 줄(`Context`) | Space 바뀜, 앞 앱 바뀜(번들 ID만)을 날 때마다 한 줄. 부스트 중이 아니어도 남고, 덩어리가 열려 있으면 그 안에도 한 줄 들어간다 |
+| 엔진 줄 | `headroom 불일치 N번째` 줄이 `info`에서 `notice`로 올라가 디스크에 남는다(범주 `DirectEngine`) |
+
+주의: `resetUnverified`는 reset 흔들기가 끝난 뒤(약 1–2초)에 나므로 부스트가 이미 끝나 있다. 이 사건의 앞 구간은 부스트가 끝날 때까지 읽은 값이고(사건에서 10초 안에 든 것만), 뒤 구간은 사건부터 10초 동안 다시 읽는다. 읽기가 멈춰 있던 동안은 값이 없어서, 앞 구간 마지막 줄과 `+0.00초` 줄 사이에 틈이 있고 상대 시각에 그대로 보인다(예: `-1.75초` 다음 줄이 `+0.00초`).
+
+### 9.2 보는 법
+zsh에서는 `log`가 셸 내장 명령과 겹쳐서 `/usr/bin/log`로 쓴다.
+```
+/usr/bin/log show --predicate 'subsystem == "AlwaysBrightDisplay" AND (category == "BlackBox" OR category == "EngineEvents")' --last 1h --style compact
+```
+Space·앞 앱 바뀜까지 같이 보려면 `category == "Context"`를 더한다. `headroom 불일치` 줄까지 보려면 `category == "DirectEngine"`도 더한다(subsystem이 같다).
+
+### 9.3 줄 예
+`#N`은 덩어리 번호(앱을 켠 뒤 1부터), 시각은 첫 사건 기준 상대 시각(앞은 `-`, 뒤는 `+`, 초)이다. 없는 값은 `-`다.
+```
+EngineEvents  엔진 사건 overwritten(level: Optional(1000.0), cap: Optional(1200.0)) → 기록만
+BlackBox      블랙박스 #3 사건 overwritten(level: Optional(1000.0), cap: Optional(1200.0)) 앞 구간 41개
+BlackBox      블랙박스 #3 -10.00초 level=1200.0 cap=1200.0 screen=1.200 slider=1.000 hdr=0 dbc=1600(0.4초 전) cbd=1.200/1.200(0.4초 전) auto=0(0.4초 전)
+BlackBox      …
+BlackBox      블랙박스 #3 +0.00초 level=1000.0 cap=1200.0 screen=1.000 slider=1.000 hdr=0 dbc=1600(0.6초 전) cbd=1.000/1.000(0.6초 전) auto=0(0.6초 전)
+Context       맥락 Space 바뀜
+BlackBox      블랙박스 #3 +0.50초 Space 바뀜
+BlackBox      블랙박스 #3 +0.75초 앞 앱 com.apple.Safari
+BlackBox      블랙박스 #3 끝: 시간 다 됨, 사건 1개, 뒤 구간 39개
+```
+줄의 값: `level`·`cap`은 `AppleCLCD2`의 레벨·`BLNitsCap`(nit), `screen`은 NSScreen headroom, `slider`는 macOS 밝기 슬라이더(0–1), `hdr`은 HDR 보임(0/1), `dbc`는 `DisplayBrightnessCap`(nit), `cbd`는 CoreBrightness `Headroom`/`RequestedHeadroom`, `auto`는 자동 밝기(0/1). `dbc`·`cbd`·`auto`는 1초마다 읽는 값이라 괄호에 읽은 지 몇 초 됐는지가 있다. 읽은 값이 오래돼 보이면(예: 1초 넘게) 그 값은 믿지 않는다.
+
+위 줄은 모양을 보이려고 만든 예이고 실측 값이 아니다.

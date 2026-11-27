@@ -18,6 +18,10 @@ final class Harness {
     let bin: EngineBin
     let trusted = Flag(true)
     let controller: BrightnessController
+    /// 블랙박스(#77). 늘 붙어 있어서, 기존 테스트가 블랙박스가 있어도 그대로 통과하는지 함께 본다.
+    let blackBoxSource = FakeSnapshotSource()
+    let blackBoxSink = FakeBlackBoxSink()
+    let blackBox: BlackBoxRecorder
 
     var engine: FakeEngine { bin.engines.last! }
 
@@ -46,6 +50,8 @@ final class Harness {
         store.stored = stored
         status.setAutoBrightness(autoBrightness)
         let trusted = self.trusted
+        let blackBoxSource = self.blackBoxSource
+        blackBox = BlackBoxRecorder(scheduler: scheduler, sink: blackBoxSink, makeSource: { blackBoxSource })
 
         controller = BrightnessController(
             slider: hasSlider ? slider : nil,
@@ -56,7 +62,8 @@ final class Harness {
             settingsStore: store,
             crashMarker: marker,
             osd: osd,
-            isAccessibilityTrusted: { trusted.value }
+            isAccessibilityTrusted: { trusted.value },
+            blackBox: blackBox
         )
     }
 
@@ -98,5 +105,25 @@ final class Harness {
     func nits(at position: Double, n100: Double = 500) -> Double {
         let value = try! NativeMaxNits(n100)
         return min(boostFactor(at: position, n100: value) * value.value, 1000)
+    }
+}
+
+extension Harness {
+    /// 지금 시각으로 스냅숏을 하나 만든다.
+    func snapshot(level: Double = 1200) -> DisplaySnapshot {
+        DisplaySnapshot(takenAt: scheduler.now(), level: level, nitsCap: 1200, screenHeadroom: 1.2, sliderPosition: 1.0, hdrVisible: false)
+    }
+
+    /// 0.25초씩 `count`번 시계를 움직이며 스냅숏을 흘려 넣는다.
+    func feed(_ count: Int, level: Double = 1200) {
+        for _ in 0..<count {
+            advance(.milliseconds(250))
+            blackBoxSource.emit(snapshot(level: level))
+        }
+    }
+
+    /// 엔진이 사건을 낸 것처럼 컨트롤러에 넣는다.
+    func engineEvent(_ event: DirectEngineEvent) {
+        engine.onEvent?(event)
     }
 }

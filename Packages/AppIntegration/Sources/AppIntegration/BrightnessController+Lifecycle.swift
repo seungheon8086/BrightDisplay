@@ -113,6 +113,8 @@ extension BrightnessController {
             let seconds = Double(waited.components.seconds) + Double(waited.components.attoseconds) / 1e18
             AppLog.shutdown.notice("종료 준비 끝: 남은 예약 \(remaining, privacy: .public)개, 기다린 시간 \(seconds, privacy: .public)초")
             shutdownWork = nil
+            // 열린 블랙박스 덩어리가 있으면 끝 줄을 쓰고 읽기를 멈춘다. 이미 기다리는 중이라 종료가 더 늦어지지 않는다.
+            blackBox?.appWillTerminate()
             let completions = shutdownCompletions
             shutdownCompletions = []
             for completion in completions { completion() }

@@ -274,3 +274,63 @@ final class FakeOSD: OSDPresenting {
     func hide() { hideCount += 1 }
     func apply(_ appearance: OSDAppearance) { applied.append(appearance) }
 }
+
+// MARK: - 블랙박스 (#77)
+
+/// 가짜 스냅숏 소스. 테스트가 `emit`으로 스냅숏을 직접 흘려 넣는다. 돌고 있지 않으면 흘려 넣어도 받는 곳이 없다.
+@MainActor
+final class FakeSnapshotSource: SnapshotSource {
+    private(set) var startCount = 0
+    private(set) var stopCount = 0
+    private(set) var modes: [SnapshotMode] = []
+    private var handler: (@MainActor (DisplaySnapshot) -> Void)?
+
+    var isRunning: Bool { handler != nil }
+
+    func start(mode: SnapshotMode, onSnapshot: @escaping @MainActor (DisplaySnapshot) -> Void) {
+        startCount += 1
+        modes.append(mode)
+        handler = onSnapshot
+    }
+
+    func stop() {
+        stopCount += 1
+        handler = nil
+    }
+
+    func emit(_ snapshot: DisplaySnapshot) { handler?(snapshot) }
+}
+
+/// 블랙박스 줄을 모으는 가짜. `os_log`를 읽지 않는다.
+@MainActor
+final class FakeBlackBoxSink: BlackBoxLogSink {
+    private(set) var blackBoxLines: [String] = []
+    private(set) var contextLines: [String] = []
+
+    func blackBox(_ line: String) { blackBoxLines.append(line) }
+    func context(_ line: String) { contextLines.append(line) }
+
+    /// 스냅숏 줄(상대 시각 다음에 `level=`이 오는 줄)만
+    var snapshotLines: [String] { blackBoxLines.filter { $0.contains(" level=") } }
+}
+
+/// 가짜 프레임버퍼. 읽기는 고정값이고, 쓰기 호출 수를 센다(블랙박스가 쓰지 않는지 본다).
+@MainActor
+final class FakeFramebuffer: FramebufferAccess {
+    private(set) var reads: [FramebufferKey] = []
+    private(set) var writes: [FramebufferKey] = []
+
+    func read(_ key: FramebufferKey) throws(FramebufferError) -> Double {
+        reads.append(key)
+        return 1200
+    }
+
+    func write(_ key: FramebufferKey, nits: Double) throws(FramebufferError) {
+        writes.append(key)
+    }
+}
+
+@MainActor
+final class FakeScreenHeadroom: ScreenHeadroomReading {
+    func currentHeadroom() -> Double? { 1.2 }
+}
