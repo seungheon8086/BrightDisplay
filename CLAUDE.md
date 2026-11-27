@@ -94,7 +94,7 @@ Bright/
 - D 엔진 실측: `Packages/BoostEngines`에서 `swift run direct-engine-lab --native-max <nit>`. 화면을 바꾸므로 사용자가 직접 실행한다.
 - 밝기 키 시험: `Packages/BoostEngines`에서 `swift run key-lab [--swallow up|down|all]`. 손쉬운 사용 권한이 필요하고 키 입력을 바꿀 수 있으므로 사용자가 직접 실행한다.
 - OSD 조사: `Tools/probe`에서 `swift run probe osd methods`(읽기만). `swift run probe osd show --filled N --total M`은 화면에 OSD를 띄우므로 사용자가 직접 실행한다.
-- OSD 재현 시험: `Tools/osd-lab`에서 `swift run osd-lab`. 창을 띄우고 화면을 캡처하므로 사용자가 직접 실행한다(터미널에 화면 기록 권한 필요). 테스트는 `swift test`.
+- OSD 재현 시험: `Tools/osd-lab`에서 `swift run osd-lab`. 창을 띄우고 화면을 캡처하므로 사용자가 직접 실행한다(터미널에 화면 기록 권한 필요). `record`의 키 시각은 터미널에 입력 모니터링 권한이 필요(없으면 건너뜀). 테스트는 `swift test`.
 - 배포 타깃: macOS 27.0, 측정 앱은 iOS 27.0
 
 ## git
