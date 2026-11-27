@@ -83,14 +83,9 @@ final class BrightnessActionRunner {
             case .setSystemBrightness(let value):
                 if writeSlider(value) {
                     lastWriteAt = scheduler.now()
-                    // 상태 머신은 자기가 낸 `setSystemBrightness`로 macOS 슬라이더가 바뀐 것을 모른다(`systemBrightness`는
-                    // `systemBrightnessChanged`로만 갱신된다). 잠자기에서 깨어날 때 이 값을 쓰므로, 쓴 값을 사건으로 알려 준다.
-                    // 줄에 들어가 배열이 끝난 뒤 처리되고, 일반이든 부스트든 위치를 바꾸지 않는다(같은 값이다).
-                    // 읽어서 확인한 값이 아니라 쓴 값을 쓴다. 슬라이더가 맨 위로 읽히기를 기다리는 일(Q4)을 이 사건이 끝내지 않게 하려는 것이다.
-                    hooks.emit(.systemBrightnessChanged(to: value))
                 }
                 // Q4: 슬라이더를 1.0으로 쓴 바로 다음 applyBoost는 미뤄 둔다. 쓰기가 성공했다면 아래 `applyBoost`의
-                // "쓴 직후" 규칙과 같은 일이다. 쓰기가 실패한 경우에도 미루려고(1초 제한에서 사건으로 끝난다) 이 짝 규칙을 남겼다.
+                // "쓴 직후" 규칙과 같은 일이다. 쓰기가 실패해도 미룬다. 그러면 1초 제한에서 슬라이더를 읽어 사건으로 끝난다(#58 Q3).
                 if value == 1.0, index + 1 < ordered.count, case .applyBoost(let nits) = ordered[index + 1] {
                     deferApply(nits: nits)
                     index += 2

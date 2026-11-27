@@ -32,6 +32,7 @@ final class Harness {
         slider value: Float = 0.5,
         hasSlider: Bool = true,
         sliderGetFails: Bool = false,
+        sliderSetFails: Bool = false,
         availability: EngineAvailability = .available,
         stored: AppSettings? = nil,
         markerSet: Bool = false,
@@ -41,6 +42,7 @@ final class Harness {
         self.log = log
         let slider = FakeSlider(value, log: log)
         slider.getFails = sliderGetFails
+        slider.setFails = sliderSetFails
         self.slider = slider
         let bin = EngineBin(log: log)
         bin.availability = availability
