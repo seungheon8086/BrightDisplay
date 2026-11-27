@@ -1,0 +1,524 @@
+import CoreGraphics
+import Foundation
+import SystemBridge
+import Testing
+@testable import AppIntegration
+
+// MARK: - 칸 계산
+
+@Suite("OSD 막대 칸 계산")
+struct OSDBarTests {
+    @Test("위치 → 기본 칸·덧입힘 칸 (1/4칸 단위)", arguments: [(Double, Double, Double)]([
+        (0.0, 0.0, 0.0),
+        (1.0 / 64, 0.25, 0.0),
+        (1.0 / 128, 0.25, 0.0),  // 1/8칸은 올린다
+        (0.5, 8, 0),
+        (0.515625, 8.25, 0),
+        (Double(Float(1).nextDown), 16, 0),  // 슬라이더 Float 오차
+        (1.0, 16, 0),
+        (1.015625, 16, 0.25),
+        (1.0625, 16, 1),
+        (1.5, 16, 8),
+        (2.0, 16, 16),
+    ]))
+    func fills(position: Double, base: Double, boost: Double) {
+        let bar = OSDBar(position: position)
+        #expect(bar.baseFill == base)
+        #expect(bar.boostFill == boost)
+    }
+
+    @Test("NaN은 빈 막대, 음수는 0, 2 초과는 2로 자른다")
+    func outOfRange() {
+        #expect(OSDBar(position: .nan) == OSDBar(position: 0))
+        #expect(OSDBar(position: .nan).baseFill == 0)
+        #expect(OSDBar(position: -3) == OSDBar(position: 0))
+        #expect(OSDBar(position: 2.5) == OSDBar(position: 2))
+        #expect(OSDBar(position: .infinity) == OSDBar(position: 2))
+        #expect(OSDBar(position: -.infinity) == OSDBar(position: 0))
+    }
+}
+
+// MARK: - 실행기·컨트롤러 연결
+
+@Suite("OSD 연결")
+@MainActor
+struct OSDWiringTests {
+    @Test("키로 위치가 바뀌면 showOSD가 가짜 OSD에 같은 OSDBar로 한 번 간다")
+    func keyShowsOSD() async {
+        let h = Harness(slider: 1.0)
+        await h.start()
+        #expect(h.osd.shown.isEmpty)
+        #expect(h.press(.up) == .swallow)
+        h.flush()
+        #expect(h.osd.shown == [OSDBar(position: 1.0625)])
+    }
+
+    @Test("메뉴 슬라이더 조작에는 OSD를 띄우지 않는다")
+    func menuSliderDoesNotShow() async {
+        let h = Harness(slider: 1.0)
+        await h.start()
+        h.boost(to: 1.5)
+        h.controller.menuSliderMoved(to: 0.5)
+        h.controller.menuSliderMoved(to: 1.25)
+        h.advance(.milliseconds(300))
+        #expect(h.osd.shown.isEmpty)
+    }
+
+    @Test("바깥 일(제어 센터 슬라이더를 내림)로 부스트가 끝나면 OSD를 띄운다")
+    func outsideEndShows() async {
+        let h = Harness(slider: 1.0)
+        await h.start()
+        h.boost(to: 1.5)
+        #expect(h.osd.shown.isEmpty)
+        h.controller.send(.systemBrightnessChanged(to: 0.6))
+        #expect(h.controller.state == .normal(position: 0.6))
+        #expect(h.osd.shown == [OSDBar(position: 0.6)])
+    }
+
+    @Test("잠금·화면 꺼짐·잠자기 이유가 생기면 hide, 이유가 풀릴 때는 부르지 않는다")
+    func hidesOnSleepReasons() async {
+        let h = Harness(slider: 0.5)
+        await h.start()
+        #expect(h.osd.hideCount == 0)
+        h.controller.handle(.screenLocked)
+        #expect(h.osd.hideCount == 1)
+        h.controller.handle(.screensDidSleep)  // 이미 다른 이유가 있어도 숨긴다
+        #expect(h.osd.hideCount == 2)
+        h.controller.handle(.screensDidWake)
+        h.controller.handle(.screenUnlocked)
+        #expect(h.osd.hideCount == 2)
+        h.controller.handle(.willSleep)
+        #expect(h.osd.hideCount == 3)
+    }
+
+    @Test("종료 때 hide")
+    func hidesOnShutDown() async {
+        let h = Harness(slider: 0.5)
+        await h.start()
+        h.controller.shutDown {}
+        #expect(h.osd.hideCount == 1)
+    }
+}
+
+// MARK: - 표시 규칙
+
+@MainActor
+final class FakeSurface: OSDSurface {
+    private(set) var events: [String] = []
+    private(set) var bars: [OSDBar] = []
+
+    func setBar(_ bar: OSDBar) { bars.append(bar) }
+    func appear(fade: Duration) { events.append("appear(\(fade.milliseconds))") }
+    func reopaque() { events.append("reopaque") }
+    func disappear(fade: Duration) { events.append("disappear(\(fade.milliseconds))") }
+    func orderOut() { events.append("orderOut") }
+    func count(_ name: String) -> Int { events.filter { $0.hasPrefix(name) }.count }
+}
+
+extension Duration {
+    var milliseconds: Int {
+        let (seconds, attoseconds) = components
+        return Int(seconds) * 1000 + Int(attoseconds / 1_000_000_000_000_000)
+    }
+}
+
+@Suite("OSD 표시 규칙")
+@MainActor
+struct OSDDisplayRuleTests {
+    let surface = FakeSurface()
+    let scheduler = FakeScheduler()
+    let sequencer: OSDSequencer
+
+    init(timing: OSDPhaseMachine.Timing = .animated) {
+        sequencer = OSDSequencer(surface: surface, scheduler: scheduler, timing: { timing })
+    }
+
+    @Test("안 보이던 OSD는 0.1초에 걸쳐 나타나고, 마지막 show에서 1.55초 뒤 사라짐이 끝난다")
+    func timeline() {
+        sequencer.show(OSDBar(position: 0.5))
+        #expect(surface.events == ["appear(100)"])
+        #expect(sequencer.phase == .fadingIn)
+        scheduler.advance(.milliseconds(100))
+        #expect(sequencer.phase == .visible)
+        scheduler.advance(.milliseconds(1149))
+        #expect(sequencer.phase == .visible)
+        scheduler.advance(.milliseconds(1))  // 1.25초: 사라짐 시작
+        #expect(sequencer.phase == .fadingOut)
+        #expect(surface.events == ["appear(100)", "disappear(300)"])
+        scheduler.advance(.milliseconds(299))
+        #expect(sequencer.phase == .fadingOut)
+        scheduler.advance(.milliseconds(1))  // 1.55초: 끝
+        #expect(sequencer.phase == .hidden)
+        #expect(surface.events.last == "orderOut")
+    }
+
+    @Test("연속 show는 한 번만 나타나고 막대만 바뀌며 타이머를 다시 센다")
+    func repeatedShow() {
+        sequencer.show(OSDBar(position: 0.5))
+        scheduler.advance(.milliseconds(1000))
+        sequencer.show(OSDBar(position: 0.5625))
+        scheduler.advance(.milliseconds(1000))
+        sequencer.show(OSDBar(position: 0.625))
+        #expect(surface.count("appear") == 1)
+        #expect(surface.bars == [OSDBar(position: 0.5), OSDBar(position: 0.5625), OSDBar(position: 0.625)])
+        // 마지막 show(2.0초)에서 1.55초 뒤인 3.55초에 끝난다
+        scheduler.advance(.milliseconds(1249))
+        #expect(sequencer.phase == .visible)
+        scheduler.advance(.milliseconds(1))
+        #expect(sequencer.phase == .fadingOut)
+        scheduler.advance(.milliseconds(300))
+        #expect(sequencer.phase == .hidden)
+        #expect(surface.count("orderOut") == 1)
+    }
+
+    @Test("나타나는 중에 show가 와도 나타남은 한 번이고 곧 보임이 된다")
+    func showWhileFadingIn() {
+        sequencer.show(OSDBar(position: 0.5))
+        scheduler.advance(.milliseconds(40))
+        sequencer.show(OSDBar(position: 0.6))
+        #expect(surface.count("appear") == 1)
+        scheduler.advance(.milliseconds(60))
+        #expect(sequencer.phase == .visible)
+    }
+
+    @Test("사라지는 중 show가 오면 곧바로 다시 불투명해지고 타이머를 다시 센다")
+    func showWhileFadingOut() {
+        sequencer.show(OSDBar(position: 0.5))
+        scheduler.advance(.milliseconds(1400))
+        #expect(sequencer.phase == .fadingOut)
+        sequencer.show(OSDBar(position: 0.6))
+        #expect(sequencer.phase == .visible)
+        #expect(surface.events.suffix(1) == ["reopaque"])
+        scheduler.advance(.milliseconds(1000))  // 옛 사라짐 끝(1.55초)이 지났다. 숨으면 안 된다
+        #expect(sequencer.phase == .visible)
+        #expect(surface.count("orderOut") == 0)
+        scheduler.advance(.milliseconds(250))
+        #expect(sequencer.phase == .fadingOut)
+        scheduler.advance(.milliseconds(300))
+        #expect(sequencer.phase == .hidden)
+        #expect(surface.count("appear") == 1)
+    }
+
+    @Test("hide는 곧바로 숨기고 타이머를 취소한다")
+    func hideNow() {
+        sequencer.show(OSDBar(position: 0.5))
+        sequencer.hide()
+        #expect(sequencer.phase == .hidden)
+        #expect(surface.events == ["appear(100)", "orderOut"])
+        #expect(scheduler.pendingCount == 0)
+        scheduler.advance(.seconds(3))
+        #expect(surface.events == ["appear(100)", "orderOut"])
+        // 숨어 있을 때 또 hide해도 아무 일도 없다
+        sequencer.hide()
+        #expect(surface.count("orderOut") == 1)
+        // 다시 show하면 다시 나타난다
+        sequencer.show(OSDBar(position: 0.5))
+        #expect(surface.count("appear") == 2)
+    }
+
+    @Test("사라지는 중에 hide해도 곧바로 숨는다")
+    func hideWhileFadingOut() {
+        sequencer.show(OSDBar(position: 0.5))
+        scheduler.advance(.milliseconds(1300))
+        sequencer.hide()
+        #expect(sequencer.phase == .hidden)
+        scheduler.advance(.seconds(1))
+        #expect(surface.count("orderOut") == 1)
+    }
+}
+
+@Suite("OSD 표시 규칙: 동작 줄이기")
+@MainActor
+struct OSDReduceMotionTests {
+    @Test("나타남·사라짐 시간이 0이고, 보이는 시간은 1.55초 그대로다")
+    func instant() {
+        let surface = FakeSurface()
+        let scheduler = FakeScheduler()
+        let sequencer = OSDSequencer(surface: surface, scheduler: scheduler, timing: { .instant })
+        sequencer.show(OSDBar(position: 0.5))
+        #expect(surface.events == ["appear(0)"])
+        #expect(sequencer.phase == .visible)
+        scheduler.advance(.milliseconds(1549))
+        #expect(sequencer.phase == .visible)
+        scheduler.advance(.milliseconds(1))
+        #expect(sequencer.phase == .hidden)
+        #expect(surface.events == ["appear(0)", "orderOut"])
+    }
+
+    @Test("동작 줄이기를 따르는 설정일 때만 시간이 0이다")
+    func resolvedAnimates() {
+        let on = OSDAccessibility(reduceMotion: true)
+        #expect(OSDAppearance(followsReduceMotion: true).resolved(with: on).animates == false)
+        #expect(OSDAppearance(followsReduceMotion: false).resolved(with: on).animates)
+        #expect(OSDAppearance(followsReduceMotion: true).resolved(with: OSDAccessibility()).animates)
+        #expect(OSDPhaseMachine.Timing.instant.holdEnd == .milliseconds(1550))
+        #expect(OSDPhaseMachine.Timing.animated.holdEnd == .milliseconds(1250))
+    }
+}
+
+@Suite("OSD 흐름(순수)")
+struct OSDPhaseMachineTests {
+    @Test("숨음 → 나타나는 중 → 보임 → 사라지는 중 → 숨음")
+    func cycle() {
+        var machine = OSDPhaseMachine()
+        #expect(machine.phase == .hidden)
+        _ = machine.show(timing: .animated)
+        #expect(machine.phase == .fadingIn)
+        _ = machine.fire(.fadeInEnd)
+        #expect(machine.phase == .visible)
+        _ = machine.fire(.fadeOutStart)
+        #expect(machine.phase == .fadingOut)
+        #expect(machine.fire(.fadeOutEnd) == [.orderOut])
+        #expect(machine.phase == .hidden)
+    }
+
+    @Test("지난 타이머는 무시한다")
+    func staleTimers() {
+        var machine = OSDPhaseMachine()
+        #expect(machine.fire(.fadeOutStart).isEmpty)
+        #expect(machine.fire(.fadeOutEnd).isEmpty)
+        _ = machine.show(timing: .animated)
+        _ = machine.hide()
+        #expect(machine.fire(.fadeInEnd).isEmpty)
+        #expect(machine.phase == .hidden)
+    }
+}
+
+// MARK: - 위치
+
+@Suite("OSD 위치")
+struct OSDPlacementTests {
+    let screen = CGRect(x: 0, y: 0, width: 1728, height: 1117)
+
+    @Test("항목이 있으면 캡슐 가운데 x는 항목 가운데 x, y는 화면 위에서 75pt")
+    func anchored() {
+        let item = CGRect(x: 1500, y: 1095, width: 30, height: 22)  // AppKit 좌표
+        let result = OSDGeometry.windowFrame(anchor: item, screenFrame: screen)
+        #expect(result.usedAnchor)
+        #expect(result.frame.midX == item.midX)
+        #expect(result.frame.midY == screen.maxY - 75)
+        #expect(result.frame.size == CGSize(width: 305, height: 60))
+    }
+
+    @Test("항목이 없으면 고정 위치: 가운데 x는 화면 오른쪽 − 190.5")
+    func fixed() {
+        let result = OSDGeometry.windowFrame(anchor: nil, screenFrame: screen)
+        #expect(!result.usedAnchor)
+        #expect(result.frame.midX == screen.maxX - 190.5)
+        #expect(result.frame.midY == screen.maxY - 75)
+        #expect(result.frame.maxX == screen.maxX - 190.5 + 152.5)
+    }
+
+    @Test("항목이 다른 화면에 있으면 고정 위치")
+    func otherScreen() {
+        let other = CGRect(x: 2000, y: 1095, width: 30, height: 22)
+        let result = OSDGeometry.windowFrame(anchor: other, screenFrame: screen)
+        #expect(!result.usedAnchor)
+        #expect(result.frame.midX == screen.maxX - 190.5)
+    }
+
+    @Test("화면 틀이 원점에 있지 않아도(여러 화면) 그 화면 기준이다")
+    func offsetScreen() {
+        let second = CGRect(x: 1728, y: -200, width: 1920, height: 1080)
+        let fixed = OSDGeometry.windowFrame(anchor: nil, screenFrame: second)
+        #expect(fixed.frame.midX == second.maxX - 190.5)
+        #expect(fixed.frame.midY == second.maxY - 75)
+        #expect(second.maxY == 880)
+        let item = CGRect(x: 3000, y: -200 + 1080 - 22, width: 30, height: 22)
+        let anchored = OSDGeometry.windowFrame(anchor: item, screenFrame: second)
+        #expect(anchored.usedAnchor)
+        #expect(anchored.frame.midX == item.midX)
+        #expect(anchored.frame.midY == second.maxY - 75)
+    }
+
+    @Test("손쉬운 사용 좌표(왼쪽 위 원점)를 AppKit 좌표(왼쪽 아래 원점)로 바꾼다")
+    func flip() {
+        let ax = CGRect(x: 1500, y: 0, width: 30, height: 24)  // 화면 맨 위에 붙은 항목
+        let frame = OSDGeometry.appKitFrame(fromAccessibilityFrame: ax, primaryScreenHeight: 1117)
+        #expect(frame == CGRect(x: 1500, y: 1093, width: 30, height: 24))
+        #expect(frame.maxY == 1117)
+        // 같은 일을 두 번 하면 원래대로
+        #expect(OSDGeometry.appKitFrame(fromAccessibilityFrame: frame, primaryScreenHeight: 1117) == ax)
+    }
+
+    @Test("제어 센터 항목은 AXIdentifier로 고르고, 틀을 읽지 못한 것은 건너뛴다")
+    func pickControlCenter() {
+        let clock = MenuBarItemInfo(identifier: "com.apple.menuextra.clock", frame: CGRect(x: 1600, y: 0, width: 80, height: 24))
+        let control = MenuBarItemInfo(identifier: "com.apple.menuextra.controlcenter", frame: CGRect(x: 1560, y: 0, width: 30, height: 24))
+        let noFrame = MenuBarItemInfo(identifier: "com.apple.menuextra.controlcenter", frame: nil)
+        #expect(OSDGeometry.controlCenterItem(in: [clock, control]) == control)
+        #expect(OSDGeometry.controlCenterItem(in: [noFrame, control]) == control)
+        #expect(OSDGeometry.controlCenterItem(in: [clock, noFrame]) == nil)
+        #expect(OSDGeometry.controlCenterItem(in: [MenuBarItemInfo(identifier: nil, frame: .zero)]) == nil)
+        #expect(OSDGeometry.controlCenterItem(in: []) == nil)
+    }
+}
+
+// MARK: - 테두리·막대 모양
+
+@Suite("OSD 테두리 계산")
+struct OSDRimGeometryTests {
+    private func expect(_ angle: Double, start: CGPoint, end: CGPoint) {
+        let points = OSDGeometry.rimGradientPoints(angleDegrees: angle)
+        #expect(abs(points.start.x - start.x) < 1e-9 && abs(points.start.y - start.y) < 1e-9, "각도 \(angle) 시작 \(points.start)")
+        #expect(abs(points.end.x - end.x) < 1e-9 && abs(points.end.y - end.y) < 1e-9, "각도 \(angle) 끝 \(points.end)")
+    }
+
+    @Test("각도 → 시작점(밝은 쪽)·끝점. 0° = 위가 밝음, 시계 방향. y는 위로 커진다")
+    func gradientPoints() {
+        expect(0, start: CGPoint(x: 0.5, y: 1), end: CGPoint(x: 0.5, y: 0))
+        let d = 0.5 + 0.5 * (2.0).squareRoot() / 2
+        let e = 0.5 - 0.5 * (2.0).squareRoot() / 2
+        expect(45, start: CGPoint(x: d, y: d), end: CGPoint(x: e, y: e))
+        expect(90, start: CGPoint(x: 1, y: 0.5), end: CGPoint(x: 0, y: 0.5))
+        expect(180, start: CGPoint(x: 0.5, y: 0), end: CGPoint(x: 0.5, y: 1))
+        expect(270, start: CGPoint(x: 0, y: 0.5), end: CGPoint(x: 1, y: 0.5))
+    }
+
+    @Test("305×60, 두께 0.5 → 사각형 (0.25, 0.25, 304.5, 59.5), 반지름 29.75")
+    func maskDefault() {
+        let mask = OSDGeometry.rimMask(size: CGSize(width: 305, height: 60), width: 0.5)
+        #expect(mask.rect == CGRect(x: 0.25, y: 0.25, width: 304.5, height: 59.5))
+        #expect(mask.cornerRadius == 29.75)
+    }
+
+    @Test("너무 큰 두께에서도 음수 크기가 없다")
+    func maskHuge() {
+        for width in [3.0, 60.0, 61.0, 1000.0, .infinity] {
+            let mask = OSDGeometry.rimMask(size: CGSize(width: 305, height: 60), width: width)
+            #expect(mask.rect.width >= 0 && mask.rect.height >= 0, "두께 \(width)")
+            #expect(mask.cornerRadius >= 0)
+        }
+        #expect(OSDGeometry.rimMask(size: CGSize(width: 305, height: 60), width: -1).rect == CGRect(x: 0, y: 0, width: 305, height: 60))
+    }
+
+    @Test("대비 증가는 테두리 on/off와 상관없이 1pt 알파 0.9 단색, 투명도 줄이기는 유리를 뺀다")
+    func accessibilityLook() {
+        let high = OSDAccessibility(increaseContrast: true)
+        for on in [true, false] {
+            let look = OSDAppearance(rim: .init(on: on)).resolved(with: high)
+            #expect(look.rim == .solid(width: 1, alpha: 0.9))
+        }
+        #expect(OSDAppearance(rim: .init(on: false), followsIncreaseContrast: false).resolved(with: high).rim == .off)
+        #expect(OSDAppearance().resolved(with: OSDAccessibility()).rim == .gradient(width: 0.5, top: 0.45, bottom: 0.08, angle: 0))
+        let transparent = OSDAccessibility(reduceTransparency: true)
+        #expect(OSDAppearance().resolved(with: transparent).showsGlass == false)
+        #expect(OSDAppearance(followsReduceTransparency: false).resolved(with: transparent).showsGlass)
+    }
+
+    @Test("막대 틀과 칸 배치: 오른쪽 여백 30.5, 칸 16개, 사이 1pt")
+    func barLayout() {
+        let frame = OSDGeometry.barFrame
+        #expect(abs(frame.maxX - (305 - 30.5)) < 1e-9)
+        #expect(frame.height == 4.5)
+        let cells = OSDGeometry.cells(barWidth: frame.width, bar: OSDBar(position: 1.5))
+        #expect(cells.count == 16)
+        #expect(abs((cells[1].x - cells[0].x - cells[0].width) - 1) < 1e-9)
+        #expect(abs(cells[15].x + cells[15].width - frame.width) < 1e-9)
+        #expect(cells.allSatisfy { $0.baseFraction == 1 })
+        #expect(cells.prefix(8).allSatisfy { $0.boostFraction == 1 } && cells.dropFirst(8).allSatisfy { $0.boostFraction == 0 })
+        let partial = OSDGeometry.cells(barWidth: frame.width, bar: OSDBar(position: 0.515625))
+        #expect(partial[8].baseFraction == 0.25 && partial[7].baseFraction == 1 && partial[9].baseFraction == 0)
+        #expect(OSDGeometry.cells(barWidth: 10, bar: OSDBar(position: 1)).isEmpty)
+    }
+}
+
+// MARK: - 설정 값
+
+@Suite("OSDAppearance")
+struct OSDAppearanceTests {
+    private func decode(_ json: String) throws -> OSDAppearance {
+        try JSONDecoder().decode(OSDAppearance.self, from: Data(json.utf8))
+    }
+
+    @Test("기본값")
+    func defaults() {
+        let a = OSDAppearance()
+        #expect(a.glass == .clear)
+        #expect(a.tint == -0.25)
+        #expect(a.opacity == 1.0)
+        #expect(a.appearance == .dark)
+        #expect(a.rim == .init(on: true, width: 0.5, top: 0.45, bottom: 0.08, angle: 0))
+        #expect(a.followsReduceTransparency && a.followsIncreaseContrast && !a.followsReduceMotion)
+        #expect(a.boostColor == "#FF9F0AFF")
+        #expect(a.menuSliderUsesBoostColor)
+        #expect(a.screen == .builtIn)
+        #expect(a.showsOverFullScreen)
+    }
+
+    @Test("JSON 왕복")
+    func roundTrip() throws {
+        let custom = OSDAppearance(
+            glass: .regular, tint: 0.5, opacity: 0.6, appearance: .system,
+            rim: .init(on: false, width: 2, top: 0.9, bottom: 0.1, angle: 45),
+            followsReduceTransparency: false, followsIncreaseContrast: false, followsReduceMotion: true,
+            boostColor: "#34C759CC", menuSliderUsesBoostColor: false, screen: .mouseScreen, showsOverFullScreen: false
+        )
+        let data = try JSONEncoder().encode(custom)
+        #expect(try JSONDecoder().decode(OSDAppearance.self, from: data) == custom)
+        let defaultData = try JSONEncoder().encode(OSDAppearance())
+        #expect(try JSONDecoder().decode(OSDAppearance.self, from: defaultData) == OSDAppearance())
+    }
+
+    @Test("빈 객체는 기본값")
+    func emptyObject() throws {
+        #expect(try decode("{}") == OSDAppearance())
+        #expect(try decode(#"{"rim": {}}"#) == OSDAppearance())
+    }
+
+    @Test("키 하나만 틀린 값이면 그 키만 기본값")
+    func badKeyOnly() throws {
+        let a = try decode(#"{"glass": "mirror", "tint": 0.5, "appearance": "light", "rim": {"width": "wide", "angle": 90}, "opacity": null, "followsReduceMotion": "yes", "screen": 3}"#)
+        #expect(a.glass == .clear)  // 모르는 값
+        #expect(a.tint == 0.5)
+        #expect(a.appearance == .light)
+        #expect(a.rim.width == 0.5)  // 숫자가 아님
+        #expect(a.rim.angle == 90)
+        #expect(a.opacity == 1.0)
+        #expect(a.followsReduceMotion == false)
+        #expect(a.screen == .builtIn)
+    }
+
+    @Test("rim이 객체가 아니면 rim 전체가 기본값이고 다른 키는 그대로다")
+    func badRim() throws {
+        let a = try decode(#"{"rim": 5, "tint": 0.2}"#)
+        #expect(a.rim == OSDAppearance.Rim())
+        #expect(a.tint == 0.2)
+    }
+
+    @Test("범위 밖 숫자는 범위로 자른다")
+    func clamps() throws {
+        let a = try decode(#"{"tint": -4, "opacity": 7, "rim": {"width": 0.01, "top": 2, "bottom": -1, "angle": 400}}"#)
+        #expect(a.tint == -1)
+        #expect(a.opacity == 1)
+        #expect(a.rim.width == 0.25)
+        #expect(a.rim.top == 1)
+        #expect(a.rim.bottom == 0)
+        #expect(a.rim.angle == 360)
+        #expect(try decode(#"{"opacity": -0.5, "tint": 3}"#).opacity == 0)
+    }
+
+    @Test("형식이 틀린 색은 기본값. 맞는 색은 대문자로 맞춘다")
+    func colors() throws {
+        for bad in ["orange", "#FF9F0A", "FF9F0AFF", "#GG9F0AFF", "#FF9F0AFF00", ""] {
+            #expect(try decode(##"{"boostColor": "\##(bad)"}"##).boostColor == "#FF9F0AFF", "\(bad)")
+        }
+        #expect(try decode(##"{"boostColor": "#34c759cc"}"##).boostColor == "#34C759CC")
+        let rgba = try #require(OSDRGBA(hex: "#FF000080"))
+        #expect(rgba.red == 1 && rgba.green == 0 && abs(rgba.alpha - 128.0 / 255) < 1e-9)
+        #expect(OSDAppearance().boostRGBA == OSDRGBA(red: 1, green: 159.0 / 255, blue: 10.0 / 255, alpha: 1))
+    }
+
+    @Test("모르는 키는 무시한다")
+    func unknownKeys() throws {
+        #expect(try decode(#"{"future": {"a": 1}, "tint": 0.1}"#).tint == 0.1)
+    }
+
+    @Test("색조: 음수는 검정, 양수는 흰색, 0은 없음")
+    func tintComponents() {
+        #expect(OSDAppearance(tint: -0.25).tintComponents?.white == 0)
+        #expect(OSDAppearance(tint: -0.25).tintComponents?.alpha == 0.25)
+        #expect(OSDAppearance(tint: 0.4).tintComponents?.white == 1)
+        #expect(OSDAppearance(tint: 0).tintComponents == nil)
+    }
+}

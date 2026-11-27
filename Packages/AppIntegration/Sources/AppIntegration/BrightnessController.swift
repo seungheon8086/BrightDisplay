@@ -73,6 +73,7 @@ public final class BrightnessController {
     let keyInput: any KeyInputSource
     let statusReader: any CoreBrightnessStatusReading
     let scheduler: any AppScheduler
+    let osd: any OSDPresenting
     let settingsStore: any SettingsStore
     let crashMarker: any CrashMarkerStore
     let isAccessibilityTrusted: @MainActor () -> Bool
@@ -141,6 +142,7 @@ public final class BrightnessController {
         scheduler: any AppScheduler,
         settingsStore: any SettingsStore,
         crashMarker: any CrashMarkerStore,
+        osd: any OSDPresenting,
         isAccessibilityTrusted: @escaping @MainActor () -> Bool
     ) {
         // 1. 슬라이더
@@ -195,6 +197,7 @@ public final class BrightnessController {
         self.keyInput = keyInput
         self.statusReader = statusReader
         self.scheduler = scheduler
+        self.osd = osd
         self.settingsStore = settingsStore
         self.crashMarker = crashMarker
         self.isAccessibilityTrusted = isAccessibilityTrusted
@@ -210,6 +213,7 @@ public final class BrightnessController {
             engine: engine,
             slider: slider,
             scheduler: scheduler,
+            osd: osd,
             hooks: BrightnessActionRunner.Hooks(
                 emit: { [weak self] in self?.send($0) },
                 notice: { [weak self] in self?.noticeFromMachine($0) },

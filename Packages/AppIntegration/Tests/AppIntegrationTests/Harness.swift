@@ -14,6 +14,7 @@ final class Harness {
     let scheduler = FakeScheduler()
     let store = FakeSettingsStore()
     let marker: FakeCrashMarker
+    let osd = FakeOSD()
     let bin: EngineBin
     let trusted = Flag(true)
     let controller: BrightnessController
@@ -54,6 +55,7 @@ final class Harness {
             scheduler: scheduler,
             settingsStore: store,
             crashMarker: marker,
+            osd: osd,
             isAccessibilityTrusted: { trusted.value }
         )
     }

@@ -1,0 +1,117 @@
+import CoreGraphics
+import Foundation
+
+/// 메뉴바 항목 하나. 손쉬운 사용 API가 읽은 값이다. 틀은 손쉬운 사용 좌표(화면 왼쪽 위가 원점, y가 아래로)다.
+struct MenuBarItemInfo: Equatable, Sendable {
+    var identifier: String?
+    var frame: CGRect?
+}
+
+/// OSD의 모양·위치 계산. 화면이나 창 없이 계산만 하므로 `swift test`로 확인한다. (#63)
+enum OSDGeometry {
+    // MARK: 모양 (설정이 아님, FR-4)
+
+    static let capsuleSize = CGSize(width: 305, height: 60)
+    static let iconPointSize: CGFloat = 26
+    /// 아이콘 칸의 한 변. osd-lab과 같게 글자 크기의 1.3배다.
+    static let iconSide: CGFloat = 26 * 1.3
+    static let leftInset: CGFloat = 18
+    static let iconBarGap: CGFloat = 10
+    /// 막대 오른쪽 여백. osd-lab 2차 캡처에서 잰 값이다(osd-lab은 18이라 진짜보다 약 11pt 길었다).
+    static let barRightInset: CGFloat = 30.5
+    static let cellCount = 16
+    static let cellGap: CGFloat = 1
+    static let barThickness: CGFloat = 4.5
+    static let barCornerRadius: CGFloat = 2.25
+
+    // MARK: 위치
+
+    /// 캡슐 가운데의 세로 위치: 화면 위에서 아래로 75pt (진짜 창 틀 y 33 + 154/2 − 35)
+    static let centerFromTop: CGFloat = 75
+    /// 고정 위치일 때 캡슐 가운데의 가로 위치: 화면 오른쪽에서 왼쪽으로 190.5pt (진짜 창 틀 오른쪽 7pt + 367/2)
+    static let fallbackCenterFromRight: CGFloat = 190.5
+    /// 제어 센터 항목으로 보는 `AXIdentifier`. 기대한 값이고 확인하지 못했다.
+    static let controlCenterIdentifierKeyword = "controlcenter"
+
+    /// 막대의 틀(캡슐 안, 왼쪽 아래 원점). 세로 가운데.
+    static var barFrame: CGRect {
+        let x = leftInset + iconSide + iconBarGap
+        return CGRect(x: x, y: (capsuleSize.height - barThickness) / 2, width: capsuleSize.width - x - barRightInset, height: barThickness)
+    }
+
+    /// 손쉬운 사용 좌표(왼쪽 위 원점)의 틀을 AppKit 좌표(왼쪽 아래 원점)로 바꾼다.
+    /// - Parameter primaryScreenHeight: 메뉴바가 있는 화면(`NSScreen.screens.first`)의 높이. 두 좌표계는 그 화면의 위·아래 모서리를 원점으로 삼는다.
+    static func appKitFrame(fromAccessibilityFrame frame: CGRect, primaryScreenHeight: CGFloat) -> CGRect {
+        CGRect(x: frame.minX, y: primaryScreenHeight - frame.minY - frame.height, width: frame.width, height: frame.height)
+    }
+
+    /// 읽은 메뉴바 항목 중 제어 센터 항목. 틀을 읽은 것만 본다. 없으면 nil.
+    static func controlCenterItem(in items: [MenuBarItemInfo]) -> MenuBarItemInfo? {
+        items.first { item in
+            item.frame != nil && (item.identifier?.lowercased().contains(controlCenterIdentifierKeyword) ?? false)
+        }
+    }
+
+    /// OSD 창의 틀(AppKit 좌표). 창 틀은 캡슐 크기와 같다(그림자 여백이 없다).
+    /// - Parameters:
+    ///   - anchor: 제어 센터 항목의 틀(AppKit 좌표). 못 읽었으면 nil
+    ///   - screenFrame: 고른 화면의 틀(AppKit 좌표). 여러 화면이면 원점이 (0, 0)이 아닐 수 있다
+    /// - Returns: 틀과, 항목 가운데를 썼는지(false면 고정 위치)
+    static func windowFrame(anchor: CGRect?, screenFrame: CGRect) -> (frame: CGRect, usedAnchor: Bool) {
+        let centerY = screenFrame.maxY - centerFromTop
+        var centerX = screenFrame.maxX - fallbackCenterFromRight
+        var usedAnchor = false
+        // 항목이 고른 화면 위에 있을 때만 쓴다(다른 화면의 메뉴바 항목이면 고정 위치).
+        if let anchor, screenFrame.contains(CGPoint(x: anchor.midX, y: anchor.midY)) {
+            centerX = anchor.midX
+            usedAnchor = true
+        }
+        let size = capsuleSize
+        return (CGRect(x: centerX - size.width / 2, y: centerY - size.height / 2, width: size.width, height: size.height), usedAnchor)
+    }
+
+    // MARK: 테두리
+
+    /// 테두리 그라데이션의 시작점(밝은 쪽)과 끝점(어두운 쪽). 0–1 단위 좌표, **y가 위로 커진다**(macOS의 `CALayer` 기본).
+    /// 0° = 시작이 위, 90° = 시작이 오른쪽(시계 방향).
+    static func rimGradientPoints(angleDegrees: Double) -> (start: CGPoint, end: CGPoint) {
+        let radians = angleDegrees * .pi / 180
+        let dx = sin(radians) / 2
+        let dy = cos(radians) / 2
+        return (CGPoint(x: 0.5 + dx, y: 0.5 + dy), CGPoint(x: 0.5 - dx, y: 0.5 - dy))
+    }
+
+    /// 테두리 선의 경로. 캡슐을 두께의 절반만큼 안으로 줄인 둥근 사각형이다(선이 캡슐 밖으로 번지지 않게).
+    /// 두께가 너무 커도 크기가 음수가 되지 않는다.
+    static func rimMask(size: CGSize, width: Double) -> (rect: CGRect, cornerRadius: CGFloat) {
+        let shortSide = min(size.width, size.height)
+        let inset = min(max(CGFloat(width) / 2, 0), shortSide / 2)
+        let rect = CGRect(x: inset, y: inset, width: size.width - 2 * inset, height: size.height - 2 * inset)
+        return (rect, max(shortSide / 2 - inset, 0))
+    }
+
+    // MARK: 막대
+
+    /// 칸 하나가 가로로 차지하는 자리와 채움 비율(0–1)
+    struct Cell: Equatable {
+        var x: CGFloat
+        var width: CGFloat
+        var baseFraction: Double
+        var boostFraction: Double
+    }
+
+    /// 막대 안의 칸 배치와 칸마다 채움 비율. 칸 너비는 모두 같고 칸 사이 간격도 같다. 칸이 안 들어가면 빈 배열.
+    static func cells(barWidth: CGFloat, bar: OSDBar) -> [Cell] {
+        let count = CGFloat(cellCount)
+        let cellWidth = (barWidth - cellGap * (count - 1)) / count
+        guard barWidth.isFinite, cellWidth > 0 else { return [] }
+        return (0..<cellCount).map { index in
+            Cell(
+                x: CGFloat(index) * (cellWidth + cellGap),
+                width: cellWidth,
+                baseFraction: min(max(bar.baseFill - Double(index), 0), 1),
+                boostFraction: min(max(bar.boostFill - Double(index), 0), 1)
+            )
+        }
+    }
+}

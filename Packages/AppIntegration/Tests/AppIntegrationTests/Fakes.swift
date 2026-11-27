@@ -262,3 +262,13 @@ final class Flag {
     var value: Bool
     init(_ value: Bool) { self.value = value }
 }
+
+/// 가짜 OSD. 받은 막대와 `hide` 횟수를 기록한다.
+@MainActor
+final class FakeOSD: OSDPresenting {
+    private(set) var shown: [OSDBar] = []
+    private(set) var hideCount = 0
+
+    func show(_ bar: OSDBar) { shown.append(bar) }
+    func hide() { hideCount += 1 }
+}

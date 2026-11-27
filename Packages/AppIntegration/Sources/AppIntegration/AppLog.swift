@@ -20,5 +20,6 @@ enum AppLog {
     static let sleep = Logger(subsystem: "AlwaysBrightDisplay", category: "Sleep")
     static let shutdown = Logger(subsystem: "AlwaysBrightDisplay", category: "Shutdown")
     static let settings = Logger(subsystem: "AlwaysBrightDisplay", category: "Settings")
+    static let osd = Logger(subsystem: "AlwaysBrightDisplay", category: "OSD")
     static let engineEvents = Logger(subsystem: "AlwaysBrightDisplay", category: "EngineEvents")
 }

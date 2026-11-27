@@ -51,6 +51,7 @@ public final class AppModel {
             scheduler: TimerScheduler(),
             settingsStore: FileSettingsStore.standard(),
             crashMarker: UserDefaultsCrashMarker(),
+            osd: BrightnessOSD(),
             // 대화상자 없이 권한만 본다(공개 API). 요청 대화상자는 `BrightnessKeyTap.start()`가 띄운다.
             isAccessibilityTrusted: { AXIsProcessTrusted() }
         )

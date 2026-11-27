@@ -213,7 +213,7 @@ struct SettingsTests {
         let controller = BrightnessController(
             slider: FakeSlider(0.5), engineFactory: { _ in bin.make() }, keyInput: FakeKeyInput(),
             statusReader: FakeStatusReader(), scheduler: FakeScheduler(), settingsStore: store,
-            crashMarker: FakeCrashMarker(), isAccessibilityTrusted: { true }
+            crashMarker: FakeCrashMarker(), osd: FakeOSD(), isAccessibilityTrusted: { true }
         )
         #expect(controller.settings == AppSettings())
     }

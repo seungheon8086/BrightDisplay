@@ -118,6 +118,7 @@ struct StartupTests {
             scheduler: FakeScheduler(),
             settingsStore: store,
             crashMarker: FakeCrashMarker(),
+            osd: FakeOSD(),
             isAccessibilityTrusted: { true }
         )
         #expect(controller.settings == AppSettings())

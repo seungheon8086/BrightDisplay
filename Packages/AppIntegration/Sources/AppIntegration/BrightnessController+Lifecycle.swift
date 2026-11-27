@@ -28,6 +28,8 @@ extension BrightnessController {
 
     func setSleepReason(_ reason: SleepReasons.Reason, active: Bool) {
         guard !isShuttingDown else { return }
+        // 이유가 걸리는 순간 OSD를 곧바로 숨긴다. 이미 다른 이유가 걸려 있어도 마찬가지다.
+        if active { osd.hide() }
         let transition = sleepReasons.set(reason, active: active)
         AppLog.sleep.notice("\(String(describing: reason), privacy: .public) \(active ? "걸림" : "풀림", privacy: .public) → 걸린 이유 \(String(describing: self.sleepReasons.active), privacy: .public), 알림 \(transition.map { String(describing: $0) } ?? "없음", privacy: .public)")
         switch transition {
@@ -74,6 +76,7 @@ extension BrightnessController {
         shutdownCompletions = [completion]
         let began = scheduler.now()
         AppLog.shutdown.notice("종료 시작")
+        osd.hide()
 
         probeTask?.cancel()
         wakeTask?.cancel()

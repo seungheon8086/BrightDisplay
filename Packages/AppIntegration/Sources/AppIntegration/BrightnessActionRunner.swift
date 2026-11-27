@@ -36,6 +36,7 @@ final class BrightnessActionRunner {
 
     private let slider: (any SliderAccess)?
     private let scheduler: any AppScheduler
+    private let osd: any OSDPresenting
     private let hooks: Hooks
     private var pending: PendingApply?
 
@@ -47,10 +48,11 @@ final class BrightnessActionRunner {
         var work: (any ScheduledWork)?
     }
 
-    init(engine: any BoostEngineDriver, slider: (any SliderAccess)?, scheduler: any AppScheduler, hooks: Hooks) {
+    init(engine: any BoostEngineDriver, slider: (any SliderAccess)?, scheduler: any AppScheduler, osd: any OSDPresenting, hooks: Hooks) {
         self.engine = engine
         self.slider = slider
         self.scheduler = scheduler
+        self.osd = osd
         self.hooks = hooks
     }
 
@@ -103,7 +105,8 @@ final class BrightnessActionRunner {
                 cancelPending()
                 engine.reset()
             case .showOSD(let position):
-                AppLog.runner.info("OSD는 C1에서 기록만: 위치 \(position, privacy: .public)")
+                AppLog.runner.info("OSD 표시: 위치 \(position, privacy: .public)")
+                osd.show(OSDBar(position: position))
             case .notify(let notice):
                 hooks.notice(notice)
             }

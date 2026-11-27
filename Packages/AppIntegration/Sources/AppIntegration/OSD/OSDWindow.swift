@@ -1,0 +1,236 @@
+import AppKit
+import QuartzCore
+
+/// OSD 창. 테두리 없는 `NSPanel` 하나를 만들어 다시 쓴다. 공개 API만 쓴다(P3). EDR 내용은 그리지 않는다.
+///
+/// 층: 바닥에 유리(`NSGlassEffectView`) 또는 불투명 캡슐 → 아이콘·막대 → 맨 위에 테두리.
+/// 불투명도는 유리 층에만 건다. 창 전체 `alphaValue`는 페이드에만 쓴다.
+@MainActor
+final class OSDWindow: NSPanel {
+    private let container = NSView()
+    private let glassView = NSGlassEffectView()
+    private let solidView = NSView()
+    private let iconView = NSImageView()
+    private let barView = OSDBarView()
+    private let rimView = OSDRimView()
+
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+
+    init() {
+        let size = OSDGeometry.capsuleSize
+        super.init(
+            contentRect: NSRect(origin: .zero, size: size),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered, defer: true
+        )
+        isOpaque = false
+        backgroundColor = .clear
+        // 그림자를 켜면 가장자리에 검은 외곽선이 생긴다(시험으로 확인).
+        hasShadow = false
+        ignoresMouseEvents = true
+        hidesOnDeactivate = false
+        isReleasedWhenClosed = false
+        // 진짜 OSD가 레이어 101이다(`.popUpMenu`).
+        level = .popUpMenu
+        animationBehavior = .none
+        collectionBehavior = Self.collectionBehavior(showsOverFullScreen: true)
+
+        container.frame = NSRect(origin: .zero, size: size)
+        container.wantsLayer = true
+        contentView = container
+
+        solidView.wantsLayer = true
+        solidView.layer?.cornerRadius = size.height / 2
+        solidView.layer?.cornerCurve = .continuous
+        solidView.isHidden = true
+
+        glassView.cornerRadius = size.height / 2
+
+        iconView.imageScaling = .scaleProportionallyUpOrDown
+        iconView.image = NSImage(systemSymbolName: "sun.max.fill", accessibilityDescription: nil)?
+            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: OSDGeometry.iconPointSize, weight: .bold))
+        let side = OSDGeometry.iconSide
+        iconView.frame = NSRect(x: OSDGeometry.leftInset, y: (size.height - side) / 2, width: side, height: side)
+        barView.frame = OSDGeometry.barFrame
+
+        for view in [glassView, solidView, iconView, barView, rimView] {
+            if view !== iconView && view !== barView { view.frame = container.bounds }
+            container.addSubview(view)
+        }
+    }
+
+    static func collectionBehavior(showsOverFullScreen: Bool) -> NSWindow.CollectionBehavior {
+        var behavior: NSWindow.CollectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
+        if showsOverFullScreen { behavior.insert(.fullScreenAuxiliary) }
+        return behavior
+    }
+
+    // MARK: - 모양
+
+    /// 설정과 접근성 설정을 그림에 옮긴다. 보이는 중에 불러도 된다.
+    func apply(_ appearance: OSDAppearance, look: OSDResolvedLook) {
+        collectionBehavior = Self.collectionBehavior(showsOverFullScreen: appearance.showsOverFullScreen)
+        switch appearance.appearance {
+        case .dark: self.appearance = NSAppearance(named: .darkAqua)
+        case .light: self.appearance = NSAppearance(named: .aqua)
+        case .system: self.appearance = nil
+        }
+
+        glassView.isHidden = !look.showsGlass
+        solidView.isHidden = look.showsGlass
+        if look.showsGlass {
+            glassView.style = appearance.glass == .clear ? .clear : .regular
+            glassView.tintColor = appearance.tintComponents.map { NSColor(white: $0.white, alpha: $0.alpha) }
+            glassView.alphaValue = appearance.opacity
+        } else {
+            // 불투명 캡슐. 어두움은 어두운 회색, 밝음은 밝은 회색. 시스템은 현재 모드를 따른다.
+            let color = NSColor(name: nil) { appearance in
+                appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(white: 0.13, alpha: 1) : NSColor(white: 0.93, alpha: 1)
+            }
+            effectiveAppearance.performAsCurrentDrawingAppearance {
+                solidView.layer?.backgroundColor = color.cgColor
+            }
+        }
+
+        // 아이콘·막대 색: 어두움이면 흰색, 아니면 그 모드의 라벨 색
+        let content: NSColor = appearance.appearance == .dark ? .white : .labelColor
+        iconView.contentTintColor = content
+        barView.configure(content: content, boost: appearance.boostRGBA)
+        rimView.configure(look.rim)
+    }
+
+    func setBar(_ bar: OSDBar) {
+        barView.bar = bar
+    }
+
+    // MARK: - 나타남·사라짐
+
+    func place(frame: NSRect) {
+        setFrame(frame, display: false)
+    }
+
+    func appear(fade: Duration) {
+        if fade > .zero {
+            alphaValue = 0
+            orderFrontRegardless()
+            animateAlpha(to: 1, over: fade)
+        } else {
+            alphaValue = 1
+            orderFrontRegardless()
+        }
+    }
+
+    func reopaque() {
+        // 진행 중인 페이드를 끊고 곧바로 불투명하게
+        animateAlpha(to: 1, over: .zero)
+        alphaValue = 1
+    }
+
+    func disappear(fade: Duration) {
+        animateAlpha(to: 0, over: fade)
+    }
+
+    func hideNow() {
+        orderOut(nil)
+    }
+
+    private func animateAlpha(to value: CGFloat, over duration: Duration) {
+        let (seconds, attoseconds) = duration.components
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = TimeInterval(seconds) + TimeInterval(attoseconds) / 1e18
+            animator().alphaValue = value
+        }
+    }
+}
+
+/// 16칸 막대. 빈 칸은 흰색 알파 0.25, 찬 칸은 흰색(또는 라벨 색), 부스트 덧입힘은 설정 색이다. 칸 안 부분 채움은 왼쪽부터다.
+@MainActor
+private final class OSDBarView: NSView {
+    var bar = OSDBar(position: 0) { didSet { if bar != oldValue { needsDisplay = true } } }
+    private var content = NSColor.white
+    private var boost = OSDRGBA(hex: OSDAppearance.defaultBoostColor)!
+
+    override var isFlipped: Bool { false }
+
+    func configure(content: NSColor, boost: OSDRGBA) {
+        self.content = content
+        self.boost = boost
+        needsDisplay = true
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            MainActor.assumeIsolated {
+                let track = content.withAlphaComponent(0.25)
+                let boostColor = NSColor(srgbRed: boost.red, green: boost.green, blue: boost.blue, alpha: boost.alpha)
+                let cells = OSDGeometry.cells(barWidth: bounds.width, bar: bar)
+
+                // 막대 모양으로 잘라서 그린다(왼쪽부터 칠해도 끝이 둥글게 보이도록).
+                NSGraphicsContext.saveGraphicsState()
+                NSBezierPath(roundedRect: bounds, xRadius: OSDGeometry.barCornerRadius, yRadius: OSDGeometry.barCornerRadius).addClip()
+                // 칸 경계는 화소에 맞춘다(안 그러면 가장자리가 번진다).
+                let height = bounds.height
+                let aligned = { (x: CGFloat, width: CGFloat) -> NSRect in
+                    self.backingAlignedRect(NSRect(x: x, y: 0, width: width, height: height), options: .alignAllEdgesNearest)
+                }
+                track.setFill()
+                for cell in cells { aligned(cell.x, cell.width).fill() }
+                content.setFill()
+                for cell in cells where cell.baseFraction > 0 { aligned(cell.x, cell.width * cell.baseFraction).fill() }
+                boostColor.setFill()
+                for cell in cells where cell.boostFraction > 0 { aligned(cell.x, cell.width * cell.boostFraction).fill() }
+                NSGraphicsContext.restoreGraphicsState()
+            }
+        }
+    }
+}
+
+/// 테두리. 흰색 그라데이션을 캡슐 모양 선으로 오려 낸다. 바꿀 때 암묵 애니메이션을 끈다.
+@MainActor
+private final class OSDRimView: NSView {
+    private let gradient = CAGradientLayer()
+    private let mask = CAShapeLayer()
+
+    override var isFlipped: Bool { false }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.addSublayer(gradient)
+        mask.fillColor = nil
+        mask.strokeColor = NSColor.black.cgColor
+        gradient.mask = mask
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    /// 클릭을 통과시킨다.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    func configure(_ rim: OSDResolvedLook.Rim) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+
+        let width: Double, top: Double, bottom: Double, angle: Double
+        switch rim {
+        case .off:
+            gradient.isHidden = true
+            return
+        case .gradient(let w, let t, let b, let a): (width, top, bottom, angle) = (w, t, b, a)
+        case .solid(let w, let alpha): (width, top, bottom, angle) = (w, alpha, alpha, 0)
+        }
+        gradient.isHidden = false
+        gradient.frame = bounds
+        let points = OSDGeometry.rimGradientPoints(angleDegrees: angle)
+        gradient.startPoint = points.start
+        gradient.endPoint = points.end
+        gradient.colors = [NSColor(white: 1, alpha: top).cgColor, NSColor(white: 1, alpha: bottom).cgColor]
+
+        let shape = OSDGeometry.rimMask(size: bounds.size, width: width)
+        mask.frame = bounds
+        mask.lineWidth = width
+        mask.path = CGPath(roundedRect: shape.rect, cornerWidth: shape.cornerRadius, cornerHeight: shape.cornerRadius, transform: nil)
+    }
+}
