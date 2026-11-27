@@ -154,8 +154,92 @@ macOS 밝기 OSD와 **똑같이 생긴** 앱 OSD를 띄운다. 사용자가 다�
 
 ## 3절. 본 구현 (C2)
 
-본 구현은 공개 API만 쓴다(`Packages/AppIntegration/Sources/AppIntegration/OSD/`). `NSPanel` + `NSGlassEffectView` + `CAGradientLayer`로 그리고, 제어 센터 항목의 위치는 손쉬운 사용 API(ApplicationServices)로 읽는다. osd-lab의 비공개 기능(`_hasActiveAppearance`, `_cornerMask`, `CGSSetWindowBackgroundBlurRadius`)은 옮기지 않았다.
+본 구현의 OSD 코드(`Packages/AppIntegration/Sources/AppIntegration/OSD/`)는 공개 API만 쓴다. `NSPanel` + `NSGlassEffectView` + `CAGradientLayer`로 그리고, 제어 센터 항목의 위치는 손쉬운 사용 API(ApplicationServices)로 읽는다. #73부터 `_hasActiveAppearance` 등(`_hasActiveAppearanceIgnoringKeyFocus`, `_hasKeyAppearance`, `_hasMainAppearance`), `_cornerMask`, `CGSSetWindowBackgroundBlurRadius`는 SystemBridge의 `LiquidGlassPanel`(`Packages/SystemBridge/Sources/SystemBridge/LiquidGlassPanel.swift`)에 있다.
 
 메뉴바 시스템 항목은 macOS 27에서 `com.apple.MenuBarAgent`가 갖는다(`AXExtrasMenuBar` → `AXGroup` → `AXMenuBarItem`의 `AXIdentifier`). `com.apple.controlcenter` 앱은 값이 없다(AXError -25212). 틀은 그룹에 있고 id는 자식에 있으며, 제어 센터 그룹 틀은 x 1525, y 0, w 26, h 33(가운데 x 1538)이다. 진짜 OSD 창 기록의 가운데 1537.5와 0.5pt 차이다(2026-11-27, macOS 27.2.1).
 
 항목 가운데에 놓되 캡슐이 화면 가장자리에서 11pt 안쪽에 머문다(시계를 좁힌 기록 real-002: 창 x 1381, 2026-11-26).
+
+## 4절. 애니메이션 기록 (#78)
+
+### 목적
+
+진짜 macOS 밝기 OSD와 앱 OSD가 나타나고 사라질 때 **무엇이 언제 어떻게 바뀌는지** 숫자로 남긴다. 곡선 맞추기 같은 해석은 도구가 하지 않는다. 도구는 믿을 수 있는 시간순 숫자와 간단한 요약만 낸다. 질문지의 결정(A1–A4 모두 "가", 2026-11-27)대로 `osd-lab`의 `record` 명령으로 만든다.
+
+### 쓰는 법
+
+`Tools/osd-lab`에서 `swift run osd-lab` (사용자가 직접 실행한다: 창을 띄우고 화면을 찍는다).
+
+1. 먼저 `capture`(진짜 OSD 틀을 기억하려고. `record`의 영역을 이 틀로 정한다). 앱 OSD를 잴 때도 진짜 틀을 그대로 쓴다.
+2. `record [초] [stripes]`: 기본 5초, 1–15초. `record`, `record 4`, `record stripes`, `record 4 stripes`, `record stripes 4`가 모두 된다.
+3. "지금 밝기 키를 누르라 (N초)"가 나온 **다음에** 밝기 키를 누른다. 그 전에 누른 키는 `keys.csv`에 남지만 요약이 "준비 중 눌림"으로 알린다.
+4. N초 뒤 모두 멈추고 `~/bright-data/osd-lab/<시각>/record-NNN/`에 파일을 쓰고 요약을 터미널에 낸다.
+
+`stripes`는 영역 뒤(일반 창 위, OSD 레이어 101 아래)에 순수 검정·흰색 세로 줄무늬(주기 16pt: 검정 8, 흰색 8) 창을 깔고 잰다. 캡슐 안 줄무늬 대비가 흐림 정도다. 배경 화면 위에서는 "투명도가 올라감"과 "흐림이 세짐"이 숫자로 잘 구별되지 않아서 넣었다. 옵션이 없으면 배경 화면 그대로다.
+
+권한: **화면 기록**(없으면 `record`를 거부한다. 창 목록만으로는 애니메이션을 못 본다), **입력 모니터링**(키 시각용. 터미널 앱에 준다. 없으면 키 시각만 빠지고 나머지는 그대로 잰다).
+
+앱을 끄고 진짜 OSD부터 재고, 앱을 켜서 앱 OSD를 같은 방법으로 잰다. 측정 순서는 #78 Issue에 있다.
+
+### 파일
+
+모두 `~/bright-data/osd-lab/<시각>/record-NNN/` 아래(저장소 밖)에 쓴다. 시각은 모두 `mach_absolute_time`을 ns로 바꾼 **한 시계**에서, 기록 시작을 0으로 한 ms(소수 첫째 자리)다.
+
+| 파일 | 내용 | 칸 |
+|---|---|---|
+| `windows.csv` | 창 목록(8ms 간격)에서 **바뀔 때만** 쓴 줄. `seen`(처음 봄), `change`(틀·알파·레이어·onscreen 중 하나라도 바뀜), `gone`(없어짐, 값은 마지막으로 본 것) | `t_ms,event,id,owner,pid,layer,x,y,w,h,alpha,onscreen` |
+| `keys.csv` | 밝기 키 눌림·뗌 | `t_ms,key,state,repeat` |
+| `frames.csv` | 화면 스트림의 완성 프레임마다 한 줄. 프레임 0이 기준 배경 | `t_ms,frame,changed,bx,by,bw,bh,cx,cy,glass,content,stripe,glassN,contentN,stripeN,png` |
+| `frames/NNNN.png` | **앞 프레임과 달라진 프레임**만(최대 600장, 1배). `frames.csv`의 `png` 칸에 파일 이름 | |
+| `baseline.png` | 기준 배경(첫 완성 프레임) | |
+| `summary.txt` | 터미널에 낸 요약과 같다 | |
+
+`events.csv`(실행 전체 기록)에는 `record-start`(초, stripes, 영역, 캡슐 틀, 권한, 키 탭 위치, 모드·손쉬운 사용·배경 화면)와 `record-done`(폴더, 프레임 수, 그림 수, 연속 구간 fps)가 남는다.
+
+### 숫자 뜻 (`frames.csv`)
+
+모든 계산은 기준 배경과의 차이 **Δ = 채널(R,G,B)별 |값 − 기준|의 최댓값**(0–255)으로 한다.
+
+| 칸 | 뜻 |
+|---|---|
+| `changed` | Δ > 8인 화소 수 |
+| `bx,by,bw,bh`, `cx,cy` | Δ > 8인 화소의 테두리 상자와 그 가운데(pt, 영역 기준). 없으면 빈칸 |
+| `glass` | **유리 띠**의 Δ 평균. 유리 띠 = 캡슐 틀 위에서 8–16pt, 가로 25–85%(아이콘·막대가 없는 곳) |
+| `content` | **막대 띠**의 Δ 평균. 막대 띠 = 캡슐 세로 가운데 ±3pt, 가로 40–85% |
+| `stripe` | (`stripes`일 때만) 유리 띠 밝기(0.2126 R + 0.7152 G + 0.0722 B)의 95백분위 − 5백분위가 기준 배경의 같은 값의 몇 배인가. 1이면 줄무늬가 그대로, 0에 가까우면 흐림이 세다 |
+| `glassN`, `contentN` | 기록이 끝난 뒤 정규화한 값. **머문 구간**의 중앙값이 1 |
+| `stripeN` | 기준 배경 1 → 머문 구간 0 |
+
+머문 구간 = 값이 다음 완성 프레임까지(마지막 프레임은 기록 끝까지) 유지된다고 보고, 연속 프레임의 변화가 2%(큰 쪽 기준) 이내로 이어진 구간 가운데 **유지 시간이 가장 긴** 것. 화면이 안 바뀌는 동안은 줄이 없으므로 프레임 수가 아니라 시간으로 잰다. 1프레임 구간도 된다. 값은 유지 시간으로 가중한 중앙값이다. 0이 아닌 쪽만 센다: glass·content는 중앙값이 0에서 0.5 넘게, stripe는 1에서 0.02 넘게 떨어진 구간이다. 유지 시간이 같으면 앞의 구간이고, 숫자마다 따로 찾는다. 이런 구간이 없으면 그 숫자의 N 칸은 빈칸이다. 쓴 구간(시작·끝 시각, 값, 유지 시간)은 요약 `[전체]`에 낸다.
+
+캡슐 틀(마스크용) = 기억한 창 틀 가운데에서 **위로 35pt**, **305×65**(1차 값, 위 2절 "2차" 첫 문단). 영역 = 기억한 창 틀 둘레 24pt를 정수 pt로 바깥쪽 맞춤해 화면 안으로 자른 것. 모두 `RecordGeometry`의 상수다.
+
+### 요약 (`summary.txt`)
+
+나타남 구간마다(창 목록에서 보이기 시작한 때 ~ 보이지 않게 된 때. 기록 시작 때 이미 떠 있던 창은 세지 않는다): 키 눌림 시각, 창 목록에서 처음 본 시각, 처음 달라진 프레임 시각, `glassN`이 0.1·0.5·0.9를 처음 넘은 시각(같은 때의 `contentN`), 0.9·0.5·0.1 밑으로 마지막으로 내려간 시각, 마지막으로 달라진 프레임, 창 목록에서 내려간 시각, 처음 달라진 프레임의 상자와 머문 구간 상자의 차이(크기·위치가 바뀌는지), 창 알파 최솟값과 1이 아닌 표본 수(창 투명도로 하는지 창 안에서 하는지), 구간 안의 다른 키 눌림. 전체로는 프레임 간격·창 목록 표본 간격(중앙값·최대), 완성 프레임 수, 키 탭 위치.
+
+앱 OSD는 같은 창을 다시 쓰므로 새 창이 아니라 `isOnscreen`·알파 변화로 나타남을 본다.
+
+### 시계
+
+- ScreenCaptureKit 프레임의 `displayTime`은 SDK 헤더(`SCStream.h`)에 "mach absolute time"이라고 적혀 있다. `mach_absolute_time`을 ns로 바꿔 같은 시계에 올린다.
+- CGEvent의 시각은 헤더(`CGEventTypes.h`)에 "roughly, nanoseconds since startup"이라고만 적혀 있어서 같은 시계라고 **확정하지 못했다.** 그래서 키 시각은 이벤트 탭 콜백에서 읽은 `mach_absolute_time` 값을 쓴다(탭은 메인 스레드가 아닌 전용 스레드에서 돈다). 콜백까지 걸린 지연만큼 키 시각이 늦을 수 있다. 요약의 "CGEvent 시각 − 콜백 시각 중앙값"이 0에 가까우면 두 시계가 같다는 실측 증거다(결과는 아래에 적는다).
+- 창 목록 표본 시각은 `CGWindowListCopyWindowInfo` 호출 시작과 끝의 가운데다.
+
+### 한계
+
+- **1배 해상도**로 찍는다(화소 = pt). 크기 변화는 ±0.5pt로 충분하다고 보았다. 2배 디스플레이 화소를 줄여 담으므로 1pt 미만 변화는 구별하지 못한다.
+- **120fps는 목표**다(`minimumFrameInterval` 1/120초). 실제 간격은 요약에 나온다. ScreenCaptureKit은 화면이 안 바뀌면 `.idle` 프레임을 보내고 이 도구는 그 프레임에 줄을 쓰지 않는다. 그래서 `frames.csv`에는 머무는 동안(화면이 안 바뀌는 동안)의 줄이 없고, 프레임 간격 최대는 머문 시간만큼 크게 나온다. 요약의 "100ms 이하 간격만" 숫자가 애니메이션 중의 간격이다. `.idle`은 횟수만 센다.
+- 마스크는 **진짜 캡슐 기준**(305×65)이다. 앱 캡슐은 305×60이라 앱 OSD에서는 유리 띠·막대 띠가 세로로 약간 어긋난다(막대 띠는 ±3pt, 유리 띠는 8–16pt라 대체로 안쪽에 들지만 숫자를 읽을 때 염두에 둘 것).
+- 그림은 달라진 프레임만 600장까지 담고, 넘으면 그만 담고 요약이 알린다. 숫자(CSV)는 계속 쓴다.
+- 프레임당 계산은 디버그 빌드(`swift run` 기본)에서 15ms쯤 걸려 120fps를 못 따라가서, `Package.swift`가 OSDLabKit 타깃만 디버그에서도 `-O`로 빌드한다(0.14ms).
+- 줄무늬 창이 없는 `record`에서 흐림(`stripe`)은 재지 않는다.
+- 창 목록 표본 간격은 8ms가 목표지만, 한 번 읽는 데 그보다 오래 걸리면 그만큼 건너뛴다. 실제 간격(중앙값·최대)은 요약에 나온다.
+
+### 클린룸 범위
+
+공개 API만 쓴다: CoreGraphics 창 목록, ScreenCaptureKit(`SCStream`), CGEventTap(듣기 전용 `.listenOnly`, 키를 바꾸거나 삼키지 않는다), AppKit. 비공개 API(`PrivateWindowTricks.swift`)는 쓰지 않는다. 밝기·슬라이더도 건드리지 않는다. 기록은 저장소 밖 `~/bright-data/osd-lab/<시각>/`에만 쓴다(Apple UI 캡처 포함).
+
+### 결과
+
+(측정 전. 사용자가 `record`를 실행한 뒤 숫자를 채운다.)

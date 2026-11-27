@@ -4,6 +4,8 @@ import Foundation
 enum LabCommand: Equatable {
     case capture(seconds: Double)
     case show
+    /// `record [초] [stripes]`: 진짜·앱 OSD가 나타나고 사라지는 동안을 시간순으로 잰다(#78).
+    case record(seconds: Double, stripes: Bool)
     case compare
     /// `compare`에 옵션이 붙은 것. `side`는 앱 OSD를 옆으로 옮겨 진짜와 나란히, `hold`는 캡처 뒤 앱 OSD를 더 띄워 두는 시간(초).
     /// 옵션이 없는 `compare`는 `.compare` 하나로 둔다(기존 해석·시험을 그대로).
@@ -22,6 +24,8 @@ enum LabCommand: Equatable {
 
     static let defaultCaptureSeconds = 6.0
     static let captureSecondsRange = 1.0...30.0
+    static let defaultRecordSeconds = 5.0
+    static let recordSecondsRange = 1.0...15.0
     static let levelRange = 0.0...2.0
     /// `compare --hold`의 범위(초)
     static let holdRange = 0.5...60.0
@@ -52,6 +56,27 @@ enum LabCommand: Equatable {
             }
             return .success(.capture(seconds: seconds))
         case "show": return noArguments(.show)
+        case "record":
+            // 낱말 순서는 상관없다: 숫자(초) 하나와 stripes 하나까지. 같은 낱말 두 번, 모르는 낱말은 거부.
+            let usage = "사용법: record [초] [stripes] (초 \(recordSecondsRange.lowerBound)–\(recordSecondsRange.upperBound))"
+            var seconds: Double?
+            var stripes = false
+            for word in rest {
+                if word.lowercased() == "stripes" {
+                    guard !stripes else { return fail("stripes를 두 번 줬다. \(usage)") }
+                    stripes = true
+                } else if let value = Double(word) {
+                    guard seconds == nil else { return fail("초를 두 번 줬다. \(usage)") }
+                    guard value.isFinite else { return fail("record 초는 유한한 숫자여야 함: \(word)") }
+                    guard recordSecondsRange.contains(value) else {
+                        return fail("record 초는 \(recordSecondsRange.lowerBound)–\(recordSecondsRange.upperBound): \(value)")
+                    }
+                    seconds = value
+                } else {
+                    return fail("모르는 낱말: \(word). \(usage)")
+                }
+            }
+            return .success(.record(seconds: seconds ?? defaultRecordSeconds, stripes: stripes))
         case "compare":
             if rest.isEmpty { return .success(.compare) }
             var side = false

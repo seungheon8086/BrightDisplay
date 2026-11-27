@@ -33,15 +33,18 @@ public final class Lab {
     /// `compare side`가 앱 OSD를 진짜 OSD 옆으로 옮길 때 두 OSD 사이에 두는 간격(pt). Claude가 정함.
     static let sideGap = 20.0
 
-    private let log: EventLog
-    private let panel = OSDPanel()
+    let log: EventLog
+    let panel = OSDPanel()
     private var style = OSDStyle()
     /// 사용자가 `set`·`load`로 건드린 필드. capture가 측정값을 채울 때 건드린 값은 덮어쓰지 않는다.
     private var touched: Set<StyleField> = []
     private var level = 0.5
-    private var reference: Reference?
+    var reference: Reference?
     private var busy = false
     private var realCount = 0, oursCount = 0
+    /// 이번 실행의 `record` 횟수(`record-NNN` 폴더 번호)와 지금 도는 `record`(quit 때 멈추려고 잡아 둔다)
+    var recordCount = 0
+    var activeRecording: RecordSession?
     private var autoExitTimer: Timer?
     private var signalSources: [any DispatchSourceSignal] = []
 
@@ -91,7 +94,7 @@ public final class Lab {
             osd-lab 시작 (pid \(pid))
             기록: \(log.folder.path)
             화면 기록 권한: \(WindowCapture.hasPermission ? "있음" : "없음 (capture가 요청하고 틀만 잰다)")
-            명령: capture [초] | show | compare [side] [--hold <초>] | level <0–2> | color <#RRGGBB> | set <이름> <값> | save <이름> | load <이름> | status | note <글> | help | quit
+            명령: capture [초] | record [초] [stripes] | show | compare [side] [--hold <초>] | level <0–2> | color <#RRGGBB> | set <이름> <값> | save <이름> | load <이름> | status | note <글> | help | quit
             비공개 API(PrivateWindowTricks.swift, 시험 도구 안에서만):
             \(TrickPanel.availabilityLines().map { "  " + $0 }.joined(separator: "\n"))
             안전: 마지막 명령 뒤 \(Int(Self.autoExitSeconds))초에 자동 종료, quit, EOF, Ctrl+C
@@ -123,6 +126,12 @@ public final class Lab {
 
     private func stop(event: String, detail: String, code: Int32) -> Never {
         panel.dismiss()
+        if let recording = activeRecording {
+            // record 도중: 스트림·키 탭·창 목록 타이머를 멈추고 줄무늬 창을 닫은 뒤 끝낸다. 쓰다 만 파일은 만들지 않는다.
+            recording.abort()
+            activeRecording = nil
+            record(EventLog.Row(event: "record-aborted", detail: "\(detail) → 스트림·탭·줄무늬 창 정리, 파일은 쓰지 않음"))
+        }
         let message = "\(detail) → 종료(코드 \(code))"
         record(EventLog.Row(event: event, detail: message))
         if code == ExitCode.normal { Console.line(message) } else { Console.error("osd-lab: \(message)") }
@@ -154,6 +163,8 @@ public final class Lab {
             run { await self.capture(seconds: seconds) }
         case .show:
             show()
+        case .record(let seconds, let stripes):
+            run { await self.recordAnimation(seconds: seconds, stripes: stripes) }
         case .compare:
             run { await self.compare(side: false, hold: 0) }
         case .compareWith(let side, let hold):
@@ -558,7 +569,7 @@ public final class Lab {
     // MARK: - 기록
 
     /// 한 줄을 바로 쓴다. 쓰기가 실패하면 종료한다(기록 없는 측정을 막는다).
-    private func record(_ row: EventLog.Row) {
+    func record(_ row: EventLog.Row) {
         do {
             try log.write(row)
         } catch {
@@ -597,6 +608,10 @@ public final class Lab {
         let fields = StyleField.allCases.map { "  \($0.rawValue.padding(toLength: 13, withPad: " ", startingAt: 0)) \($0.help)" }.joined(separator: "\n")
         return """
             capture [초]       기본 6초 동안 밝기 키를 한 번 눌러 진짜 OSD의 틀·레이어·보인 시간을 재고 그림을 캡처
+            record [초] [stripes]
+                               OSD가 나타나고 사라지는 동안을 시간순으로 잰다(기본 5초, 1–15초). 먼저 capture가 필요하다.
+                               "지금 밝기 키를 누르라"가 나온 뒤에 누른다. stripes: 영역 뒤에 흑백 줄무늬 창을 깔아 흐림을 잰다.
+                               기록: <기록 폴더>/record-NNN/ (windows.csv, keys.csv, frames.csv, summary.txt, frames/*.png)
             show               앱 OSD를 띄운다(기억한 틀, 없으면 추정 위치)
             compare [side] [--hold <초>]
                                앱 OSD를 같은 틀로 띄워 창 그림과 영역 그림(배경 포함)을 캡처하고 기준 그림과 픽셀 차이를 계산.

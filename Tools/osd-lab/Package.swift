@@ -12,7 +12,9 @@ let package = Package(
     platforms: [.macOS("27.0")],
     targets: [
         // 화면 없이 시험할 수 있는 로직과 창 코드. 실행 파일은 main.swift 한 줄이다.
-        .target(name: "OSDLabKit"),
+        // `record`가 프레임마다 화소를 세는데, 디버그 빌드(`swift run` 기본)에서는 한 프레임에 15ms쯤 걸려 120fps를 못 따라간다.
+        // 이 타깃만 디버그에서도 최적화(-O)한다. 루트 패키지라 unsafeFlags를 쓸 수 있다.
+        .target(name: "OSDLabKit", swiftSettings: [.unsafeFlags(["-O"], .when(configuration: .debug))]),
         .executableTarget(name: "osd-lab", dependencies: ["OSDLabKit"]),
         .testTarget(name: "OSDLabKitTests", dependencies: ["OSDLabKit"]),
     ]
