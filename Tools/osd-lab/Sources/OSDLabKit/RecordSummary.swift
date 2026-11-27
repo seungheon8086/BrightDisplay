@@ -36,6 +36,8 @@ struct RecordSummaryInput: Sendable {
     var pngLimitReached: Bool
     /// glass 정규화에 쓴 머문 구간(`frames` 안의 위치)
     var glassPlateau: RecordNormalization.Plateau?
+    var contentPlateau: RecordNormalization.Plateau? = nil
+    var stripePlateau: RecordNormalization.Plateau? = nil
     /// CGEvent 시각 − 콜백 시각의 중앙값(ms). 키 사건이 없으면 nil
     var keyClockOffsetMs: Double?
 }
@@ -187,6 +189,9 @@ enum RecordSummary {
         let burst = gaps.filter { $0 <= 100 }
         out.append("  완성 프레임 \(input.frames.count)장, 바뀌지 않음(idle) \(input.idleFrames)번, 크기 다른 프레임 \(input.mismatchedFrames)장")
         out.append("  프레임 간격: 중앙값 \(ms(median(gaps))), 최대 \(ms(gaps.max())); 100ms 이하 간격만: 중앙값 \(ms(median(burst))), 최대 \(ms(burst.max())) (\(burst.count)개)")
+        out.append("  " + plateauLine("glass", input.glassPlateau, places: 3))
+        if let content = input.contentPlateau { out.append("  " + plateauLine("content", content, places: 3)) }
+        if let stripe = input.stripePlateau { out.append("  " + plateauLine("stripe", stripe, places: 4)) }
         let pollGaps = zip(input.windowPollTimes.dropFirst(), input.windowPollTimes).map { $0 - $1 }
         out.append("  창 목록 표본 \(input.windowPollTimes.count)개, 간격: 중앙값 \(ms(median(pollGaps))), 최대 \(ms(pollGaps.max()))")
         out.append("  키 탭: " + (input.tapPlacement ?? "없음(입력 모니터링 권한이 없어 키 시각을 못 남김)")
@@ -200,6 +205,12 @@ enum RecordSummary {
         }
         out.append("  그림(PNG): \(input.pngCount)장" + (input.pngLimitReached ? " (한도 \(RecordLimits.maxPNG)장을 넘어 그 뒤 달라진 프레임은 그림을 남기지 않았다)" : ""))
         return out
+    }
+
+    /// 정규화에 쓴 머문 구간 한 줄
+    private static func plateauLine(_ name: String, _ plateau: RecordNormalization.Plateau?, places: Int) -> String {
+        guard let plateau else { return "머문 구간(\(name)): 없음" }
+        return "머문 구간(\(name)): \(ms(plateau.startMs)) ~ \(ms(plateau.endMs)), 값 \(String(format: "%.\(places)f", plateau.median)), 유지 \(ms(plateau.durationMs))"
     }
 
     // MARK: 글

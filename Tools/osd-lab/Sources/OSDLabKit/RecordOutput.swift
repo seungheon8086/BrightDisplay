@@ -16,7 +16,8 @@ struct RecordResult: Sendable {
 enum RecordOutput {
     static func build(_ raw: RecordSession.Raw) -> RecordResult {
         var rows = raw.captured.rows
-        let plateaus = RecordFrameRow.normalize(&rows)
+        let endMs = MachClock.milliseconds(raw.endNs, since: raw.startNs)
+        let plateaus = RecordFrameRow.normalize(&rows, endMs: endMs)
         let keyEvents = raw.keys.records.map {
             RecordKeyEvent(tMs: MachClock.milliseconds($0.ns, since: raw.startNs), event: $0.event)
         }
@@ -25,12 +26,13 @@ enum RecordOutput {
         let input = RecordSummaryInput(
             seconds: raw.seconds, stripes: raw.stripes, frames: rows,
             windowSamples: raw.windows.samples, windowPollTimes: raw.windows.pollTimes,
-            keys: keyEvents, readyMs: readyMs, endMs: MachClock.milliseconds(raw.endNs, since: raw.startNs),
+            keys: keyEvents, readyMs: readyMs, endMs: endMs,
             tapPlacement: raw.tapPlacement,
             tapReenabledMs: raw.keys.reenabledNs.map { MachClock.milliseconds($0, since: raw.startNs) },
             idleFrames: raw.captured.idle, mismatchedFrames: raw.captured.mismatched,
             pngCount: raw.captured.images.count, pngLimitReached: raw.captured.pngLimitReached,
-            glassPlateau: plateaus.glass, keyClockOffsetMs: RecordSummary.median(offsets)
+            glassPlateau: plateaus.glass, contentPlateau: plateaus.content, stripePlateau: plateaus.stripe,
+            keyClockOffsetMs: RecordSummary.median(offsets)
         )
         let times = rows.map(\.tMs)
         let burst = zip(times.dropFirst(), times).map { $0 - $1 }.filter { $0 <= 100 && $0 > 0 }

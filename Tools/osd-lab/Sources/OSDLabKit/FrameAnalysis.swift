@@ -169,7 +169,7 @@ struct FrameAnalyzer: Sendable {
     }
 }
 
-/// 기록이 끝난 뒤 숫자를 정규화한다: 가장 오래 일정했던 구간(머문 구간)의 중앙값을 1로 둔다.
+/// 기록이 끝난 뒤 숫자를 정규화한다: 가장 오래 유지된 일정 구간(머문 구간)의 중앙값을 1로 둔다.
 enum RecordNormalization {
     /// 연속 두 프레임의 변화가 이 비율(큰 쪽 기준) 이내면 "일정"이다.
     static let stepTolerance = 0.02
@@ -180,12 +180,28 @@ enum RecordNormalization {
     struct Plateau: Equatable, Sendable {
         /// `values` 안의 위치 범위
         let range: Range<Int>
+        /// 시간 가중 중앙값(`hold`로 가중)
         let median: Double
+        /// 구간이 시작한 시각(ms): 첫 프레임의 시각
+        let startMs: Double
+        /// 구간이 끝난 시각(ms): 다음 프레임의 시각(마지막 프레임이면 기록 끝)
+        let endMs: Double
+        /// 구간 안 유지 시간(`hold`)의 합(ms)
+        let durationMs: Double
     }
 
-    /// 일정한 구간(2프레임 이상) 가운데 가장 긴 것. `rest`(기준 배경일 때의 값)와 중앙값이 `epsilon`보다 가까운 구간은 뺀다.
-    /// 길이가 같으면 앞의 것. nil 값은 구간을 끊는다. 없으면 nil.
-    static func plateau(_ values: [Double?], rest: Double, epsilon: Double) -> Plateau? {
+    /// 일정한 구간 가운데 **유지 시간이 가장 긴** 것.
+    ///
+    /// ScreenCaptureKit은 화면이 안 바뀌면 줄을 쓰지 않으므로(`.idle`) 프레임 수가 아니라 시간으로 잰다.
+    /// 위치 i의 값은 `times[i+1]`까지(마지막은 `endMs`까지) 유지된다고 보고, `hold[i] = 다음 시각 − times[i]`.
+    /// 1프레임 구간도 될 수 있다. `rest`(기준 배경일 때의 값)와 중앙값이 `epsilon`보다 가까운 구간, 유지 시간이 0인 구간은 뺀다.
+    /// 길이가 같으면 앞의 것. nil 값은 구간을 끊는다. `values`와 `times` 길이가 다르거나 없으면 nil.
+    static func plateau(_ values: [Double?], times: [Double], endMs: Double, rest: Double, epsilon: Double) -> Plateau? {
+        guard values.count == times.count else { return nil }
+        func hold(_ index: Int) -> Double {
+            let next = index + 1 < times.count ? times[index + 1] : endMs
+            return max(0, next - times[index])
+        }
         var best: Plateau?
         var start = 0
         while start < values.count {
@@ -197,18 +213,30 @@ enum RecordNormalization {
                 end += 1
             }
             let run = start..<end
-            if run.count >= 2 {
-                let sorted = values[run].compactMap { $0 }.sorted()
-                let median = sorted.count % 2 == 1
-                    ? sorted[sorted.count / 2]
-                    : (sorted[sorted.count / 2 - 1] + sorted[sorted.count / 2]) / 2
-                if abs(median - rest) > epsilon, run.count > (best?.range.count ?? 0) {
-                    best = Plateau(range: run, median: median)
+            let duration = run.reduce(0) { $0 + hold($1) }
+            if duration > 0 {
+                let weighted = run.compactMap { index in values[index].map { (value: $0, weight: hold(index)) } }
+                let median = weightedMedian(weighted)
+                if abs(median - rest) > epsilon, duration > (best?.durationMs ?? 0) {
+                    best = Plateau(range: run, median: median, startMs: times[start],
+                                   endMs: times[start] + duration, durationMs: duration)
                 }
             }
             start = end
         }
         return best
+    }
+
+    /// 무게(유지 시간) 합의 절반에 처음 닿는 값. 무게 합이 0보다 클 때만 부른다.
+    private static func weightedMedian(_ items: [(value: Double, weight: Double)]) -> Double {
+        let sorted = items.sorted { $0.value < $1.value }
+        let half = sorted.reduce(0) { $0 + $1.weight } / 2
+        var running = 0.0
+        for item in sorted {
+            running += item.weight
+            if running >= half { return item.value }
+        }
+        return sorted[sorted.count - 1].value
     }
 
     private static func isSteady(_ a: Double, _ b: Double) -> Bool {
@@ -255,10 +283,12 @@ struct RecordFrameRow: Equatable, Sendable {
     }
 
     /// 세 숫자를 정규화해 `glassN`·`contentN`·`stripeN`을 채운다. 각 숫자의 머문 구간이 다를 수 있다. 쓴 구간을 돌려준다.
-    static func normalize(_ rows: inout [RecordFrameRow]) -> (glass: RecordNormalization.Plateau?, content: RecordNormalization.Plateau?, stripe: RecordNormalization.Plateau?) {
-        let glass = RecordNormalization.plateau(rows.map(\.metrics.glass), rest: 0, epsilon: RecordNormalization.deltaEpsilon)
-        let content = RecordNormalization.plateau(rows.map(\.metrics.content), rest: 0, epsilon: RecordNormalization.deltaEpsilon)
-        let stripe = RecordNormalization.plateau(rows.map(\.metrics.stripe), rest: 1, epsilon: RecordNormalization.stripeEpsilon)
+    /// `endMs`는 기록이 끝난 시각(마지막 프레임이 거기까지 유지된다고 본다).
+    static func normalize(_ rows: inout [RecordFrameRow], endMs: Double) -> (glass: RecordNormalization.Plateau?, content: RecordNormalization.Plateau?, stripe: RecordNormalization.Plateau?) {
+        let times = rows.map(\.tMs)
+        let glass = RecordNormalization.plateau(rows.map(\.metrics.glass), times: times, endMs: endMs, rest: 0, epsilon: RecordNormalization.deltaEpsilon)
+        let content = RecordNormalization.plateau(rows.map(\.metrics.content), times: times, endMs: endMs, rest: 0, epsilon: RecordNormalization.deltaEpsilon)
+        let stripe = RecordNormalization.plateau(rows.map(\.metrics.stripe), times: times, endMs: endMs, rest: 1, epsilon: RecordNormalization.stripeEpsilon)
         let glassN = RecordNormalization.scaled(rows.map(\.metrics.glass), by: glass)
         let contentN = RecordNormalization.scaled(rows.map(\.metrics.content), by: content)
         let stripeN = RecordNormalization.stripeScaled(rows.map(\.metrics.stripe), by: stripe)
