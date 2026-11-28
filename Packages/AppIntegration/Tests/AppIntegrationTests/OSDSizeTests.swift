@@ -169,11 +169,11 @@ struct OSDCapsuleSizeGeometryTests {
     func windowFrameUsesSize(size: CGSize) {
         let item = CGRect(x: 1500, y: 1095, width: 30, height: 22)
         for anchor in [item, nil] {
-            let result = OSDGeometry.windowFrame(anchor: anchor, screenFrame: screen, capsuleSize: size)
+            let result = OSDGeometry.windowFrame(placement: .anchor(anchor), screenFrame: screen, capsuleSize: size)
             #expect(result.frame.size == size)
             #expect(result.frame.midY == screen.maxY - 75)
         }
-        #expect(OSDGeometry.windowFrame(anchor: item, screenFrame: screen, capsuleSize: size).frame.midX == min(item.midX, 1717 - size.width / 2))
+        #expect(OSDGeometry.windowFrame(placement: .anchor(item), screenFrame: screen, capsuleSize: size).frame.midX == min(item.midX, 1717 - size.width / 2))
     }
 
     @Test("오른쪽 끝 항목: 너비 240과 400 모두 캡슐 오른쪽 끝이 화면에서 11pt 안쪽")
@@ -181,14 +181,14 @@ struct OSDCapsuleSizeGeometryTests {
         // 시계를 좁힌 real-002처럼 항목 가운데가 1617이다(AppKit 좌표)
         let item = CGRect(x: 1604, y: 1084, width: 26, height: 33)
         for width in [240.0, 305.0, 400.0] {
-            let result = OSDGeometry.windowFrame(anchor: item, screenFrame: screen, capsuleSize: CGSize(width: width, height: 60))
-            #expect(result.usedAnchor)
+            let result = OSDGeometry.windowFrame(placement: .anchor(item), screenFrame: screen, capsuleSize: CGSize(width: width, height: 60))
+            #expect(result.method == .anchor)
             #expect(screen.maxX - result.frame.maxX == OSDGeometry.screenEdgeInset, "너비 \(width)")
             #expect(Double(result.frame.midX) == 1717 - width / 2, "너비 \(width)")
         }
-        let narrow = OSDGeometry.windowFrame(anchor: item, screenFrame: screen, capsuleSize: CGSize(width: 240, height: 60))
+        let narrow = OSDGeometry.windowFrame(placement: .anchor(item), screenFrame: screen, capsuleSize: CGSize(width: 240, height: 60))
         #expect(narrow.frame.midX == 1597)
-        let wide = OSDGeometry.windowFrame(anchor: item, screenFrame: screen, capsuleSize: CGSize(width: 400, height: 60))
+        let wide = OSDGeometry.windowFrame(placement: .anchor(item), screenFrame: screen, capsuleSize: CGSize(width: 400, height: 60))
         #expect(wide.frame.midX == 1517)
     }
 
@@ -196,7 +196,7 @@ struct OSDCapsuleSizeGeometryTests {
     func clampedLeftForWidths() {
         let item = CGRect(x: 0, y: 1084, width: 26, height: 33)
         for width in [240.0, 400.0] {
-            let result = OSDGeometry.windowFrame(anchor: item, screenFrame: screen, capsuleSize: CGSize(width: width, height: 60))
+            let result = OSDGeometry.windowFrame(placement: .anchor(item), screenFrame: screen, capsuleSize: CGSize(width: width, height: 60))
             #expect(result.frame.minX == 11, "너비 \(width)")
         }
     }
@@ -205,7 +205,7 @@ struct OSDCapsuleSizeGeometryTests {
     func innerItemNotClamped() {
         let item = CGRect(x: 1000, y: 1095, width: 30, height: 22)
         for width in [240.0, 400.0] {
-            let result = OSDGeometry.windowFrame(anchor: item, screenFrame: screen, capsuleSize: CGSize(width: width, height: 60))
+            let result = OSDGeometry.windowFrame(placement: .anchor(item), screenFrame: screen, capsuleSize: CGSize(width: width, height: 60))
             #expect(result.frame.midX == item.midX)
         }
     }
@@ -213,24 +213,24 @@ struct OSDCapsuleSizeGeometryTests {
     @Test("고정 위치(항목 없음)도 너비가 359pt를 넘으면 가장자리 여백 11pt를 지킨다")
     func fixedPositionClampedWhenWide() {
         // 가운데가 화면 오른쪽에서 190.5pt라서 너비 359까지는 그대로다(오른쪽 끝 = 화면 − 11)
-        let atLimit = OSDGeometry.windowFrame(anchor: nil, screenFrame: screen, capsuleSize: CGSize(width: 359, height: 60))
-        #expect(!atLimit.usedAnchor)
+        let atLimit = OSDGeometry.windowFrame(placement: .anchor(nil), screenFrame: screen, capsuleSize: CGSize(width: 359, height: 60))
+        #expect(atLimit.method == .fixed)
         #expect(atLimit.frame.midX == screen.maxX - 190.5)
         #expect(screen.maxX - atLimit.frame.maxX == 11)
         for width in [360.0, 400.0] {
-            let result = OSDGeometry.windowFrame(anchor: nil, screenFrame: screen, capsuleSize: CGSize(width: width, height: 60))
-            #expect(!result.usedAnchor)
+            let result = OSDGeometry.windowFrame(placement: .anchor(nil), screenFrame: screen, capsuleSize: CGSize(width: width, height: 60))
+            #expect(result.method == .fixed)
             #expect(screen.maxX - result.frame.maxX == 11, "너비 \(width)")
         }
         // 기본 크기는 그대로
-        let normal = OSDGeometry.windowFrame(anchor: nil, screenFrame: screen, capsuleSize: OSDGeometry.defaultCapsuleSize)
+        let normal = OSDGeometry.windowFrame(placement: .anchor(nil), screenFrame: screen, capsuleSize: OSDGeometry.defaultCapsuleSize)
         #expect(normal.frame.midX == screen.maxX - 190.5)
     }
 
     @Test("화면이 캡슐보다 좁으면 화면 가운데에 둔다")
     func screenTooNarrow() {
         let tiny = CGRect(x: 100, y: 0, width: 300, height: 600)
-        let result = OSDGeometry.windowFrame(anchor: nil, screenFrame: tiny, capsuleSize: CGSize(width: 400, height: 60))
+        let result = OSDGeometry.windowFrame(placement: .anchor(nil), screenFrame: tiny, capsuleSize: CGSize(width: 400, height: 60))
         #expect(result.frame.midX == tiny.midX)
     }
 }

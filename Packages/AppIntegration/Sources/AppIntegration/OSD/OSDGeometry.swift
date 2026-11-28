@@ -22,6 +22,24 @@ struct MenuBarItemInfo: Equatable, Sendable {
     }
 }
 
+/// OSD 가로 위치를 어떻게 정할지. `OSDGeometry.windowFrame`의 입력이다.
+enum OSDPlacement: Equatable {
+    /// 제어 센터 항목 가운데(AppKit 좌표). 못 읽었으면 nil이고 그러면 고정 위치다.
+    case anchor(CGRect?)
+    /// 고른 화면의 가로 가운데
+    case screenCenter
+}
+
+/// `OSDGeometry.windowFrame`이 실제로 쓴 방법
+enum OSDPlacementMethod: Equatable {
+    /// 화면 가로 가운데
+    case center
+    /// 제어 센터 항목 가운데
+    case anchor
+    /// 화면 오른쪽 기준 고정 위치
+    case fixed
+}
+
 /// OSD의 모양·위치 계산. 화면이나 창 없이 계산만 하므로 `swift test`로 확인한다. (#63)
 enum OSDGeometry {
     // MARK: 모양 (캡슐 너비·높이만 설정이다, FR-4·FR-10, #75)
@@ -76,6 +94,17 @@ enum OSDGeometry {
         CGRect(x: frame.minX, y: primaryScreenHeight - frame.minY - frame.height, width: frame.width, height: frame.height)
     }
 
+    /// 진짜 OSD가 화면 가운데에 뜨는 때인가. 지금 공간의 메뉴 막대가 자동 숨김 모드이면 가운데다(`docs/research/native-osd.md`, #86).
+    /// - 전체 화면: 전체 화면에서 막대를 보이게 하는 설정이 꺼져 있으면(없는 것도 꺼짐) 가운데
+    /// - 데스크탑(전체 화면이 아니거나 못 읽음): 데스크탑에서 막대를 가리는 설정이 켜져 있으면 가운데
+    /// 값이 nil(키가 없음, 권한이 없어 못 읽음)이면 false로 본다.
+    static func centersOnScreen(isFullScreen: Bool?, hidesOnDesktop: Bool?, showsInFullScreen: Bool?) -> Bool {
+        if isFullScreen ?? false {
+            return !(showsInFullScreen ?? false)
+        }
+        return hidesOnDesktop ?? false
+    }
+
     /// 읽은 메뉴바 항목 중 제어 센터 항목. 틀을 읽은 것만 본다. 없으면 nil.
     static func controlCenterItem(in items: [MenuBarItemInfo]) -> MenuBarItemInfo? {
         items.first { item in
@@ -85,18 +114,24 @@ enum OSDGeometry {
 
     /// OSD 창의 틀(AppKit 좌표). 창 틀은 캡슐 크기와 같다(그림자 여백이 없다).
     /// - Parameters:
-    ///   - capsuleSize: 설정한 캡슐 크기. 가장자리 `screenEdgeInset` 자르기도 이 너비로 계산한다.
-    ///   - anchor: 제어 센터 항목의 틀(AppKit 좌표). 못 읽었으면 nil
+    ///   - placement: `.screenCenter`면 화면 가로 가운데. `.anchor(item)`이면 제어 센터 항목 가운데(AppKit 좌표), 못 읽었거나 다른 화면의 항목이면 고정 위치
     ///   - screenFrame: 고른 화면의 틀(AppKit 좌표). 여러 화면이면 원점이 (0, 0)이 아닐 수 있다
-    /// - Returns: 틀과, 항목 가운데를 썼는지(false면 고정 위치). 가운데가 가장자리 쪽이라 잘렸어도 항목을 읽었으면 true다.
-    static func windowFrame(anchor: CGRect?, screenFrame: CGRect, capsuleSize: CGSize) -> (frame: CGRect, usedAnchor: Bool) {
+    ///   - capsuleSize: 설정한 캡슐 크기. 가장자리 `screenEdgeInset` 자르기도 이 너비로 계산한다.
+    /// - Returns: 틀과 쓴 방법. 세로는 어느 방법이든 같다. 가운데가 가장자리 쪽이라 잘렸어도 방법은 그대로다.
+    static func windowFrame(placement: OSDPlacement, screenFrame: CGRect, capsuleSize: CGSize) -> (frame: CGRect, method: OSDPlacementMethod) {
         let centerY = screenFrame.maxY - centerFromTop
         var centerX = screenFrame.maxX - fallbackCenterFromRight
-        var usedAnchor = false
-        // 항목이 고른 화면 위에 있을 때만 쓴다(다른 화면의 메뉴바 항목이면 고정 위치).
-        if let anchor, screenFrame.contains(CGPoint(x: anchor.midX, y: anchor.midY)) {
-            centerX = anchor.midX
-            usedAnchor = true
+        var method = OSDPlacementMethod.fixed
+        switch placement {
+        case .screenCenter:
+            centerX = screenFrame.midX
+            method = .center
+        case .anchor(let anchor):
+            // 항목이 고른 화면 위에 있을 때만 쓴다(다른 화면의 메뉴바 항목이면 고정 위치).
+            if let anchor, screenFrame.contains(CGPoint(x: anchor.midX, y: anchor.midY)) {
+                centerX = anchor.midX
+                method = .anchor
+            }
         }
         // 캡슐이 화면 가장자리에서 screenEdgeInset 안쪽에 머물게 가운데를 자른다. 고정 위치도 자른다:
         // 가운데가 오른쪽에서 190.5pt라서 너비가 359pt를 넘으면 가장자리 여백이 11pt보다 줄기 때문이다.
@@ -104,7 +139,7 @@ enum OSDGeometry {
         let lowest = screenFrame.minX + screenEdgeInset + halfWidth
         let highest = screenFrame.maxX - screenEdgeInset - halfWidth
         centerX = lowest <= highest ? min(max(centerX, lowest), highest) : screenFrame.midX
-        return (CGRect(x: centerX - capsuleSize.width / 2, y: centerY - capsuleSize.height / 2, width: capsuleSize.width, height: capsuleSize.height), usedAnchor)
+        return (CGRect(x: centerX - capsuleSize.width / 2, y: centerY - capsuleSize.height / 2, width: capsuleSize.width, height: capsuleSize.height), method)
     }
 
     // MARK: 테두리

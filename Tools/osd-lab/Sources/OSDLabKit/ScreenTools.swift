@@ -24,9 +24,9 @@ enum ScreenTools {
         return Geometry.windowListFrame(fromAppKitFrame: screen.frame, primaryScreenHeight: primaryScreenHeight())
     }
 
-    /// 화면의 모든 창. 창 이름은 읽지 않는다.
-    nonisolated static func windowList() -> [WindowEntry] {
-        guard let info = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] else { return [] }
+    /// 창 목록. 창 이름은 읽지 않는다. 기본은 모든 창(`state`는 화면에 있는 창만 읽는다).
+    nonisolated static func windowList(options: CGWindowListOption = [.optionAll]) -> [WindowEntry] {
+        guard let info = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else { return [] }
         return info.compactMap { dict in
             guard let id = dict[kCGWindowNumber as String] as? UInt32,
                   let pid = dict[kCGWindowOwnerPID as String] as? Int32,

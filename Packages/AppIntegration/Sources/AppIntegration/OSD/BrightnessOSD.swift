@@ -21,10 +21,12 @@ public final class BrightnessOSD: OSDPresenting {
     /// 이 Mac에서 창 뒤 흐림을 쓸 수 있는지. 설정 창이 흐림 슬라이더를 켤지 정한다.
     public static var isBackgroundBlurAvailable: Bool { LiquidGlassPanel.isBackgroundBlurAvailable }
 
-    private let window: OSDWindow
+    let window: OSDWindow
     private let surface: Surface
     private let sequencer: OSDSequencer
     private let anchorReader: any MenuBarAnchorReading
+    private let modeReader: any MenuBarModeReading
+    private let targetScreen: @MainActor (OSDAppearance.Screen) -> OSDTargetScreen?
     private let accessibility: @MainActor () -> OSDAccessibility
     private var accessibilityObserver: (any NSObjectProtocol)?
     private var hasLoggedMenuBarItems = false
@@ -34,6 +36,8 @@ public final class BrightnessOSD: OSDPresenting {
             appearance: appearance,
             scheduler: scheduler,
             anchorReader: AccessibilityMenuBarAnchorReader(),
+            modeReader: SystemMenuBarModeReader(),
+            targetScreen: Self.systemTargetScreen,
             accessibility: Self.systemAccessibility
         )
     }
@@ -42,10 +46,14 @@ public final class BrightnessOSD: OSDPresenting {
         appearance: OSDAppearance,
         scheduler: any AppScheduler,
         anchorReader: any MenuBarAnchorReading,
+        modeReader: any MenuBarModeReading,
+        targetScreen: @escaping @MainActor (OSDAppearance.Screen) -> OSDTargetScreen?,
         accessibility: @escaping @MainActor () -> OSDAccessibility
     ) {
         self.appearance = appearance
         self.anchorReader = anchorReader
+        self.modeReader = modeReader
+        self.targetScreen = targetScreen
         self.accessibility = accessibility
         window = OSDWindow()
         surface = Surface()
@@ -75,7 +83,7 @@ public final class BrightnessOSD: OSDPresenting {
 
     public func show(_ bar: OSDBar) {
         // 안 보이다가 보이기 시작할 때만 화면을 찾는다. 못 찾으면(덮개를 닫음 등) 띄우지 않는다.
-        if sequencer.phase == .hidden, targetScreenFrame() == nil {
+        if sequencer.phase == .hidden, targetScreen(appearance.screen) == nil {
             AppLog.osd.notice("표시할 화면이 없어 OSD를 띄우지 않음: \(self.appearance.screen.rawValue, privacy: .public)")
             return
         }
@@ -112,30 +120,66 @@ public final class BrightnessOSD: OSDPresenting {
 
     // MARK: - 위치
 
-    /// 설정이 고른 화면의 틀(AppKit 좌표). 없으면 nil.
-    private func targetScreenFrame() -> CGRect? {
+    /// 설정이 고른 화면. 없으면 nil.
+    private static func systemTargetScreen(_ choice: OSDAppearance.Screen) -> OSDTargetScreen? {
         let screens = NSScreen.screens
-        switch appearance.screen {
+        let target: NSScreen?
+        switch choice {
         case .builtIn:
-            return screens.first { screen in
+            target = screens.first { screen in
                 guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return false }
                 return CGDisplayIsBuiltin(CGDirectDisplayID(number.uint32Value)) != 0
-            }?.frame
+            }
         case .menuBarScreen:
-            return screens.first?.frame
+            target = screens.first
         case .mouseScreen:
             let mouse = NSEvent.mouseLocation
-            return (screens.first { $0.frame.contains(mouse) } ?? screens.first)?.frame
+            target = screens.first { $0.frame.contains(mouse) } ?? screens.first
         }
+        return target.map { OSDTargetScreen(frame: $0.frame, primaryHeight: screens.first?.frame.height ?? $0.frame.height) }
     }
 
-    /// 보이기 시작할 때 부른다. 제어 센터 항목의 틀을 읽어 그 가운데로, 못 읽으면 고정 위치로 창 틀을 정한다.
+    /// 보이기 시작할 때 부른다. 지금 공간의 메뉴 막대 모드가 자동 숨김이면 화면 가운데로, 아니면 제어 센터 항목의 틀을 읽어
+    /// 그 가운데로, 못 읽으면 고정 위치로 창 틀을 정한다. 진짜 OSD도 떠 있는 동안 자리를 바꾸지 않으므로 보이기 시작할 때만 부른다.
     fileprivate func placeWindow() {
-        guard let screenFrame = targetScreenFrame() else { return }
-        var anchorFrame: CGRect?
-        var method = "고정"
-        var detail = ""
+        guard let target = targetScreen(appearance.screen) else { return }
+        let screenFrame = target.frame
 
+        let isFullScreen = modeReader.frontmostWindowIsFullScreen(on: screenFrame)
+        let hidesOnDesktop = modeReader.hidesMenuBarOnDesktop
+        let showsInFullScreen = modeReader.showsMenuBarInFullScreen
+        let centers = OSDGeometry.centersOnScreen(isFullScreen: isFullScreen, hidesOnDesktop: hidesOnDesktop, showsInFullScreen: showsInFullScreen)
+
+        let anchor = centers ? nil : controlCenterAnchor(primaryHeight: target.primaryHeight)
+        let result = OSDGeometry.windowFrame(
+            placement: centers ? .screenCenter : .anchor(anchor?.frame),
+            screenFrame: screenFrame,
+            capsuleSize: appearance.capsuleSize
+        )
+
+        let method: String
+        var detail = anchor?.detail ?? ""
+        switch result.method {
+        case .center:
+            method = (isFullScreen ?? false) ? "가운데(전체 화면)" : "가운데(막대 자동 숨김)"
+        case .anchor:
+            method = "손쉬운 사용"
+        case .fixed:
+            method = "고정"
+            if anchor?.frame != nil { detail += ", 다른 화면" }
+        }
+        let modes = "전체 화면 \(Self.describe(isFullScreen, none: "읽지 못함")), _HIHideMenuBar \(Self.describe(hidesOnDesktop, none: "없음")), AppleMenuBarVisibleInFullscreen \(Self.describe(showsInFullScreen, none: "없음"))"
+        let detailText = detail.isEmpty ? "" : "(\(detail))"
+        AppLog.osd.notice("OSD 위치: \(method, privacy: .public)\(detailText, privacy: .public), \(modes, privacy: .public), 창 틀 \(NSStringFromRect(result.frame), privacy: .public)")
+        window.place(frame: result.frame)
+    }
+
+    private static func describe(_ value: Bool?, none: String) -> String {
+        value.map { $0 ? "예" : "아니오" } ?? none
+    }
+
+    /// 제어 센터 항목의 틀(AppKit 좌표)과 로그에 남길 설명. 못 읽으면 틀은 nil.
+    private func controlCenterAnchor(primaryHeight: CGFloat) -> (frame: CGRect?, detail: String) {
         switch anchorReader.readItems() {
         case .success(let items):
             if !hasLoggedMenuBarItems {
@@ -144,20 +188,12 @@ public final class BrightnessOSD: OSDPresenting {
                 AppLog.osd.notice("메뉴바 항목 \(items.count, privacy: .public)개(손쉬운 사용 좌표): \(list.joined(separator: " | "), privacy: .public)")
             }
             if let item = OSDGeometry.controlCenterItem(in: items), let frame = item.frame {
-                let primaryHeight = NSScreen.screens.first?.frame.height ?? screenFrame.height
-                anchorFrame = OSDGeometry.appKitFrame(fromAccessibilityFrame: frame, primaryScreenHeight: primaryHeight)
-                detail = "제어 센터 항목 \(NSStringFromRect(frame))"
-            } else {
-                detail = "제어 센터 항목을 찾지 못함"
+                return (OSDGeometry.appKitFrame(fromAccessibilityFrame: frame, primaryScreenHeight: primaryHeight), "제어 센터 항목 \(NSStringFromRect(frame))")
             }
+            return (nil, "제어 센터 항목을 찾지 못함")
         case .failure(let failure):
-            detail = failure.description
+            return (nil, failure.description)
         }
-
-        let placement = OSDGeometry.windowFrame(anchor: anchorFrame, screenFrame: screenFrame, capsuleSize: appearance.capsuleSize)
-        if placement.usedAnchor { method = "손쉬운 사용" } else if anchorFrame != nil { detail += ", 다른 화면" }
-        AppLog.osd.notice("OSD 위치: \(method, privacy: .public)(\(detail, privacy: .public)), 창 틀 \(NSStringFromRect(placement.frame), privacy: .public)")
-        window.place(frame: placement.frame)
     }
 
     // MARK: - 창 쪽
@@ -182,4 +218,10 @@ public final class BrightnessOSD: OSDPresenting {
         func disappear(animated: Bool) { owner?.window.disappear(animated: animated) }
         func orderOut() { owner?.window.hideNow() }
     }
+}
+
+/// 설정이 고른 화면의 틀(AppKit 좌표)과, 손쉬운 사용 좌표를 바꿀 때 쓰는 메뉴바 화면의 높이
+struct OSDTargetScreen: Equatable {
+    var frame: CGRect
+    var primaryHeight: CGFloat
 }

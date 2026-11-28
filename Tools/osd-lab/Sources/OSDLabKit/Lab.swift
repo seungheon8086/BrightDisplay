@@ -94,7 +94,7 @@ public final class Lab {
             osd-lab 시작 (pid \(pid))
             기록: \(log.folder.path)
             화면 기록 권한: \(WindowCapture.hasPermission ? "있음" : "없음 (capture가 요청하고 틀만 잰다)")
-            명령: capture [초] | record [초] [stripes] | show | compare [side] [--hold <초>] | level <0–2> | color <#RRGGBB> | set <이름> <값> | save <이름> | load <이름> | status | note <글> | help | quit
+            명령: capture [초] | record [초] [stripes] | state [초] | show | compare [side] [--hold <초>] | level <0–2> | color <#RRGGBB> | set <이름> <값> | save <이름> | load <이름> | status | note <글> | help | quit
             비공개 API(PrivateWindowTricks.swift, 시험 도구 안에서만):
             \(TrickPanel.availabilityLines().map { "  " + $0 }.joined(separator: "\n"))
             안전: 마지막 명령 뒤 \(Int(Self.autoExitSeconds))초에 자동 종료, quit, EOF, Ctrl+C
@@ -165,6 +165,8 @@ public final class Lab {
             show()
         case .record(let seconds, let stripes):
             run { await self.recordAnimation(seconds: seconds, stripes: stripes) }
+        case .state(let seconds):
+            run { await self.watchState(seconds: seconds) }
         case .compare:
             run { await self.compare(side: false, hold: 0) }
         case .compareWith(let side, let hold):
@@ -612,6 +614,9 @@ public final class Lab {
                                OSD가 나타나고 사라지는 동안을 시간순으로 잰다(기본 5초, 1–15초). 먼저 capture가 필요하다.
                                "지금 밝기 키를 누르라"가 나온 뒤에 누른다. stripes: 영역 뒤에 흑백 줄무늬 창을 깔아 흐림을 잰다.
                                기록: <기록 폴더>/record-NNN/ (windows.csv, keys.csv, frames.csv, summary.txt, frames/*.png)
+            state [초]         화면 상태 후보 신호(화면 틀, 메뉴바 설정, 맨 앞 앱의 전체 화면, 창 목록, 제어 센터 항목 틀, Space 전환)를
+                               0.25초마다 읽어 바뀐 값만 남긴다(기본 10초, 2–60초). 처음에 모두 한 번 남긴다. 공개 API만, 읽기만.
+                               전체 화면 앱으로 가거나 메뉴 막대 설정을 바꾸는 것은 사용자가 직접 한다. capture는 필요 없다.
             show               앱 OSD를 띄운다(기억한 틀, 없으면 추정 위치)
             compare [side] [--hold <초>]
                                앱 OSD를 같은 틀로 띄워 창 그림과 영역 그림(배경 포함)을 캡처하고 기준 그림과 픽셀 차이를 계산.

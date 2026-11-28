@@ -106,7 +106,8 @@ final class AccessibilityMenuBarAnchorReader: MenuBarAnchorReading {
         return value as? String
     }
 
-    private static func frame(of element: AXUIElement) -> CGRect? {
+    /// 요소의 틀(손쉬운 사용 좌표). `MenuBarModeReading`의 실제 구현도 쓴다.
+    static func frame(of element: AXUIElement) -> CGRect? {
         var positionValue: CFTypeRef?
         var sizeValue: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, "AXPosition" as CFString, &positionValue) == .success,

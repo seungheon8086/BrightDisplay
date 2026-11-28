@@ -6,6 +6,8 @@ enum LabCommand: Equatable {
     case show
     /// `record [초] [stripes]`: 진짜·앱 OSD가 나타나고 사라지는 동안을 시간순으로 잰다(#78).
     case record(seconds: Double, stripes: Bool)
+    /// `state [초]`: 화면 상태 후보 신호를 0.25초마다 읽어 바뀐 값만 남긴다.
+    case state(seconds: Double)
     case compare
     /// `compare`에 옵션이 붙은 것. `side`는 앱 OSD를 옆으로 옮겨 진짜와 나란히, `hold`는 캡처 뒤 앱 OSD를 더 띄워 두는 시간(초).
     /// 옵션이 없는 `compare`는 `.compare` 하나로 둔다(기존 해석·시험을 그대로).
@@ -26,6 +28,8 @@ enum LabCommand: Equatable {
     static let captureSecondsRange = 1.0...30.0
     static let defaultRecordSeconds = 5.0
     static let recordSecondsRange = 1.0...15.0
+    static let defaultStateSeconds = 10.0
+    static let stateSecondsRange = 2.0...60.0
     static let levelRange = 0.0...2.0
     /// `compare --hold`의 범위(초)
     static let holdRange = 0.5...60.0
@@ -77,6 +81,14 @@ enum LabCommand: Equatable {
                 }
             }
             return .success(.record(seconds: seconds ?? defaultRecordSeconds, stripes: stripes))
+        case "state":
+            guard rest.count <= 1 else { return fail("사용법: state [초]") }
+            guard let text = rest.first else { return .success(.state(seconds: defaultStateSeconds)) }
+            guard let seconds = Double(text), seconds.isFinite else { return fail("state 초는 숫자여야 함: \(text)") }
+            guard stateSecondsRange.contains(seconds) else {
+                return fail("state 초는 \(stateSecondsRange.lowerBound)–\(stateSecondsRange.upperBound): \(seconds)")
+            }
+            return .success(.state(seconds: seconds))
         case "compare":
             if rest.isEmpty { return .success(.compare) }
             var side = false
