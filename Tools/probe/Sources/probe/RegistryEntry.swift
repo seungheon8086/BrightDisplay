@@ -45,6 +45,18 @@ final class RegistryEntry {
         return PropertyNode(value.takeRetainedValue())
     }
 
+    /// 숫자 속성 하나를 Int64로. 없거나 숫자가 아니면 nil. 4ms 간격 읽기(`probe ramp`)에서 값을 거치지 않고 바로 꺼낸다.
+    func integerProperty(_ key: String) -> Int64? {
+        guard let value = IORegistryEntryCreateCFProperty(object, key as CFString, kCFAllocatorDefault, 0) else {
+            return nil
+        }
+        let number = value.takeRetainedValue()
+        guard CFGetTypeID(number) == CFNumberGetTypeID() else { return nil }
+        var result: Int64 = 0
+        guard CFNumberGetValue((number as! CFNumber), .sInt64Type, &result) else { return nil }
+        return result
+    }
+
     /// 속성 전부. 속성이 적은 항목에만 쓴다.
     func properties() -> PropertyNode? {
         var dictionary: Unmanaged<CFMutableDictionary>?

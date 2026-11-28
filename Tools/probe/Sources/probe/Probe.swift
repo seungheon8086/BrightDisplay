@@ -7,6 +7,7 @@ import AppKit
 ///     swift run probe watch --cbd-ms 250 > 파일.csv   (cbd.를 0.25초마다. 기본 1000)
 ///     swift run probe osd methods                      (OSD.framework 조사, 읽기만. #63)
 ///     swift run probe osd show --filled 8 --total 16   (기본 OSD를 띄움. 사용자가 직접 실행. #63)
+///     swift run probe ramp [초]                        (밝기 변화 시간순 기록. 기본 30, 5–120. 읽기만 하지만 키 탭과 log stream을 쓰므로 사용자가 직접 실행. #88)
 @main
 struct Probe {
     @MainActor
@@ -23,10 +24,18 @@ struct Probe {
                 exit(64)
             }
             watch(slowInterval: .milliseconds(ms))
+        case let a where a.first == "ramp":
+            switch RampArguments.parse(Array(a.dropFirst())) {
+            case .success(let parsed):
+                exit(ramp(seconds: parsed.seconds))
+            case .failure(let failure):
+                Output.errorLine("probe: \(failure.message)")
+                exit(64)
+            }
         case let a where a.first == "osd":
             exit(OSDCommand.run(Array(a.dropFirst())))
         default:
-            Output.errorLine("사용법: probe snapshot | probe watch [--cbd-ms 밀리초] > 파일.csv | probe osd methods | probe osd show ...")
+            Output.errorLine("사용법: probe snapshot | probe watch [--cbd-ms 밀리초] > 파일.csv | probe ramp [초] | probe osd methods | probe osd show ...")
             exit(64)
         }
     }
@@ -38,5 +47,14 @@ struct Probe {
         app.setActivationPolicy(.prohibited)
         app.finishLaunching()
         Watch.run(fast: [DisplayServicesSource(), ScreenSource(), RegistrySource()], slow: CoreBrightnessSource(), slowInterval: slowInterval)
+    }
+
+    /// watch와 같이 NSApplication을 만들어 둔다(Dock 아이콘 없음). 런 루프는 `Ramp.run` 안에서 돈다.
+    @MainActor
+    private static func ramp(seconds: Int) -> Int32 {
+        let app = NSApplication.shared
+        app.setActivationPolicy(.prohibited)
+        app.finishLaunching()
+        return Ramp.run(seconds: seconds)
     }
 }

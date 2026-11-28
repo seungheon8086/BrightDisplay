@@ -17,7 +17,7 @@
 | 프레임워크 | `/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices` |
 | 선언 | `int DisplayServicesGetBrightness(CGDirectDisplayID display, float *brightness)`. 반환값 0이 성공이고, `brightness`에 슬라이더 위치(0–1)가 들어온다 |
 | 불러오는 방법 | `dlopen`(RTLD_LAZY \| RTLD_LOCAL) 다음 `dlsym`. 링크하지 않는다 |
-| 쓰는 곳 | Tools/probe `ds.` (#8), SystemBridge `DisplayServicesSlider` → `PeriodicSnapshotSource`(슬라이더 위치), `DirectEngine`(apply 시작 조건, reset 흔들기) (R5 #41) |
+| 쓰는 곳 | Tools/probe `ds.` (#8), Tools/probe `ramp`(슬라이더를 20ms마다 읽음, 메인 스레드에서만. #88), SystemBridge `DisplayServicesSlider` → `PeriodicSnapshotSource`(슬라이더 위치), `DirectEngine`(apply 시작 조건, reset 흔들기) (R5 #41) |
 | 확인한 macOS | 27.2.1 (26B131) |
 
 찾은 방법
