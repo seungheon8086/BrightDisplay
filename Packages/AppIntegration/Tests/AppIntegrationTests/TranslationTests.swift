@@ -70,6 +70,22 @@ struct TranslationTableTests {
         #expect(EventTranslation.event(for: event(.up, [.option])) == .key(.up, fine: false))
         #expect(EventTranslation.event(for: event(.up, [.option, .shift, .function])) == .key(.up, fine: true))
     }
+
+    /// 읽은 값 → 상태 머신에 넣는 값. 기준은 `BrightnessActionRunner.topThreshold`(0.9921875)다.
+    nonisolated static let wakeSliderRows: [(read: Double, expected: Double)] = [
+        (1.0, 1.0),                                      // 맨 위
+        (Double(Float(1).nextDown), 1.0),                // Float 끝자리
+        (0.9921875, 1.0),                                // 기준과 같으면 맨 위
+        (Double(Float(0.9921875).nextDown), Double(Float(0.9921875).nextDown)),  // 기준 바로 아래
+        (0.984375, 0.984375),                            // 흔들기 값(1 − 1/64)은 맨 위가 아님
+        (0.0, 0.0),                                      // 맨 아래
+    ]
+
+    @Test("깨어날 때 읽은 슬라이더 값 경계: 기준 이상이면 1.0, 아니면 그대로 (#82)", arguments: wakeSliderRows)
+    func wakeSliderValueBoundaries(row: (read: Double, expected: Double)) {
+        #expect(BrightnessActionRunner.topThreshold == 0.9921875)
+        #expect(EventTranslation.wakeSliderValue(row.read) == row.expected)
+    }
 }
 
 @Suite("엔진 사건이 컨트롤러를 거쳐 가는 길")
