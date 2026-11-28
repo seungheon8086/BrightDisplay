@@ -46,10 +46,10 @@
 | 항목 | 내용 |
 |---|---|
 | 프레임워크 | `/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices` |
-| 선언 | `int DisplayServicesSetBrightnessSmooth(CGDirectDisplayID display, float brightness)`. 반환값 0이 성공이고(실패하면 1000), `brightness`는 슬라이더 위치(0–1)다. **가설**: 디스어셈블리를 읽고 정했고, 호출로 확인하지 않았다. 인자는 이 둘뿐이다(시간·속도·플래그 인자 없음) |
+| 선언 | `int DisplayServicesSetBrightnessSmooth(CGDirectDisplayID display, float delta)`. 반환값 0이 성공이고(실패하면 1000), **인자 float는 지금 값에 더하는 변화량**이다(실측, macOS 27.2.1, 기록 `20261129-050314-smooth`). 목표 값이 아니다. 인자는 이 둘뿐이다(시간·속도·플래그 인자 없음: 디스어셈블). 0과 1에서 어떻게 잘리는지, 음수 변화량이 되는지, 누르고 있기에서 기준이 지금 화면 값인지 앞 목표 값인지는 `ramp-smooth`(변화량 시험)로 본다 |
 | 불러오는 방법 | `dlopen`(RTLD_LAZY \| RTLD_LOCAL) 다음 `dlsym`. 링크하지 않는다 |
 | 쓰는 곳 | Tools/probe `ramp-smooth`(사용자가 실행. #88). 앱과 SystemBridge는 쓰지 않는다 |
-| 확인한 macOS | 27.2.1 (26B131), MacBookPro18,1, 2026-11-29. export 목록과 디스어셈블리만 봤다. 호출 결과는 `ramp-smooth`를 사용자가 실행한 뒤 `brightness-ramp.md` §2.2에 채운다 |
+| 확인한 macOS | 27.2.1 (26B131), MacBookPro18,1, 2026-11-29. 인자 모양은 디스어셈블리, float의 뜻은 1차 시험 로그로 확인했다. 변화량 시험의 결과는 사용자가 `ramp-smooth`를 실행한 뒤 `brightness-ramp.md` §2.2에 채운다 |
 
 찾은 방법
 - export 목록: `dyld_info -exports /System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices`에 `_DisplayServicesSetBrightnessSmooth`가 있다. 같은 목록의 밝기 관련 export 16개는 `CanChangeBrightness`, `CreateBrightnessTable`, `GetBrightness`, `GetBrightnessButtonsEnabled`, `GetBrightnessIncrement`, `GetLinearBrightness`, `GetLinearBrightnessUsableRange`, `HasBrightnessButtons`, `NeedsBrightnessSmoothing`, `RegisterForBrightnessChangeNotifications`, `SetBrightness`, `SetBrightnessButtonsEnabled`, `SetBrightnessSmooth`, `SetBrightnessWithType`, `SetLinearBrightness`, `UnregisterForBrightnessChangeNotifications`(앞에 `_DisplayServices`)이다.
@@ -57,8 +57,17 @@
   - 인자: 둘 다 `w0`(디스플레이 ID)와 `s0`(밝기 float)만 읽는다. `s1`·`w1`·`x1` 등 다른 인자 레지스터는 읽지 않는다.
   - 몸통: 두 함수가 **명령 하나하나 같고 속성 키 문자열만 다르다**. `s0`를 `NSNumber`(float)로 감싸고, `getDSClientQueued`(`com.apple.DisplayServicesClient` 큐에서 `dispatch_sync`로 공유 클라이언트 `sDSClient`를 얻음)로 클라이언트를 얻어, ObjC 메시지 `setProperty:withKey:andDisplay:`를 보낸다. 키는 `…SetBrightness`가 `"DisplayServicesBrightness"`, `…Smooth`가 `"DisplayServicesSetBrightnessSmooth"`다.
   - 반환값: 메시지가 참(BOOL)이면 0, 아니면 1000(`0x3e8`)을 돌려준다. `int` 상태로 보인다. `NSNumber` 만들기에 실패해도 1000이다.
-  - 기다림: 이 두 함수 안에서는 기다리지 않는다. 메시지를 보내고 그 결과를 바로 돌려준다. 다만 `sDSClient`의 `setProperty:withKey:andDisplay:` 안(CoreBrightness 쪽)이 응답을 기다리는지는 읽지 않았다. **그래서 비동기인지는 `ramp-smooth`의 `call_us`로 잰다.**
-  - 램프를 누가 만드는지: 이 함수는 값을 속성으로 넘길 뿐이라, 램프(`smoothing brightness transition`)는 받는 쪽(corebrightnessd)이 키 이름을 보고 만들 것으로 추정한다. 읽어서 확인한 것은 아니다.
+  - 기다림: 이 두 함수 안에서는 기다리지 않고 메시지를 보낸 결과를 바로 돌려준다. `sDSClient` 쪽(CoreBrightness)이 응답을 기다리는지는 읽지 않았다. **1차 시험에서 `Smooth`는 비동기였다**: 호출이 약 0.15ms(중앙값 148µs) 만에 돌아오고, 변화(약 256ms)는 그 뒤에 일어났다.
+  - 램프를 누가 만드는지: 이 함수는 값을 속성으로 넘길 뿐이고, 램프(`smoothing brightness transition`)는 받는 쪽(corebrightnessd)이 만든다. 1차 시험에서 호출 직후 corebrightnessd가 로그를 남겼고 변화는 8ms 간격, 약 256ms, ease-out이었다.
+
+**float가 변화량이라는 근거** (1차 시험, 기록 `20261129-050314-smooth`, 시작 슬라이더 0.5에서 `Smooth(0.5625)`, 2초 뒤 `Smooth(0.5)`):
+
+```
+smoothing brightness transition 0.500000 -> 1.062500    (0.5 + 0.5625)
+smoothing brightness transition 1.000000 -> 1.500000    (1.0 + 0.5)
+```
+
+두 번째 줄의 왼쪽 1.0은 앞 호출로 슬라이더 `Get`이 1.0으로 잘려 읽힌 값과 같다. 오른쪽 수는 호출에 넘긴 값을 그 왼쪽 수에 더한 것이다. 목표 값이었다면 두 줄은 각각 `… -> 0.5625`, `… -> 0.5`였을 것이다.
 - 같이 본 `_DisplayServicesNeedsBrightnessSmoothing(display)`: 같은 클라이언트에 키 `"DisplayServicesNeedsBrightnessSmoothing"`의 값을 묻는 메시지를 보내고(셀렉터는 확인하지 않았다), 답이 `NSNumber`이면 그 값을, 아니면 0을 돌려주는 읽기 함수로 보인다. 쓰지 않는다. 이 디스플레이가 부드러운 전환을 쓰는지 알려 줄 수 있는 후보라 기록만 한다.
 - `_DisplayServicesSetBrightnessWithType(display, float, type)`는 `Type`·`Value`가 든 딕셔너리를 `"DisplayServicesBrightness"` 키로 보낸다. 시간 인자가 아니고 쓰지 않는다.
 - 선언을 뒷받침하는 공개 자료는 찾지 못했다(`…Smooth`를 다룬 글을 못 봤다). 위는 Apple 프레임워크를 읽은 것만으로 정했다.

@@ -52,6 +52,11 @@ struct RampClock {
         Double(Int64(bitPattern: ns &- startNs)) / 1_000_000
     }
 
+    /// 벽시계 시각(1970년부터 마이크로초)을 기록 시작 기준 ms로. 통합 로그의 timestamp를 이 시계에 맞출 때 쓴다.
+    func milliseconds(epochMicroseconds: Int64) -> Double {
+        Double(epochMicroseconds - startEpochMicroseconds) / 1000
+    }
+
     /// `t_ms` 칸 글자. 소수 첫째 자리.
     func tMsText(_ ns: UInt64) -> String {
         String(format: "%.1f", milliseconds(ns))

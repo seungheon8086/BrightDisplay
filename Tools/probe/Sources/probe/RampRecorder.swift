@@ -87,6 +87,8 @@ final class RampRecorder {
         let summaryLines: [String]
         let keyRecords: [RampKeyRecord]
         let keyTapPlacement: String?
+        /// 슬라이더가 바뀐 줄(첫 값 포함). `slider.csv`와 같다.
+        let sliderRows: [RampSliderRow]
     }
 
     let folder: URL
@@ -184,7 +186,7 @@ final class RampRecorder {
         ).lines()
         if let headline { summary.insert(headline, at: 0) }
         RampFiles.write(lines: summary, to: file("summary.txt"), command: command)
-        return Result(summaryLines: summary, keyRecords: keyRecords, keyTapPlacement: placement?.rawValue)
+        return Result(summaryLines: summary, keyRecords: keyRecords, keyTapPlacement: placement?.rawValue, sliderRows: sliderRows)
     }
 
     private func writeRunInfo(level: RampLevelReading, slider: RampSliderReading) {
