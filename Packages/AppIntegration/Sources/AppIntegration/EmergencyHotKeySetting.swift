@@ -46,7 +46,7 @@ struct RecordedKey: Equatable, Sendable {
 
 /// 설정 창 "긴급 해제 단축키" 칸이 보는 값과 동작.
 ///
-/// 앱이 뜰 때 `start()`로 등록하고, 종료 때 `shutDown()`으로 푼다. 설정 창을 닫을 때는 `cancelRecording()`을 부른다.
+/// 앱이 뜰 때 `start()`로 등록하고, 종료 때 `shutDown()`으로 푼다. 설정 창을 닫을 때와 키 창에서 물러날 때는 `cancelRecording()`을 부른다.
 @MainActor
 @Observable
 public final class EmergencyHotKeyModel {
@@ -121,7 +121,7 @@ public final class EmergencyHotKeyModel {
         }
     }
 
-    /// 기다리기를 그만두고 원래 조합으로 다시 등록한다. 녹화 중이 아니면 아무것도 하지 않는다. (설정 창을 닫을 때도 부른다)
+    /// 기다리기를 그만두고 원래 조합으로 다시 등록한다. 녹화 중이 아니면 아무것도 하지 않는다. (설정 창을 닫을 때와 키 창에서 물러날 때도 부른다)
     public func cancelRecording() {
         guard isRecording else { return }
         stopKeyMonitor()

@@ -97,6 +97,13 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         updateSizeLimit()
     }
 
+    /// 설정 창이 키 창에서 물러나면(다른 앱으로 가기, 메뉴 막대 메뉴 열기, 창 밖 클릭) 긴급 해제 단축키 녹화를 취소한다.
+    /// MonitorTool에는 없는 동작이다. 녹화 중에는 긴급 키 등록이 풀려 있어서, 칸을 누른 채 떠나면 긴급 키가 없는 상태가 이어진다(P5).
+    /// 녹화 중이 아니면 아무 일도 없다.
+    func windowDidResignKey(_ notification: Notification) {
+        emergencyHotKey.cancelRecording()
+    }
+
     func windowWillClose(_ notification: Notification) {
         // 색 패널이 열려 있으면 함께 닫는다. 닫힌 창의 설정을 계속 바꾸지 않게 한다.
         CustomColorPicker.shared.close()
