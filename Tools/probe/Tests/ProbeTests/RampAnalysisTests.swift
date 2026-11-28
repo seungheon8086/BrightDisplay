@@ -59,35 +59,56 @@ struct RampAnalysisTests {
         #expect(segment.reachMs[90] == 0)
     }
 
-    @Test("시작 조건: 앞 변화와의 간격이 150ms를 넘어야 한다 (경계 150 이하는 시작이 아니다)")
-    func quietBeforeBoundary() {
-        #expect(analyze(levels([(0, 100), (150, 110)])).segments.isEmpty)
-        #expect(analyze(levels([(0, 100), (150, 110)])).strayChanges == 1)
-        #expect(analyze(levels([(0, 100), (150.1, 110)])).segments.count == 1)
-    }
-
-    @Test("끝 조건: 다음 변화까지 100ms를 넘게 조용해야 끝난다 (100 이하는 이어진다)")
-    func quietAfterBoundary() {
+    @Test("기준 하나: 간격 100ms 이하는 이어지고, 100.1ms부터 새 구간이다")
+    func quietGapBoundary() {
         let continued = analyze(levels([(0, 100), (1000, 110), (1100, 120)]))
         #expect(continued.segments.count == 1)
         #expect(continued.segments[0].changeCount == 2)
         #expect(continued.segments[0].endMs == 1100)
 
-        // 100.1ms 뒤의 변화는 구간 밖. 간격이 150 이하이므로 어느 구간에도 들지 않는다.
-        let ended = analyze(levels([(0, 100), (1000, 110), (1100.1, 120)]))
-        #expect(ended.segments.count == 1)
-        #expect(ended.segments[0].changeCount == 1)
-        #expect(ended.strayChanges == 1)
+        let split = analyze(levels([(0, 100), (1000, 110), (1100.1, 120)]))
+        #expect(split.segments.count == 2)
+        #expect(split.segments[0].changeCount == 1)
+        #expect(split.segments[1].startMs == 1100.1)
     }
 
-    @Test("앞 구간이 끝난 뒤 150ms를 넘게 조용했다가 바뀌면 새 구간이다")
+    @Test("첫 변화는 시작 값과의 간격이 짧아도 늘 새 구간이다")
+    func firstChangeAlwaysOpensSegment() throws {
+        let segment = try #require(analyze(levels([(0, 100), (30, 110)])).segments.first)
+        #expect(segment.startMs == 30)
+        #expect(segment.quietBeforeMs == 30)
+    }
+
+    @Test("앞 간격 120ms 뒤의 31ms 램프도 한 구간으로 잡힌다 (모든 변화가 어느 구간에 든다)")
+    func rampAfterModerateQuiet() {
+        // 첫 램프 뒤 120ms 조용했다가 31ms 간격 램프. 예전 기준(150/100)에서는 이 램프 전체가 구간 밖이었다.
+        var points = levels([(0, 100), (1000, 110), (1031, 120)])
+        points += (0..<8).map { RampLevelPoint(tMs: 1151 + Double($0) * 31, nits: 130 + Double($0) * 10) }
+        let result = analyze(points)
+        #expect(result.segments.count == 2)
+        #expect(result.segments.map(\.changeCount) == [2, 8])
+        #expect(result.segments.map(\.changeCount).reduce(0, +) == points.count - 1)
+        #expect(result.segments[1].startMs == 1151)
+        #expect(result.segments[1].endMs == 1151 + 7 * 31)
+        #expect(result.segments[1].gapMedianMs == 31)
+    }
+
+    @Test("앞 조용함: 첫 구간은 시작 값을 읽은 첫 표본부터, 둘째부터는 앞 구간의 마지막 변화부터")
+    func quietBefore() throws {
+        let result = analyze(levels([(2, 100), (1002, 110), (1010, 120), (1130, 130), (1138, 140)]))
+        #expect(result.segments.count == 2)
+        #expect(result.segments[0].quietBeforeMs == 1000)
+        #expect(result.segments[1].quietBeforeMs == 120)
+    }
+
+    @Test("구간 사이 간격이 길어도 새 구간이고, 긴 멈춤은 앞 조용함으로 드러난다")
     func twoSegments() {
         let result = analyze(levels([(0, 100), (1000, 110), (1008, 120), (1158.1, 130), (1166.1, 140)]))
         #expect(result.segments.count == 2)
         #expect(result.segments[1].startMs == 1158.1)
         #expect(result.segments[1].startNits == 120)
         #expect(result.segments[1].endNits == 140)
-        #expect(result.strayChanges == 0)
+        #expect(abs(result.segments[1].quietBeforeMs - 150.1) < 1e-9)
     }
 
     // MARK: 멈춤
@@ -304,6 +325,8 @@ struct RampAnalysisTests {
             folderPath: "/tmp/x", seconds: 30
         ).lines().joined(separator: "\n")
         #expect(text.contains("### 구간 1"))
+        #expect(text.contains("앞 조용함 1000.0 ms · 시작 1000.0 ms"))
+        #expect(!text.contains("구간에 들지 않은"))
         #expect(text.contains("레벨 100.00 → 200.00 nit · 바뀐 횟수 10"))
         #expect(text.contains("10% 0.0 · 25% 16.0 · 50% 32.0 · 75% 56.0 · 90% 64.0"))
         #expect(text.contains("t=990.0 ms  올림 눌림  10.0 ms"))

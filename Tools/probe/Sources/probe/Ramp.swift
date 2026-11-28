@@ -41,7 +41,8 @@ enum Ramp {
         }
         let log = RampLogStream()
         let logStart = log.start(
-            stdoutURL: folder.appendingPathComponent("log.ndjson"), stderrURL: folder.appendingPathComponent("log-stderr.txt")
+            stdoutURL: folder.appendingPathComponent("log.ndjson"), stderrURL: folder.appendingPathComponent("log-stderr.txt"),
+            stopRequested: { rampStopRequested.load(ordering: .relaxed) }
         )
         if case .failure(let failure) = logStart {
             Output.errorLine("probe: ramp: 통합 로그 없음 — \(failure.reason). 기록은 계속한다")

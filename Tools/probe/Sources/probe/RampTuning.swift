@@ -7,10 +7,8 @@ let rampLevelInterval: DispatchTimeInterval = .milliseconds(4)
 /// 슬라이더 읽기 간격(메인 스레드). 슬라이더는 바로 뛰는 값이라 표시용으로 충분하다.
 let rampSliderInterval: DispatchTimeInterval = .milliseconds(20)
 
-/// 변화 구간이 시작되려면 그 앞에 레벨이 이만큼(ms) 넘게 그대로여야 한다.
-let rampQuietBefore: Double = 150
-/// 레벨이 이만큼(ms) 넘게 그대로면 변화 구간이 끝난다.
-let rampQuietAfter: Double = 100
+/// 레벨이 이만큼(ms) 넘게 그대로였다가 바뀌면 새 구간이 시작되고, 이만큼 넘게 그대로면 구간이 끝난다.
+let rampQuietGap: Double = 100
 /// 구간 안에서 이만큼(ms) 넘게 안 바뀐 곳을 "멈춤"으로 센다.
 let rampPauseThreshold: Double = 50
 /// 구간 시작 전 이 시간(ms) 안의 키 눌림·슬라이더 변화를 그 구간에 붙인다.

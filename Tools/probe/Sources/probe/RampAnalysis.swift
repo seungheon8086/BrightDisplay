@@ -25,8 +25,7 @@ struct RampKeyPoint: Equatable, Sendable {
 
 /// 구간을 나누는 기준(ms). 기본값은 `RampTuning.swift`.
 struct RampThresholds: Equatable, Sendable {
-    var quietBefore = rampQuietBefore
-    var quietAfter = rampQuietAfter
+    var quietGap = rampQuietGap
     var pause = rampPauseThreshold
     var lookback = rampLookback
     var keyDelayLimit = rampKeyDelayLimit
@@ -49,6 +48,8 @@ struct RampSegment: Equatable, Sendable {
 
     let startMs: Double
     let endMs: Double
+    /// 구간 첫 변화와 그 앞 점(앞 변화, 첫 구간이면 시작 값을 읽은 첫 표본)의 간격(ms). 구간 앞의 조용함이다.
+    let quietBeforeMs: Double
     let startNits: Double
     let endNits: Double
     /// 바뀐 횟수(구간의 첫 변화 포함).
@@ -80,8 +81,6 @@ struct RampAnalysis: Equatable, Sendable {
 
     var segments: [RampSegment]
     var keyDelays: [RampKeyDelay]
-    /// 어느 구간에도 들지 않은 변화 수. 앞 변화와의 간격이 `quietAfter`보다 길고 `quietBefore` 이하인 변화가 여기 든다.
-    var strayChanges: Int
 
     /// - levels: 시각순. 첫 점은 시작 값.
     static func analyze(
@@ -90,18 +89,12 @@ struct RampAnalysis: Equatable, Sendable {
     ) -> RampAnalysis {
         let presses = keys.filter(\.isPress)
         var segments: [RampSegment] = []
-        var stray = 0
+        // 첫 변화는 늘 새 구간을 연다. 그 뒤로는 앞 변화와의 간격이 quietGap을 넘을 때만 새 구간이다.
+        // 그래서 모든 변화가 어느 한 구간에 든다.
         var index = 1
         while index < levels.count {
-            // 구간 시작: 앞 변화(첫 변화면 시작 값)와의 간격이 quietBefore를 넘는 변화.
-            guard levels[index].tMs - levels[index - 1].tMs > thresholds.quietBefore else {
-                stray += 1
-                index += 1
-                continue
-            }
-            // 구간 끝: 다음 변화까지 quietAfter를 넘게 조용한 변화(또는 마지막 변화).
             var last = index
-            while last + 1 < levels.count, levels[last + 1].tMs - levels[last].tMs <= thresholds.quietAfter {
+            while last + 1 < levels.count, levels[last + 1].tMs - levels[last].tMs <= thresholds.quietGap {
                 last += 1
             }
             segments.append(makeSegment(
@@ -111,8 +104,7 @@ struct RampAnalysis: Equatable, Sendable {
         }
         return RampAnalysis(
             segments: segments,
-            keyDelays: presses.map { delay(after: $0, levels: levels, limit: thresholds.keyDelayLimit) },
-            strayChanges: stray
+            keyDelays: presses.map { delay(after: $0, levels: levels, limit: thresholds.keyDelayLimit) }
         )
     }
 
@@ -159,7 +151,7 @@ struct RampAnalysis: Equatable, Sendable {
 
         let preceding = presses.last { $0.tMs <= startMs && $0.tMs >= startMs - thresholds.lookback }
         return RampSegment(
-            startMs: startMs, endMs: endMs, startNits: startNits, endNits: endNits,
+            startMs: startMs, endMs: endMs, quietBeforeMs: startMs - levels[first - 1].tMs, startNits: startNits, endNits: endNits,
             changeCount: last - first + 1,
             gapMedianMs: median(gaps), gapMaxMs: gaps.max(),
             pauseCount: pauses.count, longestPauseMs: pauses.max(),

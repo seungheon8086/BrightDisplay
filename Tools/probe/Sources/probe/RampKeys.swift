@@ -91,6 +91,8 @@ final class RampKeyTap: @unchecked Sendable {
     private var port: CFMachPort?
     private var runLoop: CFRunLoop?
     private var running = false
+    /// 탭 스레드가 실행 루프에 소스를 붙였는지. `start()`가 위치를 돌려주기 전에 확인한다.
+    private var attached = false
 
     /// 탭을 만든다. HID 위치를 먼저, 안 되면 세션 위치, 그래도 안 되면 nil(입력 모니터링 권한이 없을 때).
     func start() -> Placement? {
@@ -105,6 +107,7 @@ final class RampKeyTap: @unchecked Sendable {
             lock.withLock {
                 self.port = port
                 running = true
+                attached = false
             }
             let ready = DispatchSemaphore(value: 0)
             let thread = Thread { [self] in
@@ -116,6 +119,8 @@ final class RampKeyTap: @unchecked Sendable {
                 lock.withLock { runLoop = loop }
                 CFRunLoopAddSource(loop, source, .commonModes)
                 if let port = lock.withLock({ self.port }) { CGEvent.tapEnable(tap: port, enable: true) }
+                // 소스를 붙였다고 알린 뒤에 바깥을 깨운다.
+                lock.withLock { attached = true }
                 ready.signal()
                 CFRunLoopRun()
                 CFRunLoopRemoveSource(loop, source, .commonModes)
@@ -124,7 +129,9 @@ final class RampKeyTap: @unchecked Sendable {
             thread.qualityOfService = .userInteractive
             thread.start()
             ready.wait()
-            return placement
+            if lock.withLock({ attached }) { return placement }
+            // 실행 루프 소스를 못 붙였다: 키가 안 잡히므로 이 탭을 정리하고 다음 위치를 시도한다.
+            _ = stop()
         }
         return nil
     }

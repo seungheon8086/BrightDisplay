@@ -16,17 +16,12 @@ struct RampSummary {
         out.append("# probe ramp 요약 (기록 \(Self.ms(seconds * 1000)) ms)")
         out.append("")
         out.append("## 변화 구간 (\(analysis.segments.count)개)")
-        out.append("레벨이 \(Self.ms(rampQuietBefore)) ms 넘게 그대로였다가 바뀐 때부터, 다시 \(Self.ms(rampQuietAfter)) ms 넘게 그대로일 때까지")
+        out.append("레벨이 \(Self.ms(rampQuietGap)) ms 넘게 그대로였다가 바뀐 때부터, 다시 \(Self.ms(rampQuietGap)) ms 넘게 그대로일 때까지")
         if analysis.segments.isEmpty { out.append("없음") }
         for (number, segment) in analysis.segments.enumerated() {
             out.append("")
             out += Self.lines(for: segment, number: number + 1)
         }
-        if analysis.strayChanges > 0 {
-            out.append("")
-            out.append("구간에 들지 않은 변화: \(analysis.strayChanges)회 (앞 변화와의 간격이 \(Self.ms(rampQuietAfter))–\(Self.ms(rampQuietBefore)) ms이거나, 기록 시작 \(Self.ms(rampQuietBefore)) ms 안)")
-        }
-
         out.append("")
         out.append("## 키마다 (눌림 뒤 처음 레벨이 바뀔 때까지, \(Self.ms(rampKeyDelayLimit)) ms 안)")
         if analysis.keyDelays.isEmpty { out.append("눌림 없음") }
@@ -60,7 +55,7 @@ struct RampSummary {
     private static func lines(for segment: RampSegment, number: Int) -> [String] {
         var out: [String] = []
         out.append("### 구간 \(number)")
-        out.append("시작 \(ms(segment.startMs)) ms · 끝 \(ms(segment.endMs)) ms · 걸린 시간 \(ms(segment.durationMs)) ms")
+        out.append("앞 조용함 \(ms(segment.quietBeforeMs)) ms · 시작 \(ms(segment.startMs)) ms · 끝 \(ms(segment.endMs)) ms · 걸린 시간 \(ms(segment.durationMs)) ms")
         out.append("레벨 \(nits(segment.startNits)) → \(nits(segment.endNits)) nit · 바뀐 횟수 \(segment.changeCount)")
         out.append("변화 사이 간격: 중앙값 \(opt(segment.gapMedianMs)) ms · 최대 \(opt(segment.gapMaxMs)) ms")
         out.append("멈춤(\(ms(rampPauseThreshold)) ms 넘게 안 바뀐 곳): \(segment.pauseCount)번 · 가장 긴 멈춤 \(opt(segment.longestPauseMs)) ms")
