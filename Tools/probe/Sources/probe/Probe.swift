@@ -9,6 +9,7 @@ import AppKit
 ///     swift run probe osd show --filled 8 --total 16   (기본 OSD를 띄움. 사용자가 직접 실행. #63)
 ///     swift run probe ramp [초]                        (밝기 변화 시간순 기록. 기본 30, 5–120. 읽기만 하지만 키 탭과 log stream을 쓰므로 사용자가 직접 실행. #88)
 ///     swift run probe ramp-suite [--app <앱 경로>]     (밝기 키를 합성해 6가지를 자동으로 재고 앱을 끄고 켬. 손쉬운 사용 권한 필요. 사용자가 직접 실행. #88)
+///     swift run probe ramp-smooth                      (macOS 슬라이더를 직접 써서 밝기를 바꿈. 앱을 끄고 사용자가 직접 실행. #88)
 @main
 struct Probe {
     @MainActor
@@ -41,10 +42,18 @@ struct Probe {
                 Output.errorLine("probe: \(failure.message)")
                 exit(64)
             }
+        case let a where a.first == "ramp-smooth":
+            switch RampSmoothArguments.parse(Array(a.dropFirst())) {
+            case .success(let parsed):
+                exit(rampSmooth(parsed))
+            case .failure(let failure):
+                Output.errorLine("probe: \(failure.message)")
+                exit(64)
+            }
         case let a where a.first == "osd":
             exit(OSDCommand.run(Array(a.dropFirst())))
         default:
-            Output.errorLine("사용법: probe snapshot | probe watch [--cbd-ms 밀리초] > 파일.csv | probe ramp [초] | probe ramp-suite [--app 앱 경로] | probe osd methods | probe osd show ...")
+            Output.errorLine("사용법: probe snapshot | probe watch [--cbd-ms 밀리초] > 파일.csv | probe ramp [초] | probe ramp-suite [--app 앱 경로] | probe ramp-smooth | probe osd methods | probe osd show ...")
             exit(64)
         }
     }
@@ -74,5 +83,14 @@ struct Probe {
         app.setActivationPolicy(.prohibited)
         app.finishLaunching()
         return RampSuite.run(arguments)
+    }
+
+    /// `ramp`와 같이 NSApplication을 만들어 둔다(Dock 아이콘 없음). 런 루프는 `RampSmooth.run` 안에서 돈다.
+    @MainActor
+    private static func rampSmooth(_ arguments: RampSmoothArguments) -> Int32 {
+        let app = NSApplication.shared
+        app.setActivationPolicy(.prohibited)
+        app.finishLaunching()
+        return RampSmooth.run(arguments)
     }
 }

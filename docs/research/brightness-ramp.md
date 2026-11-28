@@ -2,7 +2,7 @@
 
 - 작성: 2026-11-28 · Issue [#88](https://github.com/seungheon8086/AlwaysBrightDisplay/issues/88) (1단계: 재기)
 - 확인 환경: 도구는 macOS 27.2.1 (26B131), MacBook Pro 16" 2021 (M1 Pro)에서 쓰도록 만들었다. **결과는 아직 없다.** 아래 §6 표는 비어 있다.
-- 쓰는 API: 비공개 `DisplayServicesGetBrightness`(`docs/research/private-apis.md`에 기록, 슬라이더 읽기), 공개 IOKit(IORegistry 읽기), 공개 CoreGraphics 이벤트 탭(듣기 전용), `/usr/bin/log stream`
+- 쓰는 API: 비공개 `DisplayServicesGetBrightness`(`docs/research/private-apis.md`에 기록, 슬라이더 읽기), `ramp-smooth`만 `DisplayServicesSetBrightness`·`…SetBrightnessSmooth`(슬라이더 쓰기), 공개 IOKit(IORegistry 읽기), 공개 CoreGraphics 이벤트 탭(듣기 전용), `/usr/bin/log stream`
 
 ## 1. 목적
 
@@ -69,6 +69,57 @@ swift run probe ramp-suite [--app <앱 경로>]
 
 - **합성 키라서 사람 손과 다를 수 있다.** 눌림·뗌·반복 시각은 도구가 정한 값이고, `brightness-keys.md` §5.3에서 잰 값(첫 반복 약 500ms, 그다음 약 33ms)을 흉내 낸 것이다. 사람이 누를 때와 시각이 다를 수 있고, 몇 ms 어긋나기도 한다(보낸 시각은 `script.csv`).
 - 합성 사건은 HID 위치로 보낸다. 앱의 키 가로채기(세션 위치 탭)가 이 사건을 사람 키와 똑같이 다루는지는 이 도구로 확인한 적이 없다. 5·6의 앱 켠 결과는 `script.csv`와 `keys.csv`의 개수를 같이 보고 읽는다.
+
+### 2.2 `ramp-smooth`
+
+```
+cd Tools/probe
+swift run probe ramp-smooth      # 인자 없음
+```
+
+**macOS 슬라이더를 직접 써서 화면 밝기를 바꾼다.** 앱을 끄고 사용자가 직접 실행한다. 목적은 측정 결과 1(앱이 0–100%에서 쓰는 `DisplayServicesSetBrightness`는 램프 없이 바로 바뀌고, macOS 키 경로에서만 corebrightnessd `smoothing brightness transition a -> b` 로그와 8ms 간격 약 265ms ease-out 램프가 보였다)에서, 같은 프레임워크의 `DisplayServicesSetBrightnessSmooth`가 그 부드러운 전환을 부르는지 보는 것이다(2026-11-29 사용자 결정).
+
+- 쓰는 함수는 `DisplayServicesSetBrightness`(`Set`)와 `DisplayServicesSetBrightnessSmooth`(`Smooth`) 둘뿐이다. 둘 다 `dlopen`/`dlsym`으로 불러온다. 선언과 찾은 방법은 `private-apis.md`. 인자는 (디스플레이, float) 둘뿐이라서 시간 인자를 바꿔 보는 시험(계획의 4번)은 없다. 레지스트리·감마는 건드리지 않는다. 슬라이더에 쓰는 값은 0–1의 k/16 칸뿐이다.
+- **앱을 꺼야 하는 이유**: 앱이 켜져 있으면 슬라이더 값을 읽어 부스트를 걸고 슬라이더 변화에 반응한다. 시험이 슬라이더를 직접 움직이면 앱이 끼어들어 `Set`/`Smooth`의 순수한 효과를 가릴 수 있고, 앱의 상태도 흔들린다. 앱(`io.github.seungheon8086.AlwaysBrightDisplay`)이 켜져 있으면 **아무것도 쓰기 전에** "앱을 끄고 실행하세요"로 끝난다(종료 코드 1).
+- 시작 전에 자동 밝기(`corebrightnessdiag`의 `AutoBrightness.CBAutoBrightnessEnabled`, 읽기만)를 읽어 켜짐·꺼짐·알 수 없음을 알린다. 켜져 있으면 주변광에 따라 슬라이더 값이 바뀔 수 있다고 주의를 낸다(시험을 막지는 않는다).
+- 시작 슬라이더를 읽지 못하거나 0–1 밖이면 되돌릴 값을 모르므로 아무것도 쓰지 않고 끝낸다(코드 1). 시험 동안 화면이 꺼지지 않게 화면 꺼짐 방지를 잡는다(`ramp-suite`와 같다).
+- **되돌림**: 순서가 끝나고 2초 뒤와 Ctrl-C 때, `Set`으로 **시작 슬라이더 값**(가장 가까운 칸이 아니라 읽은 값 그대로)을 쓰고, 1초 뒤 슬라이더를 읽어 ±1e-3 안인지 확인해 터미널과 `summary.txt`에 적는다(`되돌림 확인됨`/`다름`/`확인 못 함`). 확인되지 않으면 종료 코드 1이다. Ctrl-C가 와도 되돌림과 확인은 끝까지 한다.
+
+기록 하나가 `ramp` 기록 하나이고 폴더 하나다(`<yyyyMMdd-HHmmss>-smooth/`). 기록을 시작하고 1초 뒤에 시작한다. 동작 사이는 2초 쉰다(앞 동작의 마지막 호출부터).
+
+| # | 이름 | 내용 |
+|---|---|---|
+| 0 | 준비 | `Set` 8/16, 3초 기다림. 이 구간(t_ms 0–4000)은 분석에서 뺀다 |
+| 1 | smooth-single | `Smooth` 9/16 → 8/16 → 9/16 → 8/16, 각각 한 번, 호출 사이 2초 |
+| 2 | smooth-hold | 키 누르고 있기 흉내: 0ms에 9/16, 500ms에 10/16, 그 뒤 33ms마다 11…15/16(모두 `Smooth`, 7번) → 2초 → 같은 방식으로 15/16에서 8/16까지(14…8/16, 7번) |
+| 3 | set-single | 비교용 `Set` 9/16 → 8/16 (바로 바뀜을 다시 확인) |
+| 끝 | 되돌림 | `Set`으로 시작 값 |
+
+기록 시간은 순서 길이에 2초(되돌림 뒤 꼬리)를 더해 올림한 24초다. 호출 시각은 기록 시작 기준으로 메인 스레드에서 맞추며 몇 ms 어긋날 수 있다(실제 시각은 `calls.csv`).
+
+파일: `ramp`와 같은 파일에 `calls.csv`가 더해진다. `summary.txt` 맨 위에 "smooth 시험, 1단계 선언: …" 한 줄이 있고, 맨 아래에 호출 통계·분석에서 뺄 구간·되돌림 확인이 붙는다.
+
+`calls.csv`: `t_ms,wall,function,value,status,call_us,label`
+- `t_ms`·`wall`: 함수를 부르기 직전의 시각.
+- `function`: `DisplayServicesSetBrightness` 또는 `DisplayServicesSetBrightnessSmooth`. `value`: 쓴 슬라이더 값(0–1). `status`: 반환값(0이 성공).
+- `call_us`: 함수가 **돌아오기까지 걸린 시간**(마이크로초). **`Smooth`가 바로 돌아오는지(비동기), 램프가 도는 내내 붙잡는지(약 265ms면 붙잡음)가 앱에 넣을 수 있는지를 가르므로** 꼭 잰다.
+- `label`: `prepare`, `smooth-single`, `smooth-hold-up`, `smooth-hold-down`, `set-single`, `restore`.
+
+읽는 법: `levels.csv`의 4ms 레벨 기록에서 호출 시각 뒤에 레벨이 한 번에 뛰는지(`Set`) 8ms마다 나눠 움직이는지(키 경로와 같은 램프)를 보고, `log.ndjson`에 `smoothing brightness transition`이 호출 직후에 나오는지 본다.
+
+한계:
+- 호출 시각은 메인 스레드의 런 루프에서 맞춘다. `Smooth`가 호출 안에서 오래 걸리면 다음 호출(`smooth-hold`의 33ms 간격)이 밀리고, 슬라이더 읽기 타이머(메인)도 같이 밀린다. 밀림은 `calls.csv`의 `t_ms`와 `call_us`로 드러난다.
+- DisplayServices를 메인 스레드에서만 부른다(다른 스레드에서 불러도 되는지 몰라서). 앱에서 부르는 스레드와 다를 수 있다.
+- `smooth-hold`는 키를 누르고 있는 것을 흉내 낸 호출 간격이다. 실제 키 경로가 `Smooth`와 같은 함수를 부르는지는 이 시험으로 알 수 없다.
+
+결과(사용자가 실행한 뒤 채운다):
+
+| 동작 | 기록 폴더 | 램프가 보이는가 | `call_us`(중앙값·최대) | 메모 |
+|---|---|---|---|---|
+| 1 smooth-single | | | | |
+| 2 smooth-hold | | | | |
+| 3 set-single | | | | |
+| 되돌림 확인 | | | | |
 
 ## 3. 기록 파일
 
