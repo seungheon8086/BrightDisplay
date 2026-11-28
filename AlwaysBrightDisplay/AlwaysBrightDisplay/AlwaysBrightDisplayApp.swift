@@ -9,10 +9,11 @@ struct AlwaysBrightDisplayApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     private let controller = AppModel.shared.controller
+    private let emergencyHotKey = AppModel.shared.emergencyHotKey
 
     var body: some Scene {
         MenuBarExtra {
-            MenuView(controller: controller)
+            MenuView(controller: controller, emergencyHotKey: emergencyHotKey)
         } label: {
             MenuBarIcon(controller: controller)
         }

@@ -60,6 +60,37 @@ enum MenuTexts {
 
     static let openLoginItems = "로그인 항목 열기…"
 
+    // MARK: 긴급 해제 단축키 (FR-8, #90)
+
+    /// 설정 창 "긴급 해제 단축키" 칸 아래 한 줄.
+    /// MonitorTool의 문구를 그대로 가져왔다. 이 앱의 다른 문구는 "~습니다"체인데 이 줄들만 "~요"체다. 말투는 화면을 보고 정한다.
+    static func emergencyHotKeyProblem(_ problem: EmergencyHotKeyProblem) -> String {
+        switch problem {
+        case .missingModifier: "⌘·⌃·⌥ 중 하나 이상을 다른 키와 함께 눌러 주세요."
+        case .changeFailed(let combo): "\(combo.displayText)는 다른 앱이 쓰고 있어서 바꾸지 못했어요. 다른 조합을 눌러 주세요."
+        case .usingDefaultInstead(let saved): "\(saved.displayText)는 다른 앱이 쓰고 있어서 \(HotKeyCombo.emergencyDefault.displayText)를 쓰고 있어요."
+        case .notRegistered: "단축키를 등록하지 못했어요. 메뉴의 긴급 해제 버튼은 쓸 수 있어요."
+        }
+    }
+
+    static let emergencyHotKeyTitle = "긴급 해제 단축키"
+    static let emergencyHotKeyRecording = "새 단축키를 누르세요"
+    static let emergencyHotKeyCancelHint = "Esc : 취소"
+    static var emergencyHotKeyReset: String { "기본값(\(HotKeyCombo.emergencyDefault.displayText))으로" }
+    static let emergencyHotKeyNote = "다른 앱을 쓰는 중에도 이 조합을 누르면 원래 밝기로 돌아갑니다."
+    static let emergencyHotKeyAccessibilityLabel = "긴급 해제 단축키"
+    static let emergencyHotKeyAccessibilityHint = "눌러서 새 단축키를 입력합니다"
+
+    /// 메뉴 "긴급 해제" 단추 오른쪽에 흐리게 보이는 조합. 등록된 키가 없으면 "단축키 없음"
+    static func emergencyHotKeyShortcut(_ active: HotKeyCombo?) -> String {
+        active?.displayText ?? "단축키 없음"
+    }
+
+    /// 메뉴 "긴급 해제" 단추의 도움말
+    static func emergencyReleaseHelp(_ active: HotKeyCombo?) -> String {
+        "원래 밝기로 바로 돌아갑니다 (\(active?.displayText ?? "단축키 없음"))"
+    }
+
     /// 설정 창 "시작할 때 밝기" 드롭다운의 항목 이름 (FR-8, #84)
     static func startBrightness(_ choice: StartBrightness) -> String {
         switch choice {

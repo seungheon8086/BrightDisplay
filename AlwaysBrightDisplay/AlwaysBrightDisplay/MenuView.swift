@@ -7,6 +7,8 @@ import SwiftUI
 /// 밝기 %는 숫자로 보이지 않는다.
 struct MenuView: View {
     let controller: BrightnessController
+    /// 긴급 해제 단추 오른쪽에 지금 등록된 단축키를 보이려고 든다(#90).
+    let emergencyHotKey: EmergencyHotKeyModel
 
     /// 이 메뉴가 들어 있는 창(`MenuBarExtra`의 창). 설정 창·색 패널이 키 창이 되는 것을 "메뉴를 열었다"로 오해하지 않으려고 안다.
     @State private var hostWindow: NSWindow?
@@ -46,8 +48,21 @@ struct MenuView: View {
 
             keySection
 
-            Button("긴급 해제") { controller.emergencyRelease() }
-                .help("원래 밝기로 바로 돌아갑니다 (⌃⌥⌘B)")
+            // 단축키는 보여 주기만 한다. `.keyboardShortcut`을 쓰면 메뉴가 열려 있을 때만 듣는 앱 안 단축키가 되어 버린다.
+            // 진짜 전역 단축키는 `EmergencyHotKeyModel`이 등록한다.
+            Button { controller.emergencyRelease() } label: {
+                HStack {
+                    Text("긴급 해제")
+                    Spacer(minLength: 8)
+                    Text(MenuTexts.emergencyHotKeyShortcut(emergencyHotKey.activeCombo))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                // 단추가 내용 폭으로 줄지 않게 메뉴 폭을 채운다. 그래야 조합이 오른쪽 끝에 붙는다.
+                .frame(maxWidth: .infinity)
+                .contentShape(Rectangle())
+            }
+            .help(MenuTexts.emergencyReleaseHelp(emergencyHotKey.activeCombo))
 
             Divider()
 

@@ -8,7 +8,8 @@ import SystemBridge
 /// 앱을 이루는 실제 부품을 만들고 잇는 곳. 앱 타깃은 이것과 `BrightnessController`만 본다. (R6 C1)
 ///
 /// 실제 부품: `DisplayServicesSlider`, `DirectEngineDriver`, `BrightnessKeyTap`, `CoreBrightnessStatusReader`, `TimerScheduler`,
-/// 파일 설정, UserDefaults 크래시 표식·직전 밝기 위치, 화면 밝기 여유값 읽기(`BuiltInScreenHeadroom`), `EmergencyHotKey`, 시스템 알림, SIGTERM·SIGINT.
+/// 파일 설정, UserDefaults 크래시 표식·직전 밝기 위치, 화면 밝기 여유값 읽기(`BuiltInScreenHeadroom`),
+/// 긴급 키(`EmergencyHotKey`를 `EmergencyHotKeyModel`이 감싼다, #90), 시스템 알림, SIGTERM·SIGINT.
 /// 비공개 API는 SystemBridge 안에서만 부른다(P3). 여기서는 SystemBridge의 공개 타입만 쓴다.
 @MainActor
 public final class AppModel {
@@ -18,7 +19,8 @@ public final class AppModel {
     /// 설정 창 "시작" 상자의 "로그인 시 자동 실행". 컨트롤러와 따로 둔다(#84).
     public let loginItem = LoginItemModel(item: SMAppLoginItem())
 
-    private let hotKey = EmergencyHotKey()
+    /// 설정 창 "긴급 해제 단축키"와 메뉴의 단축키 표시. 실제 키 등록(`EmergencyHotKey`)은 이 모델이 한다(#90).
+    public let emergencyHotKey: EmergencyHotKeyModel
     private let systemEvents: any SystemEventSource = WorkspaceEventSource()
     /// Space·앞 앱 바뀜 기록(#77). 컨트롤러 동작에는 들어가지 않는다.
     private let contextEvents: any ContextEventSource = WorkspaceContextSource()
@@ -51,7 +53,7 @@ public final class AppModel {
         )
         blackBox = recorder
 
-        controller = BrightnessController(
+        let controller = BrightnessController(
             slider: slider,
             sliderUnavailableReason: unavailable,
             engineFactory: { settings in
@@ -71,6 +73,15 @@ public final class AppModel {
             blackBox: recorder,
             lastPosition: UserDefaultsLastPositionStore(),
             screenHeadroom: BuiltInScreenHeadroom()
+        )
+        self.controller = controller
+
+        // 저장된 조합은 컨트롤러가 설정 파일에서 읽어 둔 값이다. 등록은 `start()`에서 한다.
+        emergencyHotKey = EmergencyHotKeyModel(
+            registrar: EmergencyHotKey(),
+            combo: controller.settings.emergencyHotKey,
+            save: { [weak controller] in controller?.setEmergencyHotKey($0) },
+            onPress: { [weak controller] in controller?.emergencyRelease() }
         )
     }
 
@@ -100,12 +111,7 @@ public final class AppModel {
         // 로그인 항목은 상태만 읽는다. 앱이 스스로 등록하지 않는다(#84).
         loginItem.start()
 
-        let status = hotKey.register { [weak controller] in controller?.emergencyRelease() }
-        if status != noErr {
-            AppLog.controller.error("긴급 키 ⌃⌥⌘B를 등록하지 못함: OSStatus \(status, privacy: .public). 메뉴의 긴급 해제 버튼은 쓸 수 있다")
-        } else {
-            AppLog.controller.info("긴급 키 ⌃⌥⌘B 등록")
-        }
+        emergencyHotKey.start()
     }
 
     // MARK: - 종료 (Q12-2)
@@ -120,7 +126,7 @@ public final class AppModel {
         let call = TerminationCall()
         systemEvents.stop()
         contextEvents.stop()
-        controller.shutDown(cleanup: { [hotKey] in hotKey.unregister() }) {
+        controller.shutDown(cleanup: { [emergencyHotKey] in emergencyHotKey.shutDown() }) {
             if call.isInsideDelegateCall {
                 call.finishedInline = true
             } else {
