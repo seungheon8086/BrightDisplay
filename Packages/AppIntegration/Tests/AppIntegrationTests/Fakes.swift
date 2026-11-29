@@ -61,6 +61,8 @@ final class FakeEngine: BoostEngineDriver {
         case probe
         case apply(Double)
         case reset
+        /// 보통 끄기(#N)
+        case release
         case restore
     }
 
@@ -104,9 +106,20 @@ final class FakeEngine: BoostEngineDriver {
         if let applyError { throw applyError }
     }
 
+    /// `reset()`·`release()` 안에서 부른다(엔진이 슬라이더를 흔드는 것을 흉내 낼 때)
+    var onReset: (@MainActor () -> Void)?
+    var onRelease: (@MainActor () -> Void)?
+
     func reset() {
         calls.append(.reset)
         log?.add("engine.reset")
+        onReset?()
+    }
+
+    func release() {
+        calls.append(.release)
+        log?.add("engine.release")
+        onRelease?()
     }
 
     func restoreSystemValues() {

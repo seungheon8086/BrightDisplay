@@ -109,6 +109,10 @@ final class BrightnessActionRunner {
                 // 기다리는 apply가 있으면 취소한다. 엔진 reset은 늘 부른다(P5).
                 cancelPending()
                 engine.reset()
+            case .releaseBoost:
+                // 보통 끄기(#N). 기다리는 apply는 취소하고, 엔진이 곡선으로 내려오게 한다.
+                cancelPending()
+                engine.release()
             case .showOSD(let position):
                 AppLog.runner.info("OSD 표시: 위치 \(position, privacy: .public)")
                 osd.show(OSDBar(position: position))
@@ -124,12 +128,16 @@ final class BrightnessActionRunner {
     /// 이유: 엔진의 reset은 슬라이더를 살짝 흔들어 macOS가 자기 값을 다시 쓰게 하는데, 흔들 때 그 순간의 슬라이더 위치를
     /// 기억했다가 0.5초 뒤 그 위치로 되돌린다. `reset()`을 먼저 부르면 1.0을 기억해, 우리가 쓴 x를 0.5초 뒤 1.0으로 되돌린다.
     /// x를 먼저 쓰면 흔들기는 x 둘레에서 일어난다. 사용자가 Control Center로 슬라이더를 내린 것과 같은 경로라 엔진이 이미 다룬다.
+    ///
+    /// `[releaseBoost, setSystemBrightness(x)]` 짝도 같이 뒤집는다(#N). 슬라이더를 x로 먼저 쓰면 `release()`가
+    /// "슬라이더가 내려감"을 보고 곡선을 쓰지 않고 바로 손을 뗀다. macOS가 x로 가는 자기 램프를 쓰고 있기 때문이다.
+    /// 거꾸로 `release()`를 먼저 부르면 엔진이 100%로 내려오는 첫 단계를 쓴 뒤 슬라이더가 움직여, 두 램프가 잠깐 겹친다.
     /// 상태 머신(BrightnessCore)이 정한 순서를 앱이 뒤집는 곳은 여기 하나뿐이다.
     static func reordered(_ actions: [BrightnessAction]) -> [BrightnessAction] {
         var result = actions
         var index = 0
         while index + 1 < result.count {
-            if case .resetBoost = result[index], case .setSystemBrightness = result[index + 1] {
+            if Self.isBoostExit(result[index]), case .setSystemBrightness = result[index + 1] {
                 result.swapAt(index, index + 1)
                 index += 2
             } else {
@@ -137,6 +145,14 @@ final class BrightnessActionRunner {
             }
         }
         return result
+    }
+
+    /// 부스트를 끝내는 할 일(`resetBoost`, `releaseBoost`)
+    private static func isBoostExit(_ action: BrightnessAction) -> Bool {
+        switch action {
+        case .resetBoost, .releaseBoost: true
+        default: false
+        }
     }
 
     // MARK: - 슬라이더

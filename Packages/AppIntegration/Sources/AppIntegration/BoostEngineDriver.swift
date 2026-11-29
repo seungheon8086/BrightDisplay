@@ -9,6 +9,8 @@ public protocol BoostEngineDriver: AnyObject {
     func probe() async -> EngineAvailability
     func apply(targetNits: Double) throws(BoostEngineError)
     func reset()
+    /// 보통 끄기(`BoostEngine.release()`, #N). 사용자가 키·메뉴로 부스트에서 100% 이하로 갈 때만 부른다.
+    func release()
     /// 비정상 종료 뒤 다음 실행에서 macOS 값을 되살린다(`DirectEngine.restoreSystemValues`).
     func restoreSystemValues()
     var onEvent: (@MainActor (DirectEngineEvent) -> Void)? { get set }
@@ -37,6 +39,7 @@ public final class DirectEngineDriver: BoostEngineDriver {
     public func probe() async -> EngineAvailability { await engine.probe() }
     public func apply(targetNits: Double) throws(BoostEngineError) { try engine.apply(targetNits: targetNits) }
     public func reset() { engine.reset() }
+    public func release() { engine.release() }
     public func restoreSystemValues() { engine.restoreSystemValues() }
 }
 
