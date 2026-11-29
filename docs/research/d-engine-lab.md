@@ -279,6 +279,7 @@ direct-lab(§2)과 같은 표다: 0 `quit`·EOF·도움말, 1 시작 실패(기�
 - 이유: BoostEngines를 더 고치면 macOS가 작은 변화에 레벨을 다시 쓰는지 다시 시험해야 하고, C1 범위(앱 연결)를 넘는다.
 - 확인: 화면 확인 6번에서 끌 때 깜빡임이 거슬리는지 본다. 거슬리면 C2 이후에 흔들기 폭(1/64 → 더 작게)이나 단계 시간을 다시 정한다.
 - 앱은 부스트 → 1.0 아래로 갈 때 `[resetBoost, setSystemBrightness(x)]`의 순서를 바꿔 `setSystemBrightness(x)`를 먼저 부른다(`BrightnessActionRunner.reordered`). 엔진의 흔들기가 reset을 부를 때의 슬라이더 위치(1.0)를 기억해 0.5초 뒤 되돌리기 때문이다(§6, `DirectEngine.startWiggle`). 그러면 흔들기가 x 둘레에서 일어난다.
+- → #N에서 보통 끄기(키·메뉴로 부스트에서 100% 이하)는 `release()`로 바뀌었다(흔들지 않고 곡선으로 macOS 100% 값까지 내려온다). 비상 경로(긴급 해제, 오류, 앱 종료, 크래시 다음 실행, HDR 물러남)는 그대로 흔든다.
 
 ### 8.2 첫 apply 0.3초 지연은 미리 데워 줄인다 (§7.3-1, Q6)
 엔진은 `probe()`가 읽은 `DisplayBrightnessCap`을 3초 동안 쓴다(`DirectEngine.maxCapAge`). 앱은 부스트할 것 같은 때 `probe()`를 다시 부른다: 시작, 넘긴 키나 메뉴 슬라이더가 1.0에 닿을 때, 메뉴를 열 때, 깨어날 때. 부스트 중에는 부르지 않고, 1초 안에 다시 부르지 않는다. 대기 중 주기 타이머는 없다(NFR-6).

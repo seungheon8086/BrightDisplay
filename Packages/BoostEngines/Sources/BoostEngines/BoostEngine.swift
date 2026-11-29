@@ -70,4 +70,7 @@ public protocol BoostEngine {
     func apply(targetNits: Double) throws(BoostEngineError)
     /// 원래 밝기로 바로 돌아간다. 어떤 상태에서 불러도 안전하고 던지지 않는다 (P5).
     func reset()
+    /// 사용자가 부스트를 보통으로 끌 때. macOS 100% 값까지 곡선으로 내려오고, 확인되면 흔들지 않는다.
+    /// 확인이 안 되면 `reset()`과 같은 되돌리기를 한다. 던지지 않는다. (#N)
+    func release()
 }

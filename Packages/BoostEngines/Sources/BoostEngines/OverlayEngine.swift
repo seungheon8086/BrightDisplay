@@ -117,6 +117,11 @@ public final class OverlayEngine: BoostEngine {
         framesSkipped = 0
     }
 
+    /// 보통 끄기. 오버레이는 곡선으로 내릴 것이 없어 `reset()`과 같다(#N, Q13).
+    public func release() {
+        reset()
+    }
+
     /// 화면 갱신 신호를 받았을 때. 일정(`RedrawSchedule`)이 허락하면 마지막 내용을 다시 그린다.
     /// 꺼져 있으면 아무것도 하지 않는다. 다시 그리기 실패는 건너뛰고 세며, 오류로 끄지 않는다.
     private func refresh() {
