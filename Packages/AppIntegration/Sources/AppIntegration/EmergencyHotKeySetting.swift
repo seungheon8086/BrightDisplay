@@ -35,12 +35,11 @@ public enum EmergencyHotKeyProblem: Equatable, Sendable {
 }
 
 /// 녹화할 때 받은 키 입력. `NSEvent`를 값으로 옮겨 테스트에서 만들 수 있게 한다.
+/// 입력한 글자는 담지 않는다. 키 이름은 키 번호로 만든다(`HotKeyCombo.init(keyCode:carbonModifiers:)`).
 struct RecordedKey: Equatable, Sendable {
     var keyCode: UInt32
     /// Carbon 수정키 값(`HotKeyCombo.carbonModifiers(from:)`로 바꾼 것)
     var carbonModifiers: UInt32
-    /// 수정키를 뺀 입력 글자
-    var characters: String
     var isRepeat: Bool
 }
 
@@ -112,7 +111,6 @@ public final class EmergencyHotKeyModel {
             let key = RecordedKey(
                 keyCode: UInt32(event.keyCode),
                 carbonModifiers: HotKeyCombo.carbonModifiers(from: event.modifierFlags),
-                characters: event.charactersIgnoringModifiers ?? "",
                 isRepeat: event.isARepeat
             )
             // 키 입력은 메인 스레드에서 들어온다. 그 사실을 컴파일러에게 알려 주고 처리한다.
@@ -144,7 +142,7 @@ public final class EmergencyHotKeyModel {
             cancelRecording()
             return true
         }
-        let newCombo = HotKeyCombo(keyCode: key.keyCode, carbonModifiers: key.carbonModifiers, characters: key.characters)
+        let newCombo = HotKeyCombo(keyCode: key.keyCode, carbonModifiers: key.carbonModifiers)
         guard newCombo.hasRequiredModifier else {
             problem = .missingModifier
             return true

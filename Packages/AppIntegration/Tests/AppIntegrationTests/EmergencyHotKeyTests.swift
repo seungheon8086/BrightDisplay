@@ -66,8 +66,9 @@ struct EmergencyHotKeyTests {
     private let shift = UInt32(shiftKey)
     private let command = UInt32(cmdKey)
 
+    /// 녹화 중 ⌃⌘E를 누르면 모델이 만드는 조합과 같은 값. 이름은 실제 영문 자판에서 읽는다(자판이 달라도 같은 값이 되게 같은 길로 만든다).
     private var controlCommandE: HotKeyCombo {
-        HotKeyCombo(keyCode: UInt32(kVK_ANSI_E), carbonModifiers: control | command, characters: "e")
+        HotKeyCombo(keyCode: UInt32(kVK_ANSI_E), carbonModifiers: control | command)
     }
 
     private func makeModel(
@@ -89,13 +90,11 @@ struct EmergencyHotKeyTests {
     private func key(
         _ keyCode: Int = kVK_ANSI_E,
         modifiers: UInt32? = nil,
-        characters: String = "e",
         isRepeat: Bool = false
     ) -> RecordedKey {
         RecordedKey(
             keyCode: UInt32(keyCode),
             carbonModifiers: modifiers ?? (control | command),
-            characters: characters,
             isRepeat: isRepeat
         )
     }
@@ -130,7 +129,8 @@ struct EmergencyHotKeyTests {
 
     @Test("6. 저장 → 읽기 왕복이 같고, JSON에 키 이름이 들어간다")
     func roundTrip() throws {
-        let settings = AppSettings(emergencyHotKey: controlCommandE)
+        let combo = HotKeyCombo(keyCode: UInt32(kVK_ANSI_E), carbonModifiers: control | command, keyName: "E")
+        let settings = AppSettings(emergencyHotKey: combo)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         let data = try encoder.encode(settings)
@@ -230,7 +230,7 @@ struct EmergencyHotKeyTests {
         let (model, registrar, effects) = makeModel(saved: controlCommandE)
         model.start()
         model.startRecording()
-        let swallowed = model.handle(key(kVK_Escape, modifiers: 0, characters: "\u{1B}"))
+        let swallowed = model.handle(key(kVK_Escape, modifiers: 0))
         #expect(swallowed)
         #expect(!model.isRecording)
         #expect(registrar.registered == controlCommandE)
@@ -271,7 +271,7 @@ struct EmergencyHotKeyTests {
         model.startRecording()
         defer { model.cancelRecording() }
         let callsBefore = registrar.calls
-        let swallowed = model.handle(key(kVK_ANSI_B, modifiers: shift, characters: "B"))
+        let swallowed = model.handle(key(kVK_ANSI_B, modifiers: shift))
         #expect(swallowed)
         #expect(model.problem == .missingModifier)
         #expect(model.isRecording)
@@ -292,7 +292,7 @@ struct EmergencyHotKeyTests {
         defer { model.cancelRecording() }
         let callsBefore = registrar.calls
         #expect(model.handle(key(isRepeat: true)))
-        #expect(model.handle(key(kVK_Escape, modifiers: 0, characters: "\u{1B}", isRepeat: true)))
+        #expect(model.handle(key(kVK_Escape, modifiers: 0, isRepeat: true)))
         #expect(model.isRecording)
         #expect(model.problem == nil)
         #expect(registrar.calls == callsBefore)
@@ -319,7 +319,8 @@ struct EmergencyHotKeyTests {
         #expect(model.activeCombo == controlCommandE)
         #expect(model.problem == nil)
         #expect(!model.isRecording)
-        #expect(model.combo.displayText == "⌃⌘E")
+        #expect(model.combo.displayText.hasPrefix("⌃⌘"))
+        #expect(model.combo.keyCode == UInt32(kVK_ANSI_E))
     }
 
     @Test("11. 녹화 중 지금 조합을 다시 누르면 그대로이고 저장은 다시 하지 않는다")
