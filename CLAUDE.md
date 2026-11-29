@@ -74,7 +74,7 @@ AlwaysBrightDisplay는 MacBook Pro 16" (2021, M1 Pro) 내장 XDR 디스플레이
 - 패키지 테스트: 각 패키지 폴더에서 `swift test`. 테스트는 Swift Testing으로 쓴다.
 - 측정 앱: Xcode에서 `Tools/meter-ios/BrightMeter.xcodeproj`를 열어 iPhone에 설치한다. 시뮬레이터에는 카메라가 없다.
 - B 시제품: `Packages/BoostEngines`에서 `swift run overlay-lab`. 화면을 바꾸므로 사용자가 직접 실행한다.
-- D 시험: `Packages/BoostEngines`에서 `swift run direct-lab --stage N`. 화면을 바꾸므로 사용자가 직접 실행한다.
+- D 시험: `Packages/BoostEngines`에서 `swift run direct-lab --stage N`. 화면을 바꾸므로 사용자가 직접 실행한다. `swift run direct-lab release-check`는 확인 1(엔진이 macOS 값을 써 둔 상태가 흔들기 뒤와 같은지)을 자동으로 진행·판정한다. 화면을 바꾸므로 사용자가 직접 실행한다.
 - D 엔진 실측: `Packages/BoostEngines`에서 `swift run direct-engine-lab --native-max <nit>`. 화면을 바꾸므로 사용자가 직접 실행한다.
 - 밝기 키 시험: `Packages/BoostEngines`에서 `swift run key-lab [--swallow up|down|all]`. 손쉬운 사용 권한이 필요하고 키 입력을 바꿀 수 있으므로 사용자가 직접 실행한다.
 - OSD 조사: `Tools/probe`에서 `swift run probe osd methods`(읽기만). `swift run probe osd show --filled N --total M`은 화면에 OSD를 띄우므로 사용자가 직접 실행한다.

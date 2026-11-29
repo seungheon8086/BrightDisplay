@@ -16,6 +16,8 @@ final class FakeFramebuffer: FramebufferAccess {
     var applyWrites = true
     /// nil이 아니면 `IORegistryEntrySetCFProperty`를 부르기 전에 막힌 것처럼 이 오류를 던진다(쓰기 기록도 남기지 않는다).
     var throwBeforeCall: FramebufferError?
+    /// true이면 실제 프레임버퍼처럼 쓴 값을 16.16 고정소수 눈금으로 반올림해 저장한다(release-check 테스트).
+    var storesFixedPoint = false
 
     init(level: Double, cap: Double) {
         self.level = level
@@ -31,7 +33,13 @@ final class FakeFramebuffer: FramebufferAccess {
         writes.append((key, nits))
         if let status = rejectStatus { throw .writeRejected(key, status: status) }
         guard applyWrites else { return }
-        if key == .level { level = nits } else { cap = nits }
+        let stored = storesFixedPoint ? Self.fixedPoint(nits) : nits
+        if key == .level { level = stored } else { cap = stored }
+    }
+
+    /// 실제 프레임버퍼가 저장하는 값: nit × 65536을 가장 가까운 정수로(`FixedPoint1616`과 같은 규칙)
+    nonisolated static func fixedPoint(_ nits: Double) -> Double {
+        FixedPoint1616.nits(fromRaw: FixedPoint1616.raw(fromNits: nits) ?? 0)
     }
 }
 
@@ -45,6 +53,8 @@ final class FakeSlider: SliderAccess {
     /// `setSmoothly` 호출. 엔진은 부르지 않아야 한다. (#91)
     private(set) var smoothSets: [Float] = []
     var onSet: ((Float) -> Void)?
+    /// `setSmoothly` 뒤에 부른다. release-check 테스트가 "macOS가 슬라이더를 따라 값을 다시 씀"을 흉내 낸다.
+    var onSmoothSet: ((Float) -> Void)?
 
     init(_ value: Float) {
         self.value = value
@@ -66,6 +76,7 @@ final class FakeSlider: SliderAccess {
     func setSmoothly(_ target: Float) throws(SliderError) -> SliderWriteMode {
         smoothSets.append(target)
         value = target
+        onSmoothSet?(target)
         return .smooth
     }
 }
