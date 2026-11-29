@@ -303,4 +303,66 @@ struct DirectRampEngineTests {
         h.system.advance(.milliseconds(300))
         #expect(h.system.pendingWork == 0)
     }
+
+    @Test("불일치 스냅숏 하나로는 apply를 여러 번 불러도 한 번만 센다. 옛 램프는 그대로 끝나고, 서로 다른 스냅숏 3번째에 끈다 (D2 ①, #95)")
+    func mismatchCountedOncePerSnapshot() async throws {
+        let h = DirectHarness()
+        try await start(h, 1000)
+        h.system.advance(.milliseconds(40))
+        h.cbdHeadroom = 1.3  // NSScreen 1.2와 1%를 넘게 다르다
+        h.push()  // 램프 중이라 값만 갱신한다
+
+        // 누르고 있기: 같은 스냅숏으로 서로 다른 목표를 5번
+        for target in [900.0, 800, 700, 600, 550] {
+            try h.engine.apply(targetNits: target)
+            h.system.advance(.milliseconds(33))
+        }
+        #expect(!turnedOffOrOverwritten(h.events), "스냅숏 하나는 1번이다")
+        #expect(h.system.source.isRunning)
+
+        h.system.advance(.milliseconds(300))
+        #expect(levelWrites(h).count == 32, "옛 램프(목표 1000)가 다시 시작 없이 그대로 끝났다")
+        #expect(h.framebuffer.level == 1200)
+        #expect(h.system.pendingWork == 0)
+        expectInvariants(h)
+
+        // 서로 다른 스냅숏으로는 센다: 위의 apply가 1번, 이 둘이 2·3번째
+        h.system.advance(.milliseconds(250))
+        h.push()
+        #expect(!turnedOffOrOverwritten(h.events))
+        h.system.advance(.milliseconds(250))
+        h.push()
+        #expect(h.events.last == .turnedOff(.headroomMismatch))
+    }
+
+    @Test("불일치 뒤 일치하는 스냅숏이 오면 셈이 처음부터다")
+    func matchResetsCount() async throws {
+        let h = DirectHarness()
+        h.cbdHeadroom = 1.3
+        _ = await h.engine.probe()
+        try h.engine.apply(targetNits: 1000)
+        h.push()  // 불일치 1번째
+        h.system.advance(.milliseconds(250))
+        h.push()  // 2번째
+        #expect(h.framebuffer.writes.isEmpty)
+
+        h.cbdHeadroom = 1.2
+        h.system.advance(.milliseconds(250))
+        h.push()  // 일치: 셈이 0으로 돌아가고 램프가 시작한다
+        h.system.advance(.milliseconds(300))
+        #expect(h.framebuffer.level == 1200)
+
+        // 다시 불일치. 셈이 0이 아니었다면 apply의 1번째에서 이미 3번째라 꺼진다.
+        h.cbdHeadroom = 1.3
+        h.system.advance(.milliseconds(250))
+        h.push()  // 목표 그대로라 쓸 것이 없고 세지 않는다
+        try h.engine.apply(targetNits: 750)  // 불일치 1번째
+        #expect(!turnedOffOrOverwritten(h.events))
+        h.system.advance(.milliseconds(250))
+        h.push()  // 2번째
+        #expect(!turnedOffOrOverwritten(h.events))
+        h.system.advance(.milliseconds(250))
+        h.push()  // 3번째
+        #expect(h.events.last == .turnedOff(.headroomMismatch))
+    }
 }

@@ -13,7 +13,9 @@ import SystemBridge
 /// - 램프 중에 `apply`로 목표가 바뀌면 지금 램프를 버리고, 마지막으로 쓴 레벨에서 새 목표로 처음부터 다시 시작한다(#95).
 ///   macOS `…Smooth`가 호출마다 지금 밝기에서 램프를 다시 시작하는 것과 같다. 누르고 있어도 멈춤 없는 한 구간이 된다.
 /// - 쓰기가 필요할 때마다 NSScreen headroom을 CoreBrightness headroom과 비교한다. 1%를 넘게 다르면 그번 쓰기를 미루고,
-///   3번 연속이면 끈다(D2 ①). CoreBrightness 값이 없거나 2초보다 오래됐으면 NSScreen 값만 쓴다.
+///   3번 연속이면 끈다(D2 ①). 불일치는 스냅숏마다 한 번만 센다. 같은 스냅숏으로 여러 번 판단해도(키를 누르고 있어
+///   `apply`가 잇따라 불릴 때) 1번이다. 3번은 서로 다른 스냅숏 3번이다(#95).
+///   CoreBrightness 값이 없거나 2초보다 오래됐으면 NSScreen 값만 쓴다.
 ///
 /// ## 지켜보기 (Q4, Q5, D5)
 /// - 주기 읽기 스냅숏(SystemBridge)으로 레벨·cap을 보고, 마지막으로 쓴 값과 다르면 macOS가 덮어쓴 것으로 본다.
@@ -91,6 +93,8 @@ public final class DirectEngine: BoostEngine {
     private var hdrPolicy: any HDRResponsePolicy
     private var backedOffForHDR = false
     private var headroomMismatches = 0
+    /// 마지막으로 불일치를 센 스냅숏의 `takenAt`. 같은 스냅숏은 두 번 세지 않는다.
+    private var lastMismatchSnapshotAt: ContinuousClock.Instant?
     private var overwrite: (seenAt: ContinuousClock.Instant, level: Double?, cap: Double?)?
     private var reapplyTimes: [ContinuousClock.Instant] = []
     private var lastOSCapLimited: Double?
@@ -232,6 +236,7 @@ public final class DirectEngine: BoostEngine {
         written = nil
         backedOffForHDR = false
         headroomMismatches = 0
+        lastMismatchSnapshotAt = nil
         overwrite = nil
         reapplyTimes = []
         lastOSCapLimited = nil
@@ -454,8 +459,12 @@ public final class DirectEngine: BoostEngine {
         }
         guard abs(screen - cbd.value) / cbd.value > Self.headroomTolerance else {
             headroomMismatches = 0
+            lastMismatchSnapshotAt = nil
             return true
         }
+        // 같은 스냅숏으로 다시 판단하면 세지 않고 이번 쓰기만 미룬다.
+        guard lastMismatchSnapshotAt != snapshot.takenAt else { return false }
+        lastMismatchSnapshotAt = snapshot.takenAt
         headroomMismatches += 1
         Self.logger.notice("headroom 불일치 \(self.headroomMismatches, privacy: .public)번째: NSScreen \(screen, privacy: .public), CoreBrightness \(cbd.value, privacy: .public)")
         if headroomMismatches >= Self.headroomMismatchLimit { turnOff(.headroomMismatch) }
