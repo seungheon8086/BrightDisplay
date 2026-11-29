@@ -163,7 +163,7 @@ struct DirectApplyRejectionTests {
 @MainActor
 @Suite("D 엔진 쓰기")
 struct DirectWriteTests {
-    @Test("1000nit: cap을 먼저 1200으로 쓰고 레벨을 8단계로 1200까지 올린다 (Q1, Q2)")
+    @Test("1000nit: cap을 먼저 1200으로 쓰고 레벨을 32단계로 1200까지 올린다 (Q1, Q2)")
     func fullBoost() async throws {
         let h = DirectHarness()
         try await h.boost(1000)
@@ -235,8 +235,10 @@ struct DirectWriteTests {
         _ = await h.engine.probe()
         try h.engine.apply(targetNits: 1000)
         h.push()
+        h.system.advance(.milliseconds(250))  // 실제 스냅숏은 250ms 간격이라 `takenAt`이 서로 다르다(스냅숏마다 한 번만 센다, #95)
         h.push()
         #expect(h.framebuffer.writes.isEmpty)
+        h.system.advance(.milliseconds(250))
         h.push()
         #expect(h.events == [.turnedOff(.headroomMismatch)])
         #expect(!h.system.source.isRunning)
@@ -603,13 +605,5 @@ struct HDRPolicyTests {
         _ = policy.update(hdrVisible: true, at: t0)
         #expect(policy.update(hdrVisible: false, at: t0) == .stay)
         #expect(policy.update(hdrVisible: false, at: t0) == .resume)
-    }
-
-    @Test("램프 단계는 같은 간격이고 마지막은 정확히 목표다")
-    func rampLevels() {
-        let levels = DirectEngine.rampLevels(from: 600, to: 1200)
-        #expect(levels.count == 8)
-        #expect(levels.first == 675)
-        #expect(levels.last == 1200)
     }
 }

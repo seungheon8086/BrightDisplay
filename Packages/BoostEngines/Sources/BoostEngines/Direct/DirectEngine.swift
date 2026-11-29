@@ -8,9 +8,14 @@ import SystemBridge
 /// - cap = min(1200, `DisplayBrightnessCap`). 쓸 레벨이 cap보다 크면 레벨을 cap으로 낮춘다(D3 ①, P2).
 ///
 /// ## 쓰기 (Q2)
-/// - 켤 때와 다시 적용할 때 cap을 한 번 쓰고, 레벨은 몇 단계 램프로 움직인다. 단계마다 다시 읽고, 다르면 reset하고 끈다.
+/// - 켤 때와 다시 적용할 때 cap을 한 번 쓰고, 레벨은 macOS 키와 비슷한 곡선의 램프(8ms × 32단계)로 움직인다.
+///   단계마다 다시 읽고, 다르면 reset하고 끈다.
+/// - 램프 중에 `apply`로 목표가 바뀌면 지금 램프를 버리고, 마지막으로 쓴 레벨에서 새 목표로 처음부터 다시 시작한다(#95).
+///   macOS `…Smooth`가 호출마다 지금 밝기에서 램프를 다시 시작하는 것과 같다. 누르고 있어도 멈춤 없는 한 구간이 된다.
 /// - 쓰기가 필요할 때마다 NSScreen headroom을 CoreBrightness headroom과 비교한다. 1%를 넘게 다르면 그번 쓰기를 미루고,
-///   3번 연속이면 끈다(D2 ①). CoreBrightness 값이 없거나 2초보다 오래됐으면 NSScreen 값만 쓴다.
+///   3번 연속이면 끈다(D2 ①). 불일치는 스냅숏마다 한 번만 센다. 같은 스냅숏으로 여러 번 판단해도(키를 누르고 있어
+///   `apply`가 잇따라 불릴 때) 1번이다. 3번은 서로 다른 스냅숏 3번이다(#95).
+///   CoreBrightness 값이 없거나 2초보다 오래됐으면 NSScreen 값만 쓴다.
 ///
 /// ## 지켜보기 (Q4, Q5, D5)
 /// - 주기 읽기 스냅숏(SystemBridge)으로 레벨·cap을 보고, 마지막으로 쓴 값과 다르면 macOS가 덮어쓴 것으로 본다.
@@ -44,12 +49,13 @@ public final class DirectEngine: BoostEngine {
     nonisolated static let reapplyWindow: Duration = .seconds(60)
     nonisolated static let reapplyLimit = 3
     nonisolated static let relationTolerance: Double = 0.01
+    /// 램프 단계 수와 단계 간격. 8ms × 32 = 256ms는 macOS 밝기 키·`DisplayServicesSetBrightnessSmooth`의 실측(8ms 간격, 약 256–264ms)이다.
+    /// 근거: `suite-20261129-180419`, `docs/research/brightness-ramp.md` §8. 곡선 표는 `DirectRampCurve`.
+    nonisolated static let rampSteps = 32
+    nonisolated static let rampStepInterval: Duration = .milliseconds(8)
 
     // MARK: Claude가 정한 내부 값
 
-    /// 램프 단계 수와 단계 간격(8단계 × 약 31ms ≈ 0.25초, macOS 자체 램프와 비슷하게)
-    nonisolated static let rampSteps = 8
-    nonisolated static let rampStepInterval: Duration = .microseconds(31_250)
     /// 다시 읽은 값이 쓴 값과 이만큼(nit)보다 다르면 다른 것으로 본다(direct-lab과 같다)
     nonisolated static let toleranceNits: Double = 1
     /// 처음 켤 때 probe()에서 읽은 `DisplayBrightnessCap`을 이만큼까지는 쓴다
@@ -87,6 +93,8 @@ public final class DirectEngine: BoostEngine {
     private var hdrPolicy: any HDRResponsePolicy
     private var backedOffForHDR = false
     private var headroomMismatches = 0
+    /// 마지막으로 불일치를 센 스냅숏의 `takenAt`. 같은 스냅숏은 두 번 세지 않는다.
+    private var lastMismatchSnapshotAt: ContinuousClock.Instant?
     private var overwrite: (seenAt: ContinuousClock.Instant, level: Double?, cap: Double?)?
     private var reapplyTimes: [ContinuousClock.Instant] = []
     private var lastOSCapLimited: Double?
@@ -98,10 +106,19 @@ public final class DirectEngine: BoostEngine {
     private var wiggle: Wiggle?
 
     private struct Ramp {
+        /// 아직 쓰지 않은 단계
         var levels: [Double]
         /// 레벨을 다 쓴 뒤 쓸 cap(cap을 낮출 때만)
         var capAfter: Double?
         var finalCap: Double
+        /// 램프가 도는 동안 실제로 쓰여 있는 cap. 엔진이 쓴 값이고, nil이면 macOS 값이라 모른다.
+        /// `written`은 램프 앞 값이라 램프 중에는 이것으로 판단해야 한다(#95).
+        var capInPlace: Double?
+        /// 마지막으로 쓴 레벨(아직 안 썼으면 시작 레벨)
+        var lastLevel: Double
+        /// 시작 시각과 쓴 단계 수. 단계 i(1부터)는 시작 + (i−1) × 간격에 쓴다(쓰기 시간이 쌓여 늘어지지 않게).
+        let startedAt: ContinuousClock.Instant
+        var stepsDone = 0
         var work: (any ScheduledWork)?
     }
 
@@ -196,13 +213,16 @@ public final class DirectEngine: BoostEngine {
             }
         }
 
+        let previousTarget = target
         target = targetNits
         if snapshots == nil {
             let source = system.makeSnapshotSource(framebuffer: hardware.framebuffer, slider: hardware.slider)
             snapshots = source
             source.start(mode: .boosting) { [weak self] snapshot in self?.handle(snapshot) }
         }
-        reconcile()
+        // 램프 중 새 목표: 다음 스냅숏(250ms)을 기다리지 않고 바로 다시 시작한다. 같은 목표면 지금 램프를 그대로 둔다.
+        let changedDuringRamp = ramp != nil && previousTarget.map { Self.differs($0, targetNits) } == true
+        reconcile(restartingRamp: changedDuringRamp)
     }
 
     /// 원래 밝기로 돌아간다. 어떤 상태에서 불러도 안전하고 던지지 않는다(P5).
@@ -216,6 +236,7 @@ public final class DirectEngine: BoostEngine {
         written = nil
         backedOffForHDR = false
         headroomMismatches = 0
+        lastMismatchSnapshotAt = nil
         overwrite = nil
         reapplyTimes = []
         lastOSCapLimited = nil
@@ -321,8 +342,11 @@ public final class DirectEngine: BoostEngine {
     // MARK: - 쓰기
 
     /// 지금 값으로 쓸 레벨·cap을 계산하고, 쓴 값과 다르면 램프를 시작한다. 쓸 수 없는 조건이면 다음 스냅숏을 기다린다.
-    private func reconcile() {
-        guard let target, let hardware, let snapshot = latest, wiggle == nil, ramp == nil, !backedOffForHDR, overwrite == nil else {
+    ///
+    /// `restartingRamp`는 램프 중에 `apply`가 새 목표를 줬을 때만 true다. 이때는 새 램프를 쓸 수 있다고 확인한 뒤에만
+    /// 지금 램프를 버린다. 쓸 수 없는 조건이면 지금 램프가 그대로 끝나고, 새 목표는 그 뒤 스냅숏이 맞춘다.
+    private func reconcile(restartingRamp: Bool = false) {
+        guard let target, let hardware, let snapshot = latest, wiggle == nil, restartingRamp || ramp == nil, !backedOffForHDR, overwrite == nil else {
             return
         }
         let now = snapshot.takenAt
@@ -341,7 +365,10 @@ public final class DirectEngine: BoostEngine {
             lastOSCapLimited = nil
         }
 
-        if let written, !Self.differs(written.level, level), written.cap <= cap + Self.toleranceNits {
+        // 지금 쓰여 있는 값. 램프 중이면 램프가 마지막으로 쓴 값이다(`written`은 램프 앞 값).
+        let inPlace: (level: Double, cap: Double?)? =
+            ramp.map { ($0.lastLevel, $0.capInPlace) } ?? written.map { ($0.level, $0.cap) }
+        if !restartingRamp, let inPlace, let inPlaceCap = inPlace.cap, !Self.differs(inPlace.level, level), inPlaceCap <= cap + Self.toleranceNits {
             return  // 그대로
         }
         guard headroomAgrees(headroom, snapshot, now: now) else { return }
@@ -350,35 +377,57 @@ public final class DirectEngine: BoostEngine {
             turnOff(.readbackMismatch(key: FramebufferKey.level.rawValue, wrote: level, read: nil))
             return
         }
+        // 여기부터는 쓰기뿐이다(실패하면 turnOff가 램프를 취소한다). 지금 램프가 있으면 먼저 버린다.
+        if restartingRamp { ramp?.work?.cancel() }
+
         var capAfter: Double?
+        var capInPlace = inPlace?.cap
         let finalCap: Double
-        if let written, written.cap <= cap + Self.toleranceNits {
-            finalCap = written.cap  // cap은 그대로, 레벨만
+        if let inPlaceCap = capInPlace, inPlaceCap <= cap + Self.toleranceNits, inPlaceCap + Self.toleranceNits >= level {
+            finalCap = inPlaceCap  // cap은 그대로, 레벨만. 단 쓰여 있는 cap이 새 레벨보다 낮으면 올려야 한다(레벨 ≤ cap)
         } else if startLevel <= cap {
             guard write(.cap, cap) else { return }  // cap 먼저, 그다음 레벨(R4 가설 1)
             finalCap = cap
+            capInPlace = cap
         } else {
             capAfter = cap  // cap을 지금 레벨 아래로 낮출 때: 레벨을 먼저 내린다
             finalCap = cap
         }
-        ramp = Ramp(levels: Self.rampLevels(from: startLevel, to: level), capAfter: capAfter, finalCap: finalCap)
-        stepRamp()
+        ramp = Ramp(
+            levels: Self.rampLevels(from: startLevel, to: level), capAfter: capAfter, finalCap: finalCap,
+            capInPlace: capInPlace, lastLevel: startLevel, startedAt: system.now()
+        )
+        if ramp?.levels.isEmpty == true { finishRamp() } else { stepRamp() }  // 첫 단계는 바로 쓴다
+    }
+
+    /// 다음 단계를 예약한다. 단계 i(1부터)는 시작 + (i−1) × 간격에 쓴다. 늦었으면 바로 쓴다.
+    private func scheduleNextStep() {
+        guard var current = ramp else { return }
+        let due = current.startedAt + Self.rampStepInterval * current.stepsDone
+        let delay = max(Duration.zero, due - system.now())
+        current.work = system.schedule(after: delay) { [weak self] in self?.stepRamp() }
+        ramp = current
     }
 
     private func stepRamp() {
-        guard var current = ramp else { return }
+        guard var current = ramp, !current.levels.isEmpty else { return }
         let level = current.levels.removeFirst()
         guard write(.level, level) else { return }
-        guard current.levels.isEmpty else {
-            current.work = system.schedule(after: Self.rampStepInterval) { [weak self] in self?.stepRamp() }
-            ramp = current
-            return
-        }
+        current.lastLevel = level
+        current.stepsDone += 1
+        current.work = nil
+        ramp = current
+        if current.levels.isEmpty { finishRamp() } else { scheduleNextStep() }
+    }
+
+    /// 레벨을 다 썼다. cap을 낮출 때는 이제 cap을 쓰고, 쓴 값을 기억한다.
+    private func finishRamp() {
+        guard let current = ramp else { return }
         ramp = nil
         if let capAfter = current.capAfter {
             guard write(.cap, capAfter) else { return }
         }
-        written = (level, current.finalCap)
+        written = (current.lastLevel, current.finalCap)
     }
 
     /// 쓰고 다시 읽는다. 실패하거나 다르면 끄고 false
@@ -410,8 +459,12 @@ public final class DirectEngine: BoostEngine {
         }
         guard abs(screen - cbd.value) / cbd.value > Self.headroomTolerance else {
             headroomMismatches = 0
+            lastMismatchSnapshotAt = nil
             return true
         }
+        // 같은 스냅숏으로 다시 판단하면 세지 않고 이번 쓰기만 미룬다.
+        guard lastMismatchSnapshotAt != snapshot.takenAt else { return false }
+        lastMismatchSnapshotAt = snapshot.takenAt
         headroomMismatches += 1
         Self.logger.notice("headroom 불일치 \(self.headroomMismatches, privacy: .public)번째: NSScreen \(screen, privacy: .public), CoreBrightness \(cbd.value, privacy: .public)")
         if headroomMismatches >= Self.headroomMismatchLimit { turnOff(.headroomMismatch) }
@@ -527,11 +580,9 @@ public final class DirectEngine: BoostEngine {
         return abs(read - expected) > toleranceNits
     }
 
-    /// 시작 값에서 목표까지 같은 간격 `rampSteps`단계. 마지막은 정확히 목표다.
+    /// 시작 값에서 목표까지 `rampSteps`단계. 모양은 `DirectRampCurve`(오름·내림 표). 마지막은 정확히 목표이고, 시작 = 목표면 비어 있다.
     nonisolated static func rampLevels(from start: Double, to end: Double) -> [Double] {
-        (1...rampSteps).map { step in
-            step == rampSteps ? end : start + (end - start) * Double(step) / Double(rampSteps)
-        }
+        DirectRampCurve.levels(from: start, to: end, steps: rampSteps)
     }
 
     private static func name(of error: FramebufferError) -> String {
