@@ -11,7 +11,7 @@ struct DisplayServicesSource: Source {
     private static let getBrightnessSymbol = "DisplayServicesGetBrightness"
 
     /// int DisplayServicesGetBrightness(CGDirectDisplayID display, float *brightness). 0이면 성공.
-    private typealias GetBrightness = @convention(c) (CGDirectDisplayID, UnsafeMutablePointer<Float>) -> Int32
+    typealias GetBrightness = @convention(c) (CGDirectDisplayID, UnsafeMutablePointer<Float>) -> Int32
 
     private let getBrightness: Result<GetBrightness, ProbeFailure>
 
@@ -42,7 +42,8 @@ struct DisplayServicesSource: Source {
         return SourceReading(columns: [column], values: [column: .real(Double(brightness))])
     }
 
-    private static func load() -> Result<GetBrightness, ProbeFailure> {
+    /// `probe ramp`도 같은 방법으로 불러 쓴다.
+    static func load() -> Result<GetBrightness, ProbeFailure> {
         guard let handle = dlopen(frameworkPath, RTLD_LAZY | RTLD_LOCAL) else {
             return .failure(ProbeFailure("프레임워크를 불러올 수 없음 (\(lastDlError()))"))
         }
