@@ -18,21 +18,27 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     }
 
     /// 처음 열 때 만든다(static let은 처음 쓸 때 만들어진다).
-    static let shared = SettingsWindowController(controller: AppModel.shared.controller, loginItem: AppModel.shared.loginItem)
+    static let shared = SettingsWindowController(
+        controller: AppModel.shared.controller,
+        loginItem: AppModel.shared.loginItem,
+        emergencyHotKey: AppModel.shared.emergencyHotKey
+    )
 
     private let window: NSWindow
     private let tabs: SettingsTabViewController
     /// 탭 내용의 최대 높이. 창이 있는 화면에 맞춰 `updateSizeLimit()`이 정한다.
     private let sizeLimit: SettingsSizeLimit
     private var screenObserver: (any NSObjectProtocol)?
+    /// 설정 창을 닫을 때 녹화 중이던 긴급 해제 단축키를 취소하려고 든다.
+    private let emergencyHotKey: EmergencyHotKeyModel
 
-    private init(controller: BrightnessController, loginItem: LoginItemModel) {
+    private init(controller: BrightnessController, loginItem: LoginItemModel, emergencyHotKey: EmergencyHotKeyModel) {
         // super.init 전에는 self의 속성을 읽을 수 없어서, 지역 상수로 먼저 만들고 나중에 넣는다.
         let limit = SettingsSizeLimit()
         let tabs = SettingsTabViewController()
         tabs.tabStyle = .toolbar
         tabs.addTabViewItem(SettingsWindowController.tab(title: "일반", symbol: "gearshape", limit: limit,
-                                                         content: GeneralSettingsView(controller: controller, loginItem: loginItem)))
+                                                         content: GeneralSettingsView(controller: controller, loginItem: loginItem, emergencyHotKey: emergencyHotKey)))
         tabs.addTabViewItem(SettingsWindowController.tab(title: "OSD 모양", symbol: "paintpalette", limit: limit,
                                                          content: OSDLookSettingsView(controller: controller)))
         tabs.addTabViewItem(SettingsWindowController.tab(title: "OSD 표시", symbol: "sun.max", limit: limit,
@@ -46,6 +52,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         self.tabs = tabs
         self.window = window
         self.sizeLimit = limit
+        self.emergencyHotKey = emergencyHotKey
         super.init()
 
         window.delegate = self
@@ -90,9 +97,18 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         updateSizeLimit()
     }
 
+    /// 설정 창이 키 창에서 물러나면(다른 앱으로 가기, 메뉴 막대 메뉴 열기, 창 밖 클릭) 긴급 해제 단축키 녹화를 취소한다.
+    /// MonitorTool에는 없는 동작이다. 녹화 중에는 긴급 키 등록이 풀려 있어서, 칸을 누른 채 떠나면 긴급 키가 없는 상태가 이어진다(P5).
+    /// 녹화 중이 아니면 아무 일도 없다.
+    func windowDidResignKey(_ notification: Notification) {
+        emergencyHotKey.cancelRecording()
+    }
+
     func windowWillClose(_ notification: Notification) {
         // 색 패널이 열려 있으면 함께 닫는다. 닫힌 창의 설정을 계속 바꾸지 않게 한다.
         CustomColorPicker.shared.close()
+        // 새 긴급 해제 단축키를 기다리던 중이면 취소하고 원래 단축키를 다시 등록한다. 탭을 바꿀 때는 취소하지 않는다.
+        emergencyHotKey.cancelRecording()
     }
 
     private static func tab<Content: View>(title: String, symbol: String, limit: SettingsSizeLimit, content: Content) -> NSTabViewItem {

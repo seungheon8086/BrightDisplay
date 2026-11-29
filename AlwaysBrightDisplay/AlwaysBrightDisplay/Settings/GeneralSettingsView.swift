@@ -6,17 +6,20 @@ import SwiftUI
 /// 아래의 "시작" 상자에는 시작할 때 밝기와 로그인 시 자동 실행이 있다(#84). 시작할 때 밝기는 컨트롤러의 `setStartBrightness`가 저장한다.
 /// 그 아래 "HDR" 상자에는 HDR 표시 범위가 있다(#84). `setHDRIndicator`가 저장하고 바로 적용한다.
 /// 로그인 시 자동 실행의 켜짐 여부는 시스템 값을 `LoginItemModel`이 읽어 온다.
+/// 맨 아래 "긴급 해제" 상자에는 긴급 해제 단축키를 녹화하는 칸이 있다(#90). 등록과 저장은 `EmergencyHotKeyModel`이 한다.
 struct GeneralSettingsView: View {
     let controller: BrightnessController
     let loginItem: LoginItemModel
+    let emergencyHotKey: EmergencyHotKeyModel
 
     @State private var nitsText: String
     @State private var nitsIsNotANumber = false
     @FocusState private var nitsIsFocused: Bool
 
-    init(controller: BrightnessController, loginItem: LoginItemModel) {
+    init(controller: BrightnessController, loginItem: LoginItemModel, emergencyHotKey: EmergencyHotKeyModel) {
         self.controller = controller
         self.loginItem = loginItem
+        self.emergencyHotKey = emergencyHotKey
         _nitsText = State(initialValue: Self.format(controller.settings.nativeMaxNits))
     }
 
@@ -103,6 +106,16 @@ struct GeneralSettingsView: View {
                 }
             }
             SettingsNote(text: MenuTexts.hdrIndicatorNote)
+
+            SettingsSectionTitle(title: "긴급 해제")
+                .padding(.top, 8)
+            SettingsBox(spacing: 0, padding: 0) {
+                SettingsRow(title: MenuTexts.emergencyHotKeyTitle) {
+                    EmergencyHotKeyRecorder(model: emergencyHotKey)
+                }
+                EmergencyHotKeyHint(model: emergencyHotKey)
+            }
+            SettingsNote(text: MenuTexts.emergencyHotKeyNote)
         }
         .padding(EdgeInsets(top: 20, leading: 24, bottom: 24, trailing: 24))
         .frame(width: SettingsLayout.width, alignment: .leading)

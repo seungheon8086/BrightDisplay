@@ -1,4 +1,5 @@
 import Foundation
+import SystemBridge
 
 /// 앱을 열 때의 밝기 (FR-8, #84). 설정 창 "시작할 때 밝기".
 ///
@@ -36,6 +37,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var startBrightness: StartBrightness
     /// HDR 화면 표시 범위 (FR-6, #84)
     public var hdrIndicator: HDRIndicatorScope
+    /// 긴급 해제 단축키 (FR-8, #90). 기본 ⌃⌥⌘B. 끌 수는 없고 조합만 바꾼다. ⌃·⌥·⌘ 중 하나 이상이 들어 있어야 한다.
+    public var emergencyHotKey: HotKeyCombo
 
     public static let defaultNativeMaxNits: Double = 500
 
@@ -44,13 +47,15 @@ public struct AppSettings: Codable, Equatable, Sendable {
         followsSystemAutoBrightness: Bool = false,
         osd: OSDAppearance = OSDAppearance(),
         startBrightness: StartBrightness = .current,
-        hdrIndicator: HDRIndicatorScope = .whileBoosting
+        hdrIndicator: HDRIndicatorScope = .whileBoosting,
+        emergencyHotKey: HotKeyCombo = .emergencyDefault
     ) {
         self.nativeMaxNits = nativeMaxNits
         self.followsSystemAutoBrightness = followsSystemAutoBrightness
         self.osd = osd
         self.startBrightness = startBrightness
         self.hdrIndicator = hdrIndicator
+        self.emergencyHotKey = emergencyHotKey
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -59,6 +64,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         case osd
         case startBrightness
         case hdrIndicator
+        case emergencyHotKey
     }
 
     public init(from decoder: any Decoder) throws {
@@ -72,6 +78,13 @@ public struct AppSettings: Codable, Equatable, Sendable {
         startBrightness = (try? container.decodeIfPresent(StartBrightness.self, forKey: .startBrightness)) ?? .current
         // 같은 규칙. 키가 없거나 모르는 값이거나 형식이 틀리면 이 키만 기본값(부스트 중일 때만).
         hdrIndicator = (try? container.decodeIfPresent(HDRIndicatorScope.self, forKey: .hdrIndicator)) ?? .whileBoosting
+        // 키가 없거나, 형식이 틀리거나, 수정키 규칙(⌃·⌥·⌘ 중 하나 이상)을 어기면 이 키만 기본값(⌃⌥⌘B). 다른 키는 그대로 읽힌다.
+        // 파일을 손으로 고쳐 ⇧만 붙은 조합이 들어와도 등록하지 않는다.
+        if let saved = try? container.decodeIfPresent(HotKeyCombo.self, forKey: .emergencyHotKey), saved.hasRequiredModifier {
+            emergencyHotKey = saved
+        } else {
+            emergencyHotKey = .emergencyDefault
+        }
     }
 }
 
