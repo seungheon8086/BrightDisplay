@@ -24,6 +24,7 @@ final class FakeSlider: SliderAccess {
         return position
     }
     func set(_ value: Float) throws(SliderError) {}
+    func setSmoothly(_ target: Float) throws(SliderError) -> SliderWriteMode { .smooth }
 }
 
 @MainActor

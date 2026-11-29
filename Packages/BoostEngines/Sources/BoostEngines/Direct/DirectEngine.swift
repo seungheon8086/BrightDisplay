@@ -545,6 +545,7 @@ public final class DirectEngine: BoostEngine {
         switch error {
         case .frameworkUnavailable: "DisplayServices"
         case .symbolMissing(let symbol), .callFailed(let symbol, _): symbol
+        case .invalidValue: "DisplayServices"
         }
     }
 }

@@ -89,6 +89,7 @@ public final class AppModel {
         switch error {
         case .frameworkUnavailable: "DisplayServices"
         case .symbolMissing(let symbol), .callFailed(let symbol, _): symbol
+        case .invalidValue: "DisplayServices"
         }
     }
 

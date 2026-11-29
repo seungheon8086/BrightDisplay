@@ -15,15 +15,15 @@ struct KeyJudgementTests {
         let before = h.engine.calls
 
         #expect(h.press(.up) == .swallow)
-        #expect(h.slider.sets.isEmpty)  // 처리 함수 안: 아무것도 쓰지 않았다
+        #expect(h.slider.smoothSets.isEmpty)  // 처리 함수 안: 아무것도 쓰지 않았다
         #expect(h.controller.state == .normal(position: 0.5))
         h.flush()
-        #expect(h.slider.sets == [0.5625])
+        #expect(h.slider.smoothSets == [0.5625])
         #expect(h.controller.state == .normal(position: 0.5625))
 
         #expect(h.press(.down) == .swallow)
         h.flush()
-        #expect(h.slider.sets == [0.5625, 0.5])
+        #expect(h.slider.smoothSets == [0.5625, 0.5])
         #expect(h.controller.state == .normal(position: 0.5))
         #expect(h.engine.calls == before)  // 100% 아래에서는 엔진을 부르지 않는다
     }
@@ -34,7 +34,7 @@ struct KeyJudgementTests {
         await h.start()
         #expect(h.press(.up, modifiers: [.option, .shift]) == .swallow)
         h.flush()
-        #expect(h.slider.sets == [Float(0.5 + 1.0 / 64)])
+        #expect(h.slider.smoothSets == [Float(0.5 + 1.0 / 64)])
         #expect(h.controller.position == 0.5 + 1.0 / 64)
     }
 
@@ -70,18 +70,18 @@ struct KeyJudgementTests {
         let h = Harness(slider: 1.0)
         await h.start()
         let engineCalls = h.engine.calls.count
-        let sliderWrites = h.slider.sets.count
+        let sliderWrites = h.slider.smoothSets.count
 
         #expect(h.press(.up) == .swallow)
         // 처리 함수 안: 아무것도 부르지 않았다
         #expect(h.engine.calls.count == engineCalls)
-        #expect(h.slider.sets.count == sliderWrites)
+        #expect(h.slider.smoothSets.count == sliderWrites)
         #expect(h.controller.state == .normal(position: 1.0))
 
         h.flush()
         #expect(h.controller.state == .boosting(position: 1.0625, hdrYielding: false))
         #expect(h.engine.applied == [h.nits(at: 1.0625)])
-        #expect(h.slider.sets.isEmpty)  // 슬라이더는 이미 1.0이다
+        #expect(h.slider.smoothSets.isEmpty)  // 슬라이더는 이미 1.0이다
     }
 
     @Test("슬라이더 Float 값이 0.99999994로 와도 위 키가 삼켜진다. 슬라이더를 1.0으로 쓰고 apply는 미룬다")
@@ -91,7 +91,7 @@ struct KeyJudgementTests {
         #expect(h.press(.up) == .swallow)
         h.flush()
         #expect(h.controller.state == .boosting(position: 1.0625, hdrYielding: false))
-        #expect(h.slider.sets == [1.0])
+        #expect(h.slider.smoothSets == [1.0])
         #expect(h.engine.applied.isEmpty)
         h.advance(.milliseconds(300))
         #expect(h.engine.applied == [h.nits(at: 1.0625)])
@@ -105,7 +105,7 @@ struct KeyJudgementTests {
         #expect(h.press(.up) == .swallow)
         h.flush()
         #expect(h.controller.state == .normal(position: 1.0))
-        #expect(h.slider.sets == [1.0])
+        #expect(h.slider.smoothSets == [1.0])
         #expect(h.engine.applied.count == applied)
     }
 
@@ -117,7 +117,7 @@ struct KeyJudgementTests {
         h.flush()
         #expect(h.controller.latestNotice == .brightness(.engineUnavailable))
         #expect(h.engine.applied.isEmpty)
-        #expect(h.slider.sets.isEmpty)
+        #expect(h.slider.smoothSets.isEmpty)
         #expect(h.controller.state == .normal(position: 1.0))
     }
 
@@ -210,7 +210,7 @@ struct KeyJudgementTests {
         h.flush()
         #expect(h.controller.state == .normal(position: 1.0))
         #expect(h.engine.count(.reset) == 1)
-        #expect(h.slider.sets.isEmpty)
+        #expect(h.slider.smoothSets.isEmpty)
     }
 
     @Test("키를 빠르게 여러 번 눌러도 순서대로 한 칸씩 처리한다")
@@ -262,7 +262,7 @@ struct KeyJudgementTests {
         #expect(h.controller.position == 0.75)  // 삼킨 키를 넣기 전에, 읽은 값으로 먼저 맞췄다
         h.flush()
         #expect(h.controller.position == 0.6875)
-        #expect(h.slider.sets == [0.6875])
+        #expect(h.slider.smoothSets == [0.6875])
     }
 
     @Test("종료 중에는 키를 넘긴다")
@@ -290,7 +290,7 @@ struct KeyJudgementTests {
         #expect(h.press(.down, modifiers: modifiers) == .pass)
         h.flush()
         #expect(h.controller.state == .normal(position: 0.5))
-        #expect(h.slider.sets.isEmpty)
+        #expect(h.slider.smoothSets.isEmpty)
         #expect(h.engine.calls == before)
     }
 
@@ -347,7 +347,7 @@ struct KeyJudgementTests {
         #expect(h.press(.up) == .pass)
         h.flush()
         #expect(h.controller.state == .normal(position: 0.5))
-        #expect(h.slider.sets.isEmpty)
+        #expect(h.slider.smoothSets.isEmpty)
     }
 
     @Test("슬라이더를 쓸 수 없는 Mac(내장 디스플레이 없음)이면 모든 키를 넘긴다")
@@ -380,7 +380,7 @@ struct KeyJudgementTests {
         #expect(h.press(.down, modifiers: [.option, .shift]) == .pass)
         h.flush()
         #expect(h.controller.state == .normal(position: 0.5))
-        #expect(h.slider.sets.isEmpty)
+        #expect(h.slider.smoothSets.isEmpty)
 
         switch event {
         case .screenLocked: h.controller.handle(.screenUnlocked)

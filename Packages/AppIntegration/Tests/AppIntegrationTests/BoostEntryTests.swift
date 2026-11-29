@@ -12,7 +12,7 @@ struct BoostEntryTests {
         let h = Harness(slider: 0.5)
         await h.start()
         h.controller.menuSliderMoved(to: 1.5)
-        #expect(h.slider.sets == [1.0])
+        #expect(h.slider.smoothSets == [1.0])
         #expect(h.engine.applied.isEmpty)
         #expect(h.controller.runner.hasPendingApply)
         #expect(h.controller.engineStatus == .boosting)
@@ -64,7 +64,7 @@ struct BoostEntryTests {
         h.controller.menuSliderMoved(to: 1.8)
         h.advance(.milliseconds(250))
         #expect(h.engine.applied == [h.nits(at: 1.8)])
-        #expect(h.slider.sets == [1.0])
+        #expect(h.slider.smoothSets == [1.0])
     }
 
     @Test("기다리는 중 reset이 오면 미뤄 둔 apply를 취소한다")
@@ -156,7 +156,7 @@ struct ApplyAfterWriteTests {
 
         #expect(h.press(.up) == .swallow)
         h.flush()
-        #expect(h.slider.sets == [1.0])
+        #expect(h.slider.smoothSets == [1.0])
         #expect(h.controller.state == .normal(position: 1.0))
         #expect(h.engine.applied.isEmpty)
 
@@ -166,7 +166,7 @@ struct ApplyAfterWriteTests {
         #expect(h.controller.state == .boosting(position: 1.0625, hdrYielding: false))
         #expect(h.engine.applied.isEmpty)  // 곧바로 부르지 않았다
         #expect(h.controller.runner.hasPendingApply)
-        #expect(h.slider.sets == [1.0])  // 슬라이더는 다시 쓰지 않는다
+        #expect(h.slider.smoothSets == [1.0])  // 슬라이더는 다시 쓰지 않는다
 
         h.advance(.milliseconds(250))  // 쓴 지 283ms
         #expect(h.engine.applied.isEmpty)
@@ -226,7 +226,7 @@ struct ApplyAfterWriteTests {
         _ = h.press(.up)
         h.flush()
         #expect(h.engine.applied == [h.nits(at: 1.0625)])
-        #expect(h.slider.sets.isEmpty)
+        #expect(h.slider.smoothSets.isEmpty)
     }
 
     @Test("미룬 apply가 있는 동안 온 applyBoost는 목표만 바꾼다. apply는 한 번이다")
@@ -258,7 +258,7 @@ struct LeaveBoostOrderTests {
         #expect(h.engine.count(.reset) == 0)
 
         h.controller.menuSliderMoved(to: 0.5)
-        let set = h.log.index(of: "slider.set(0.5)")
+        let set = h.log.index(of: "slider.setSmoothly(0.5)")
         let reset = h.log.index(of: "engine.reset")
         #expect(set != nil && reset != nil)
         #expect(set! < reset!)
@@ -291,6 +291,6 @@ struct LeaveBoostOrderTests {
         h.controller.menuSliderMoved(to: 0.25)
         h.advance(.seconds(2))
         #expect(h.slider.value == 0.25)
-        #expect(h.slider.sets.last == 0.25)
+        #expect(h.slider.smoothSets.last == 0.25)
     }
 }

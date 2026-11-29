@@ -41,6 +41,8 @@ final class BrightnessActionRunner {
     private var pending: PendingApply?
     /// 마지막으로 슬라이더를 쓴 시각(쓰기가 성공한 때). 이 시각에서 `settleDelay` 안에 온 `applyBoost`는 미룬다. (C2 Q3-3, #61)
     private var lastWriteAt: ContinuousClock.Instant?
+    /// 슬라이더 쓰기가 `set`으로 물러난 일을 처음 보는지 판단한다. 처음만 notice, 그 뒤는 debug. (#91)
+    private var instantFallbackNotice = FirstTimeFlag()
 
     /// 슬라이더를 쓰고 미뤄 둔 apply
     private struct PendingApply {
@@ -149,11 +151,19 @@ final class BrightnessActionRunner {
         }
     }
 
-    /// 슬라이더를 쓴다. 쓰기가 실패하면 false다(부스트 진입은 기다리기 시간 제한에서 사건으로 끝난다).
+    /// 슬라이더를 macOS 키처럼 부드럽게 쓴다(#91). 쓰기가 실패하면 false다(부스트 진입은 기다리기 시간 제한에서 사건으로 끝난다).
+    /// 부드러운 전환을 못 써서 바로 쓰기로 물러났어도 값은 쓴 것이라 true다.
     private func writeSlider(_ value: Double) -> Bool {
         guard let slider else { return false }
         do {
-            try slider.set(Float(value))
+            let mode = try slider.setSmoothly(Float(value))
+            if case .instant(let reason) = mode {
+                if instantFallbackNotice.takeFirst() {
+                    AppLog.runner.notice("슬라이더를 부드럽게 쓰지 못해 바로 씀: \(String(describing: reason), privacy: .public)")
+                } else {
+                    AppLog.runner.debug("슬라이더를 바로 씀: \(String(describing: reason), privacy: .public)")
+                }
+            }
             return true
         } catch {
             AppLog.runner.error("슬라이더 쓰기 실패: \(String(describing: error), privacy: .public)")
@@ -230,5 +240,17 @@ final class BrightnessActionRunner {
     private static func milliseconds(_ duration: Duration) -> Int {
         let (seconds, attoseconds) = duration.components
         return Int(seconds) * 1000 + Int(attoseconds / 1_000_000_000_000_000)
+    }
+}
+
+/// 처음 한 번만 true를 돌려주는 표시. 같은 로그를 첫 번째만 눈에 띄게 남길 때 쓴다. (#91)
+struct FirstTimeFlag {
+    private var taken = false
+
+    /// 처음 부르면 true, 그 뒤로는 false
+    mutating func takeFirst() -> Bool {
+        if taken { return false }
+        taken = true
+        return true
     }
 }

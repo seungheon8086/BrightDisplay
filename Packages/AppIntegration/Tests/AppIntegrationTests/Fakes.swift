@@ -18,7 +18,12 @@ final class FakeSlider: SliderAccess {
     var getFails = false
     var setFails = false
     var ignoresSet = false
+    /// `set`(바로 쓰기) 호출. 러너는 `setSmoothly`만 쓰므로 보통 비어 있어야 한다.
     private(set) var sets: [Float] = []
+    /// `setSmoothly` 호출. 러너가 슬라이더를 쓰는 길이다. (#91)
+    private(set) var smoothSets: [Float] = []
+    /// `setSmoothly`가 돌려줄 값. `.instant`면 바로 쓰기로 물러난 것을 흉내 낸다.
+    var smoothMode: SliderWriteMode = .smooth
     private let log: CallLog?
 
     init(_ value: Float, log: CallLog? = nil) {
@@ -38,6 +43,14 @@ final class FakeSlider: SliderAccess {
         log?.add("slider.set(\(newValue))")
         if setFails { throw .callFailed(symbol: "DisplayServicesSetBrightness", status: -1) }
         if !ignoresSet { value = newValue }
+    }
+
+    func setSmoothly(_ target: Float) throws(SliderError) -> SliderWriteMode {
+        smoothSets.append(target)
+        log?.add("slider.setSmoothly(\(target))")
+        if setFails { throw .callFailed(symbol: "DisplayServicesSetBrightnessSmooth", status: -1) }
+        if !ignoresSet { value = target }
+        return smoothMode
     }
 }
 

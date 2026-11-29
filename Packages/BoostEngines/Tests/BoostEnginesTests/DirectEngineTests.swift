@@ -433,6 +433,19 @@ struct DirectResetTests {
         #expect(h.system.pendingWork == 0)
     }
 
+    @Test("reset의 흔들기는 set(바로 쓰기)만 부르고 setSmoothly는 부르지 않는다 (#91)")
+    func wiggleUsesSetNotSmooth() async throws {
+        let h = DirectHarness()
+        h.slider.onSet = { [unowned h] value in
+            if value == 1 { h.framebuffer.level = 600; h.framebuffer.cap = 600 }
+        }
+        try await h.boost(1000)
+        h.engine.reset()
+        h.finishWiggle()
+        #expect(h.slider.sets == [1 - DirectEngine.sliderDelta, 1])
+        #expect(h.slider.smoothSets.isEmpty)  // 흔들기는 바로 쓰기다 (Q2)
+    }
+
     @Test("쓴 뒤에는 슬라이더를 흔들고 관계식으로 확인한다 (D4 ①)")
     func wiggleVerified() async throws {
         let h = DirectHarness()

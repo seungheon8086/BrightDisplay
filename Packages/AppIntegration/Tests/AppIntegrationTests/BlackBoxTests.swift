@@ -363,7 +363,7 @@ struct BlackBoxTests {
         #expect(snapshots.first?.sliderPosition == 1.0)
         #expect(!framebuffer.reads.isEmpty)
         #expect(framebuffer.writes.isEmpty)
-        #expect(slider.sets.isEmpty)
+        #expect(slider.smoothSets.isEmpty)
     }
 
     @Test("프레임버퍼·슬라이더가 없어도 소스는 만들어지고 그 값만 비어 있다")

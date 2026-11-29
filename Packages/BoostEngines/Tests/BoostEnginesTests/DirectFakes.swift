@@ -42,6 +42,8 @@ final class FakeSlider: SliderAccess {
     var canChangeValue = true
     var getFails = false
     private(set) var sets: [Float] = []
+    /// `setSmoothly` 호출. 엔진은 부르지 않아야 한다. (#91)
+    private(set) var smoothSets: [Float] = []
     var onSet: ((Float) -> Void)?
 
     init(_ value: Float) {
@@ -59,6 +61,12 @@ final class FakeSlider: SliderAccess {
         sets.append(newValue)
         value = newValue
         onSet?(newValue)
+    }
+
+    func setSmoothly(_ target: Float) throws(SliderError) -> SliderWriteMode {
+        smoothSets.append(target)
+        value = target
+        return .smooth
     }
 }
 

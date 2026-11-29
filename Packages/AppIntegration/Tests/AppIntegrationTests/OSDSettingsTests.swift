@@ -117,7 +117,7 @@ struct SetOSDAppearanceTests {
         let callsBefore = engine.calls
         let stateBefore = h.controller.state
         let machineN100 = h.controller.machine.n100
-        let sliderWrites = h.slider.sets
+        let sliderWrites = h.slider.smoothSets
 
         h.controller.setOSDAppearance(changed)
         h.controller.previewOSD()
@@ -130,7 +130,7 @@ struct SetOSDAppearanceTests {
         #expect(h.controller.state == stateBefore)
         #expect(h.controller.position == 1.5)
         #expect(h.controller.machine.n100 == machineN100)
-        #expect(h.slider.sets == sliderWrites)
+        #expect(h.slider.smoothSets == sliderWrites)
         #expect(h.controller.engineStatus == .boosting)
     }
 
@@ -241,7 +241,7 @@ struct PreviewOSDTests {
         h.controller.previewOSD()
         h.controller.previewOSD()
         h.advance(.seconds(1))
-        #expect(h.slider.sets.isEmpty)
+        #expect(h.slider.smoothSets.isEmpty)
         #expect(h.engine.calls == [.probe])
         #expect(h.controller.state == stateBefore)
         #expect(h.controller.position == 0.5)

@@ -60,7 +60,7 @@ struct StartBrightnessTests {
         let (h, _) = harness(.current, last: 1.5, slider: 0.6)
         await h.start()
         h.advance(.seconds(2))
-        #expect(h.slider.sets.isEmpty)
+        #expect(h.slider.smoothSets.isEmpty)
         #expect(h.engine.applied.isEmpty)
         #expect(h.controller.state == .normal(position: Double(Float(0.6))))
     }
@@ -72,11 +72,11 @@ struct StartBrightnessTests {
         let (h, _) = harness(.full, slider: 0.4)
         h.controller.start()
         // probe를 기다리지 않았다. 엔진은 아직 한 번도 불리지 않았다.
-        #expect(h.slider.sets == [1.0])
+        #expect(h.slider.smoothSets == [1.0])
         #expect(h.engine.calls.isEmpty)
         await h.settle()
         h.advance(.seconds(2))
-        #expect(h.slider.sets == [1.0])
+        #expect(h.slider.smoothSets == [1.0])
         #expect(h.engine.applied.isEmpty)
         #expect(h.controller.state == .normal(position: 1.0))
         #expect(h.osd.shown.isEmpty)
@@ -88,14 +88,14 @@ struct StartBrightnessTests {
         await h.start()
         h.slider.value = 0.5  // macOS(자동 밝기 등)가 바꿨다
         h.advance(.seconds(3))
-        #expect(h.slider.sets == [1.0])
+        #expect(h.slider.smoothSets == [1.0])
     }
 
     @Test("8. full + 슬라이더 없음 → 쓰기 없음, 죽지 않는다")
     func fullWithoutSlider() async {
         let (h, _) = harness(.full, hasSlider: false)
         await h.start()
-        #expect(h.slider.sets.isEmpty)
+        #expect(h.slider.smoothSets.isEmpty)
         #expect(h.engine.calls.isEmpty)
         #expect(h.controller.state == .normal(position: 1.0))
     }
@@ -105,7 +105,7 @@ struct StartBrightnessTests {
         let (h, _) = harness(.last, last: 1.5, hasSlider: false)
         await h.start()
         h.advance(.seconds(2))
-        #expect(h.slider.sets.isEmpty)
+        #expect(h.slider.smoothSets.isEmpty)
         #expect(h.engine.calls.isEmpty)
     }
 
@@ -116,14 +116,14 @@ struct StartBrightnessTests {
         let (h, _) = harness(.last, last: 1.5)
         h.controller.start()
         // probe 전에는 아무것도 하지 않는다.
-        #expect(h.slider.sets.isEmpty)
+        #expect(h.slider.smoothSets.isEmpty)
         #expect(h.engine.applied.isEmpty)
         await h.settle()
         h.advance(.seconds(1))
 
         #expect(h.engine.applied == [h.nits(at: 1.5)])
         #expect(h.controller.state == .boosting(position: 1.5, hdrYielding: false))
-        #expect(h.slider.sets == [1.0])
+        #expect(h.slider.smoothSets == [1.0])
         #expect(h.osd.shown.isEmpty)
         #expect(h.controller.latestNotice == nil)
     }
@@ -133,7 +133,7 @@ struct StartBrightnessTests {
         let (h, _) = harness(.last, last: 1.5, slider: 1.0)
         await h.start()
         h.advance(.seconds(1))
-        #expect(h.slider.sets.isEmpty)
+        #expect(h.slider.smoothSets.isEmpty)
         #expect(h.engine.applied == [h.nits(at: 1.5)])
     }
 
@@ -175,7 +175,7 @@ struct StartBrightnessTests {
         scheduler.advance(.seconds(1))
         // probe는 끝났지만 자동 밝기 읽기가 아직이다.
         #expect(bin.engines.last?.applied.isEmpty == true)
-        #expect(slider.sets.isEmpty)
+        #expect(slider.smoothSets.isEmpty)
 
         reader.finish(.success(CoreBrightnessStatus(displayBrightnessCap: 1600, headroom: 1.2, requestedHeadroom: 1.2, autoBrightnessEnabled: false)))
         scheduler.advance(.seconds(1))
@@ -197,7 +197,7 @@ struct StartBrightnessTests {
         await h.start()
         h.advance(.seconds(1))
         #expect(h.engine.applied.isEmpty)
-        #expect(h.slider.sets.isEmpty)
+        #expect(h.slider.smoothSets.isEmpty)
 
         // 나중에 사용 가능이 된다.
         h.engine.availability = .available
@@ -206,7 +206,7 @@ struct StartBrightnessTests {
         h.advance(.seconds(2))
         #expect(h.controller.engineAvailable)
         #expect(h.engine.applied.isEmpty)
-        #expect(h.slider.sets.isEmpty)
+        #expect(h.slider.smoothSets.isEmpty)
         #expect(h.controller.state == .normal(position: 0.5))
     }
 
@@ -216,7 +216,7 @@ struct StartBrightnessTests {
         await h.start()
         h.advance(.seconds(2))
         #expect(h.engine.applied.isEmpty)
-        #expect(h.slider.sets.isEmpty)
+        #expect(h.slider.smoothSets.isEmpty)
         #expect(h.controller.state == .normal(position: 0.5))
         #expect(h.controller.latestNotice == .crashRecovered)
         #expect(h.engine.count(.restore) == 1)
@@ -266,7 +266,7 @@ struct StartBrightnessTests {
         await h.settle()
         h.advance(.seconds(2))
         #expect(h.engine.applied.isEmpty)
-        #expect(h.slider.sets.isEmpty)
+        #expect(h.slider.smoothSets.isEmpty)
     }
 
     @Test("12-e. last 1.5 + probe 전에 종료가 시작됨 → 복원하지 않고, 저장값을 지우지 않는다")
@@ -288,7 +288,7 @@ struct StartBrightnessTests {
         await h.start()
         h.advance(.seconds(2))
         #expect(h.engine.applied.isEmpty)
-        #expect(h.slider.sets == [1.0])
+        #expect(h.slider.smoothSets == [1.0])
         #expect(h.controller.state == .normal(position: 1.0))
         #expect(h.controller.latestNotice == .brightness(.autoBrightnessOn))
         #expect(h.osd.shown.isEmpty)
@@ -300,11 +300,11 @@ struct StartBrightnessTests {
     func lastBelowTopWritesAtOnce() async {
         let (h, _) = harness(.last, last: 0.6, slider: 0.9)
         h.controller.start()
-        #expect(h.slider.sets == [Float(0.6)])
+        #expect(h.slider.smoothSets == [Float(0.6)])
         #expect(h.engine.calls.isEmpty)
         await h.settle()
         h.advance(.seconds(2))
-        #expect(h.slider.sets == [Float(0.6)])
+        #expect(h.slider.smoothSets == [Float(0.6)])
         #expect(h.engine.applied.isEmpty)
         #expect(h.controller.state == .normal(position: 0.6))
         #expect(h.osd.shown.isEmpty)
@@ -315,7 +315,7 @@ struct StartBrightnessTests {
         let (h, _) = harness(.last, last: 1.0, slider: 0.4)
         await h.start()
         h.advance(.seconds(2))
-        #expect(h.slider.sets == [1.0])
+        #expect(h.slider.smoothSets == [1.0])
         #expect(h.engine.applied.isEmpty)
     }
 
@@ -325,7 +325,7 @@ struct StartBrightnessTests {
         let (h, _) = harness(.last, last: stored, slider: 0.6)
         await h.start()
         h.advance(.seconds(2))
-        #expect(h.slider.sets.isEmpty)
+        #expect(h.slider.smoothSets.isEmpty)
         #expect(h.engine.applied.isEmpty)
         #expect(h.controller.state == .normal(position: Double(Float(0.6))))
     }
@@ -343,7 +343,7 @@ struct StartBrightnessTests {
         let h = Harness(slider: 0.6, stored: AppSettings(startBrightness: .last))
         await h.start()
         h.advance(.seconds(2))
-        #expect(h.slider.sets.isEmpty)
+        #expect(h.slider.smoothSets.isEmpty)
         h.controller.shutDown {}
     }
 

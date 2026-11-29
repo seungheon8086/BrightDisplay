@@ -32,24 +32,33 @@
 | 프레임워크 | `/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices` |
 | 선언 | `int DisplayServicesSetBrightness(CGDirectDisplayID display, float brightness)`. 반환값 0이 성공이고, `brightness`는 슬라이더 위치(0–1)다. **가설**: `DisplayServicesGetBrightness`와 짝으로 본 선언이라 확인되지 않았다 |
 | 불러오는 방법 | `dlopen`(RTLD_LAZY \| RTLD_LOCAL) 다음 `dlsym`. 링크하지 않는다 |
-| 쓰는 곳 | SystemBridge `DisplayServicesSlider` → `direct-lab`의 `restore`(슬라이더를 살짝 움직였다가 제자리로) (#34), `DirectEngine.reset()`의 같은 흔들기 (R5 #41), Tools/probe `ramp-smooth`(`Smooth`와 비교하는 기준과 시작 값 되돌림, 사용자가 실행. #88) |
+| 쓰는 곳 | SystemBridge `DisplayServicesSlider.set` → `direct-lab`의 `restore`(슬라이더를 살짝 움직였다가 제자리로) (#34), `DirectEngine.reset()`의 같은 흔들기 (R5 #41). AppIntegration `BrightnessActionRunner`는 `setSmoothly`가 `…Smooth`를 못 쓸 때 물러나는 길로만 부른다 (#91). Tools/probe `ramp-smooth`(`Smooth`와 비교하는 기준과 시작 값 되돌림, 사용자가 실행. #88) |
 | 확인한 macOS | 27.2.1 (26B131). 심볼이 export 목록에 있음만 확인했다. 호출 결과는 direct-lab 시작 때의 "같은 값 다시 쓰기 → Get으로 확인"이 통과해야 믿는다 |
 
 찾은 방법
 - export 목록: 2026-11-24 Mac에서 `dyld_info -exports /System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices`. 밝기 관련 export 16개 가운데 `_DisplayServicesSetBrightness`가 있다.
 - 공개 자료: `nriley/brightness` README(https://github.com/nriley/brightness). Apple Silicon에서는 문서 없는 방법이 필요하다는 설명과 이슈 링크가 있다.
 - `…WithType`, `…SetLinearBrightness`와 알림 등록 함수(`…RegisterForBrightnessChangeNotifications`)는 쓰지 않는다. 알림 등록은 R5 리셋 정책(4.3) 후보로 기록만 한다.
-- `…Smooth`는 앱에서는 쓰지 않는다. Tools/probe `ramp-smooth`로 시험한다(#88). 아래 항목.
+- `…Smooth`는 아래 항목. 앱의 0–100% 쓰기가 쓴다(#91). Tools/probe `ramp-smooth`로 시험했다(#88).
 
 ### DisplayServicesSetBrightnessSmooth
 
 | 항목 | 내용 |
 |---|---|
 | 프레임워크 | `/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices` |
-| 선언 | `int DisplayServicesSetBrightnessSmooth(CGDirectDisplayID display, float delta)`. 반환값 0이 성공이고(실패하면 1000), **인자 float는 지금 값에 더하는 변화량**이다(실측, macOS 27.2.1, 기록 `20261129-050314-smooth`). 목표 값이 아니다. 인자는 이 둘뿐이다(시간·속도·플래그 인자 없음: 디스어셈블). 0과 1에서 어떻게 잘리는지, 음수 변화량이 되는지, 누르고 있기에서 기준이 지금 화면 값인지 앞 목표 값인지는 `ramp-smooth`(변화량 시험)로 본다 |
-| 불러오는 방법 | `dlopen`(RTLD_LAZY \| RTLD_LOCAL) 다음 `dlsym`. 링크하지 않는다 |
-| 쓰는 곳 | Tools/probe `ramp-smooth`(사용자가 실행. #88). 앱과 SystemBridge는 쓰지 않는다 |
-| 확인한 macOS | 27.2.1 (26B131), MacBookPro18,1, 2026-11-29. 인자 모양은 디스어셈블리, float의 뜻은 1차 시험 로그로 확인했다. 변화량 시험의 결과는 사용자가 `ramp-smooth`를 실행한 뒤 `brightness-ramp.md` §2.2에 채운다 |
+| 선언 | `int DisplayServicesSetBrightnessSmooth(CGDirectDisplayID display, float delta)`. 반환값 0이 성공이고(실패하면 1000), **인자 float는 앞 목표 값에 더하는 변화량**이다(실측, macOS 27.2.1). 목표 값이 아니다. 인자는 이 둘뿐이다(시간·속도·플래그 인자 없음: 디스어셈블) |
+| 불러오는 방법 | `dlopen`(RTLD_LAZY \| RTLD_LOCAL) 다음 `dlsym`. 링크하지 않는다. **선택 심볼**이다: 없어도 `DisplayServicesSlider.init`은 성공하고, `setSmoothly`가 `set`으로 물러난다 |
+| 쓰는 곳 | SystemBridge `DisplayServicesSlider.setSmoothly` → AppIntegration `BrightnessActionRunner`(키 단계, 메뉴 슬라이더, 앱 시작 밝기의 0–100% 쓰기) (#91). Tools/probe `ramp-smooth`(시험, 사용자가 실행. #88) |
+| 확인한 macOS | 27.2.1 (26B131), MacBookPro18,1, 2026-11-29. 1차(기록 `20261129-050314-smooth`)와 2차(기록 `20261129-051644-smooth`) 시험으로 확인했다. 앱 안에서 부른 결과는 사용자가 `probe ramp-suite --app`으로 확인한다 |
+
+동작 (실측, 2차 시험 `20261129-051644-smooth`)
+- 호출은 비동기다. 돌아오기까지 중앙값 약 0.15ms(최대 2.2ms), 24번 모두 반환값 0이었다.
+- 램프는 corebrightnessd가 만든다. macOS 밝기 키와 같다: 8ms 간격, 약 256–264ms, ease-out. 변화 크기(±1/16, ±4/16, ±8/16)와 상관없이 시간이 같다.
+- **기준은 앞 목표 값이다.** 누르고 있기처럼 짧은 간격으로 이어 불러도 매번 앞 호출의 목표에서 이어 가고, 램프 중간의 화면 값에서 다시 계산하지 않는다. 7번 연속 +1/16이면 정확히 7칸 간다.
+- `DisplayServicesGetBrightness`는 `…Smooth`를 부른 즉시 새 목표를 돌려준다. 그래서 `목표 − Get()`을 변화량으로 넘기는 방식이 된다. 단, 백라이트 램프는 호출에서 약 280ms 뒤에 끝난다.
+- 내림(음수 변화량)도 된다.
+- **결과가 0 아래가 되는 변화량을 넘기면 램프 없이 한 번에 뛴다**(밝기 명령값 4.80 → 0.00). 1 위로 넘기면 1.0까지 부드럽게 가서 멈춘다. 그래서 앱은 목표를 0–1로 잘라서 변화량을 만든다.
+- 100%를 넘는 부스트에는 쓸 수 없다(1.0에서 잘린다). 부스트 램프는 이 항목의 일이 아니다.
 
 찾은 방법
 - export 목록: `dyld_info -exports /System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices`에 `_DisplayServicesSetBrightnessSmooth`가 있다. 같은 목록의 밝기 관련 export 16개는 `CanChangeBrightness`, `CreateBrightnessTable`, `GetBrightness`, `GetBrightnessButtonsEnabled`, `GetBrightnessIncrement`, `GetLinearBrightness`, `GetLinearBrightnessUsableRange`, `HasBrightnessButtons`, `NeedsBrightnessSmoothing`, `RegisterForBrightnessChangeNotifications`, `SetBrightness`, `SetBrightnessButtonsEnabled`, `SetBrightnessSmooth`, `SetBrightnessWithType`, `SetLinearBrightness`, `UnregisterForBrightnessChangeNotifications`(앞에 `_DisplayServices`)이다.
@@ -70,7 +79,7 @@ smoothing brightness transition 1.000000 -> 1.500000    (1.0 + 0.5)
 두 번째 줄의 왼쪽 1.0은 앞 호출로 슬라이더 `Get`이 1.0으로 잘려 읽힌 값과 같다. 오른쪽 수는 호출에 넘긴 값을 그 왼쪽 수에 더한 것이다. 목표 값이었다면 두 줄은 각각 `… -> 0.5625`, `… -> 0.5`였을 것이다.
 - 같이 본 `_DisplayServicesNeedsBrightnessSmoothing(display)`: 같은 클라이언트에 키 `"DisplayServicesNeedsBrightnessSmoothing"`의 값을 묻는 메시지를 보내고(셀렉터는 확인하지 않았다), 답이 `NSNumber`이면 그 값을, 아니면 0을 돌려주는 읽기 함수로 보인다. 쓰지 않는다. 이 디스플레이가 부드러운 전환을 쓰는지 알려 줄 수 있는 후보라 기록만 한다.
 - `_DisplayServicesSetBrightnessWithType(display, float, type)`는 `Type`·`Value`가 든 딕셔너리를 `"DisplayServicesBrightness"` 키로 보낸다. 시간 인자가 아니고 쓰지 않는다.
-- 선언을 뒷받침하는 공개 자료는 찾지 못했다(`…Smooth`를 다룬 글을 못 봤다). 위는 Apple 프레임워크를 읽은 것만으로 정했다.
+- 선언을 뒷받침하는 공개 자료는 찾지 못했다(`…Smooth`를 다룬 글을 못 봤다). 위는 Apple 프레임워크를 읽고 실측한 것만으로 정했다.
 
 ### DisplayServicesCanChangeBrightness
 

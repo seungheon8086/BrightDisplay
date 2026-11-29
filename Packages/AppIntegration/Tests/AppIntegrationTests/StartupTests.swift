@@ -36,7 +36,7 @@ struct StartupTests {
         h.advance(.seconds(2))
         #expect(h.engine.applied.isEmpty)
         #expect(h.controller.state == .normal(position: 1.0))
-        #expect(h.slider.sets == [1.0])
+        #expect(h.slider.smoothSets == [1.0])
         #expect(h.controller.latestNotice == .brightness(.engineUnavailable))
         #expect(h.controller.isNoticeFlashing)  // 아직 3초가 안 됐다
         h.advance(.seconds(2))
