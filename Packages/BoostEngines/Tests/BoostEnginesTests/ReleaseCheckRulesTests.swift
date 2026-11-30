@@ -192,14 +192,39 @@ struct ReleaseCheckRulesTests {
 
     private let baseline = ReleaseBaseline(level: 600, cap: 600, slider: 1, scale: 65946)
 
-    private func record(testDown: RampTrace? = nil, testUp: RampTrace? = nil, hold: [TracePoint]? = nil, end: EndState? = nil) -> RoundRecord {
+    /// macOS 내림 진행률 흉내(`brightness-ramp.md` §8 표): 첫 변화 뒤 8ms마다 .20 .45 .62 .77 .88 .94 .98 .99 1.00. 초반이 가파르다.
+    /// `bump`는 첫 변화 100–140ms 구간에만 level을 그만큼 올렸다가 되돌린다(끝 값은 그대로).
+    private func macRamp(from: Double, to: Double, delay: TimeInterval = 0, bump: Double = 0, unchanged: Bool = false, cap: Double = 600) -> RampTrace {
+        let progress = [0.20, 0.45, 0.62, 0.77, 0.88, 0.94, 0.98, 0.99, 1.00]
+        var points: [TracePoint] = []
+        let start = delay + 0.015
+        for index in 1...250 {
+            let t = Double(index) * 0.004
+            var level = from
+            if !unchanged, t >= start {
+                level = from + (to - from) * progress[min(Int((t - start) / 0.008), progress.count - 1)]
+                if bump != 0, t >= start + 0.1, t < start + 0.14 { level += bump }
+            }
+            points.append(TracePoint(t: t, level: level, cap: cap))
+        }
+        return RampTrace(start: LevelCap(level: from, cap: cap), points: points)
+    }
+
+    private func record(
+        round: Int = 1, controlDown: RampTrace? = nil, controlUp: RampTrace? = nil,
+        testDown: RampTrace? = nil, testUp: RampTrace? = nil, hold: [TracePoint]? = nil, end: EndState? = nil
+    ) -> RoundRecord {
         RoundRecord(
-            round: 1,
-            controlDown: ramp(from: 600, to: 560), controlUp: ramp(from: 560, to: 600),
+            round: round,
+            controlDown: controlDown ?? ramp(from: 600, to: 560), controlUp: controlUp ?? ramp(from: 560, to: 600),
             hold: hold ?? (0..<60).map { TracePoint(t: Double($0) * 0.05, level: 600, cap: 600) },
             testDown: testDown ?? ramp(from: 600, to: 560), testUp: testUp ?? ramp(from: 560, to: 600),
             end: end ?? EndState(level: 600, cap: 600, scale: 65946)
         )
+    }
+
+    private func item(_ verdict: RoundVerdict, _ label: String) -> VerdictItem? {
+        verdict.items.first { $0.label == label }
     }
 
     private func outcome(_ verdict: RoundVerdict, _ label: String) -> ItemOutcome? {
@@ -210,7 +235,7 @@ struct ReleaseCheckRulesTests {
     func sameCurves() {
         let verdict = ReleaseVerdict.judge(record(), baseline: baseline)
         #expect(verdict.differences.isEmpty)
-        #expect(verdict.items.count == 8)
+        #expect(verdict.items.count == 10)  // ① + 내림 4 + 올림 4 + ⑥
         #expect(outcome(verdict, "① 써 둔 값 유지") == .info)
         #expect(verdict.items[0].detail.hasPrefix("유지"))
         #expect(ReleaseVerdict.conclusion([verdict], requestedRounds: 1, stopped: nil) == ReleaseVerdict.confirmed)
@@ -233,21 +258,145 @@ struct ReleaseCheckRulesTests {
         #expect(outcome(verdict, "② 내림 첫 변화") == .same)
     }
 
-    @Test("곡선이 늦게 시작하면(50ms) ③ 다름, 첫 변화·끝 값은 같음")
-    func delayedCurve() {
-        let verdict = ReleaseVerdict.judge(record(testDown: ramp(from: 600, to: 560, delay: 0.05)), baseline: baseline)
-        #expect(outcome(verdict, "③ 내림 곡선") == .different)
+    @Test("test가 50ms 늦게 시작해도 모양이 같으면 ③ 같음, 시작 지연은 정보로 적고 결론은 가 확인")
+    func delayedStartIsInfo() {
+        let verdict = ReleaseVerdict.judge(
+            record(controlDown: macRamp(from: 600, to: 560), testDown: macRamp(from: 600, to: 560, delay: 0.05)), baseline: baseline
+        )
+        #expect(outcome(verdict, "③ 내림 곡선") == .same)
         #expect(outcome(verdict, "② 내림 첫 변화") == .same)
         #expect(outcome(verdict, "④ 내림 끝 값") == .same)
-        let small = ReleaseVerdict.judge(record(testDown: ramp(from: 600, to: 560, delay: 0.004)), baseline: baseline)
-        #expect(outcome(small, "③ 내림 곡선") == .same)  // 한 번 읽는 사이(4ms) 늦은 것은 기준 안
+        let delay = item(verdict, "③ 내림 시작 지연")
+        #expect(delay?.outcome == .info)
+        #expect(delay?.detail == "test 68ms / control 16ms, 차이 52ms")
+        #expect(verdict.differences.isEmpty)
+        #expect(ReleaseVerdict.conclusion([verdict], requestedRounds: 1, stopped: nil) == ReleaseVerdict.confirmed)
     }
 
-    @Test("올림에도 같은 판정(⑤)")
-    func upItems() {
-        let verdict = ReleaseVerdict.judge(record(testUp: ramp(from: 560, to: 600, delay: 0.05)), baseline: baseline)
-        #expect(outcome(verdict, "⑤ 올림 곡선") == .different)
+    @Test("첫 변화 뒤 모양이 다르면(100ms 지점 10nit, control 흔들림 없음) ③ 다름")
+    func shapeDiffers() {
+        let verdict = ReleaseVerdict.judge(
+            record(controlDown: macRamp(from: 600, to: 560), testDown: macRamp(from: 600, to: 560, delay: 0.05, bump: 10)), baseline: baseline
+        )
+        #expect(outcome(verdict, "③ 내림 곡선") == .different)
+        #expect(item(verdict, "③ 내림 곡선")?.detail.contains("기준 5.00nit") == true)
+        #expect(outcome(verdict, "④ 내림 끝 값") == .same)
+        #expect(ReleaseVerdict.conclusion([verdict], requestedRounds: 1, stopped: nil).contains("③ 내림 곡선"))
+    }
+
+    @Test("5nit 안의 모양 차이(4nit)는 같음")
+    func smallShapeDifference() {
+        let verdict = ReleaseVerdict.judge(record(controlDown: macRamp(from: 600, to: 560), testDown: macRamp(from: 600, to: 560, bump: 4)), baseline: baseline)
         #expect(outcome(verdict, "③ 내림 곡선") == .same)
+    }
+
+    /// 3바퀴 기록: 2바퀴째 control이 100–140ms 구간에 `jitter`nit 어긋난다. 1바퀴째 test가 `testBump`nit 어긋난다.
+    private func threeRounds(jitter: Double, testBump: Double, up: Bool) -> [RoundRecord] {
+        func trace(_ bump: Double) -> RampTrace { up ? macRamp(from: 560, to: 600, bump: bump) : macRamp(from: 600, to: 560, bump: bump) }
+        func make(_ round: Int, controlBump: Double, testBump: Double) -> RoundRecord {
+            up
+                ? record(round: round, controlUp: trace(controlBump), testUp: trace(testBump))
+                : record(round: round, controlDown: trace(controlBump), testDown: trace(testBump))
+        }
+        return [make(1, controlBump: 0, testBump: testBump), make(2, controlBump: jitter, testBump: 0), make(3, controlBump: 0, testBump: 0)]
+    }
+
+    @Test("control끼리 흔들림이 12nit이면 기준도 12nit: 11nit 차이는 같음, 13nit는 다름 (내림·올림)", arguments: [false, true])
+    func jitterTolerance(up: Bool) {
+        let curve = up ? "⑤ 올림 곡선" : "③ 내림 곡선"
+        let within = threeRounds(jitter: 12, testBump: 11, up: up)
+        let jitter = ReleaseVerdict.controlJitter(within)
+        #expect(abs((up ? jitter.up : jitter.down)! - 12) < 1e-6)
+        #expect((up ? jitter.down : jitter.up)! < 1e-6)  // 반대 방향 control은 흔들림 없음
+        let same = ReleaseVerdict.judge(within[0], baseline: baseline, jitter: jitter)
+        #expect(outcome(same, curve) == .same)
+        #expect(item(same, curve)?.detail.contains("control끼리 최대 12.00nit") == true)
+        #expect(same.differences.isEmpty)
+
+        let beyond = threeRounds(jitter: 12, testBump: 13, up: up)
+        let different = ReleaseVerdict.judge(beyond[0], baseline: baseline, jitter: ReleaseVerdict.controlJitter(beyond))
+        #expect(outcome(different, curve) == .different)
+        #expect(item(different, curve)?.detail.contains("control끼리 최대 12.00nit") == true)
+    }
+
+    @Test("control끼리 흔들림이 5nit 이하면 기준은 5nit")
+    func smallJitterKeepsFloor() {
+        let rounds = threeRounds(jitter: 3, testBump: 0, up: false)
+        let verdict = ReleaseVerdict.judge(rounds[0], baseline: baseline, jitter: ReleaseVerdict.controlJitter(rounds))
+        #expect(item(verdict, "③ 내림 곡선")?.detail.contains("기준 5.00nit") == true)
+        #expect(ReleaseVerdict.curveTolerance(jitter: 3) == CurveTolerance(nits: 5, source: "5.00nit"))
+        #expect(ReleaseVerdict.curveTolerance(jitter: nil).nits == 5)
+    }
+
+    @Test("1바퀴 기록은 짝이 없어 흔들림을 구하지 않고 기준 5nit, 요약에 1바퀴라 구하지 않음")
+    func singleRound() {
+        let only = record(controlDown: macRamp(from: 600, to: 560), testDown: macRamp(from: 600, to: 560, bump: 4))
+        #expect(ReleaseVerdict.controlJitter([only]) == .none)
+        let report = ReleaseReport(
+            requestedRounds: 1, baseline: baseline, targets: nil, records: [only], notes: [], restoreNotes: [], ending: "끝", stopped: nil
+        ).render()
+        #expect(report.contains("control끼리 흔들림(곡선 기준에 쓴 값): 내림 1바퀴라 구하지 않음, 올림 1바퀴라 구하지 않음"))
+        #expect(report.contains("기준 5.00nit"))
+        #expect(report.contains("결론: \(ReleaseVerdict.confirmed)"))
+    }
+
+    @Test("요약에 실행 전체의 control끼리 흔들림(내림·올림 따로)과 새 ③ 설명을 적는다")
+    func reportShowsJitter() {
+        let rounds = threeRounds(jitter: 12, testBump: 0, up: false)
+        let report = ReleaseReport(
+            requestedRounds: 3, baseline: baseline, targets: nil, records: rounds, notes: [], restoreNotes: [], ending: "끝", stopped: nil
+        ).render()
+        #expect(report.contains("control끼리 흔들림(곡선 기준에 쓴 값): 내림 최대 12.00nit, 올림 최대 0.00nit"))
+        #expect(report.contains("③ 곡선: 첫 변화 시각에 맞춘 최대 차이(0–400ms, level·cap), 기준 max(5nit, control끼리 최대 차이)"))
+        #expect(report.contains("③ 내림 시작 지연"))
+        #expect(report.contains("결론: \(ReleaseVerdict.confirmed)"))
+    }
+
+    @Test("한쪽만 안 바뀌면 ② 다름, 곡선은 부른 시각 기준으로 비교한다", arguments: [false, true])
+    func oneSideUnchanged(testUnchanged: Bool) {
+        let still = macRamp(from: 600, to: 560, unchanged: true)
+        let moving = macRamp(from: 600, to: 560)
+        let verdict = ReleaseVerdict.judge(
+            record(controlDown: testUnchanged ? moving : still, testDown: testUnchanged ? still : moving), baseline: baseline
+        )
+        #expect(outcome(verdict, "② 내림 첫 변화") == .different)
+        #expect(outcome(verdict, "③ 내림 곡선") == .different)
+        #expect(item(verdict, "③ 내림 곡선")?.detail.contains("부른 시각부터(첫 변화 없음)") == true)
+        #expect(item(verdict, "③ 내림 시작 지연")?.outcome == .info)
+        #expect(item(verdict, "③ 내림 시작 지연")?.detail.contains("안 바뀜") == true)
+    }
+
+    @Test("둘 다 안 바뀌면 첫 변화·곡선 같음, 시작 지연은 둘 다 안 바뀜")
+    func bothUnchanged() {
+        let still = macRamp(from: 600, to: 560, unchanged: true)
+        let verdict = ReleaseVerdict.judge(record(controlDown: still, testDown: still), baseline: baseline)
+        #expect(outcome(verdict, "② 내림 첫 변화") == .same)
+        #expect(outcome(verdict, "③ 내림 곡선") == .same)
+        #expect(item(verdict, "③ 내림 시작 지연")?.detail == "둘 다 안 바뀜")
+    }
+
+    @Test("올림(⑤)에도 같은 판정: 늦게 시작은 같음+정보, 모양이 다르면 다름")
+    func upItems() {
+        let late = ReleaseVerdict.judge(
+            record(controlUp: macRamp(from: 560, to: 600), testUp: macRamp(from: 560, to: 600, delay: 0.05)), baseline: baseline
+        )
+        #expect(outcome(late, "⑤ 올림 곡선") == .same)
+        #expect(item(late, "⑤ 올림 시작 지연")?.outcome == .info)
+        #expect(item(late, "⑤ 올림 시작 지연")?.detail == "test 68ms / control 16ms, 차이 52ms")
+        #expect(late.differences.isEmpty)
+
+        let shape = ReleaseVerdict.judge(record(controlUp: macRamp(from: 560, to: 600), testUp: macRamp(from: 560, to: 600, delay: 0.05, bump: 10)), baseline: baseline)
+        #expect(outcome(shape, "⑤ 올림 곡선") == .different)
+        #expect(outcome(shape, "③ 내림 곡선") == .same)
+    }
+
+    @Test("첫 변화에 맞추기: 맞춘 곡선은 첫 변화가 0초, 안 바뀐 곡선은 nil")
+    func alignment() throws {
+        let trace = macRamp(from: 600, to: 560, delay: 0.05)
+        let aligned = try #require(ReleaseVerdict.alignedToFirstChange(trace))
+        #expect(abs(try #require(ReleaseVerdict.firstChangeTime(aligned))) < 1e-9)
+        #expect(ReleaseVerdict.alignedToFirstChange(macRamp(from: 600, to: 560, unchanged: true)) == nil)
+        #expect(ReleaseVerdict.firstChangeTime(macRamp(from: 600, to: 560, unchanged: true)) == nil)
     }
 
     @Test("⑥ 끝 상태: level·cap 1nit, Brightness_Scale 같은 값(못 읽으면 비교 안 함)")

@@ -54,11 +54,29 @@ enum ReleaseCriteria {
     static let firstChangeNits: Double = 3
     static let curveNits: Double = 5
     static let endNits: Double = 1
-    /// 곡선을 비교하는 구간(부른 때부터, 초)
+    /// 곡선을 비교하는 구간(첫 변화부터, 초)
     static let curveWindow: TimeInterval = 0.4
 
-    static let text = "① B에서 1nit 안이면 유지(정보, 실패 아님) · ② 첫 변화 3nit · ③ 곡선 최대 차이 5nit(0–400ms, level·cap) · "
-        + "④ 끝 값 level·cap 1nit · ⑤ 올림에 ②–④와 같은 기준 · ⑥ level·cap은 B와 1nit, Brightness_Scale은 같은 값(읽었을 때)"
+    static let text = "① B에서 1nit 안이면 유지(정보, 실패 아님) · ② 첫 변화 3nit · "
+        + "③ 곡선: 첫 변화 시각에 맞춘 최대 차이(0–400ms, level·cap), 기준 max(5nit, control끼리 최대 차이) · "
+        + "④ 끝 값 level·cap 1nit · ⑤ 올림에 ②–④와 같은 기준 · ⑥ level·cap은 B와 1nit, Brightness_Scale은 같은 값(읽었을 때) · "
+        + "시작 지연은 정보로만 적는다"
+}
+
+/// 같은 실행의 control 곡선끼리 비교한 최대 차이(nit). 램프 시작 시각이 흔들려서 생기는 차이를 재는 값이다.
+/// 짝이 없으면(1바퀴) nil.
+struct ControlJitter: Equatable, Sendable {
+    var down: Double?
+    var up: Double?
+
+    static let none = ControlJitter(down: nil, up: nil)
+}
+
+/// 곡선 판정에 쓰는 기준과 그 출처
+struct CurveTolerance: Equatable, Sendable {
+    var nits: Double
+    /// 항목 detail에 적는 말: "5nit" 또는 "control끼리 최대 X.XXnit"
+    var source: String
 }
 
 enum ItemOutcome: String, Equatable, Sendable {
@@ -88,17 +106,34 @@ enum ReleaseVerdict {
         trace.points.first { $0.t >= 0 && $0.level != trace.start.level }?.level
     }
 
+    /// 부른 뒤 레벨이 처음 바뀐 시각(부른 때부터 초). 안 바뀌었으면 nil
+    static func firstChangeTime(_ trace: RampTrace) -> TimeInterval? {
+        trace.points.first { $0.t >= 0 && $0.level != trace.start.level }?.t
+    }
+
+    /// 같은 시각으로 보는 오차(초). 시각을 옮기면(`t - 첫 변화 시각`) 같은 시각이 부동소수점 오차로 어긋날 수 있어 둔다.
+    private static let sameInstant: TimeInterval = 1e-9
+
     /// 시각 t의 값. 그 시각 또는 그 전의 마지막 점이고, 점이 없으면 `start`다(읽은 값을 다음 읽기까지 유지).
     static func value(of trace: RampTrace, at t: TimeInterval) -> LevelCap {
         var current = trace.start
         for point in trace.points {
-            guard point.t <= t else { break }
+            guard point.t <= t + sameInstant else { break }
             current = LevelCap(level: point.level, cap: point.cap)
         }
         return current
     }
 
-    /// 부른 시각을 0으로 맞춘 두 곡선의 최대 차이(0–window). 두 곡선의 모든 읽은 시각에서 비교한다.
+    /// 첫 변화 시각을 0으로 옮긴 곡선. 안 바뀌었으면 nil.
+    /// 첫 변화 전 점은 `t`가 음수가 되지만, 값이 `start`와 같아서 비교에 영향이 없다.
+    static func alignedToFirstChange(_ trace: RampTrace) -> RampTrace? {
+        guard let origin = firstChangeTime(trace) else { return nil }
+        return RampTrace(start: trace.start, points: trace.points.map {
+            TracePoint(t: $0.t - origin, level: $0.level, cap: $0.cap)
+        })
+    }
+
+    /// 두 곡선을 그대로(시각을 맞추지 않고) 비교한 최대 차이(0–window). 두 곡선의 모든 읽은 시각에서 비교한다.
     static func curveDifference(_ a: RampTrace, _ b: RampTrace, window: TimeInterval = ReleaseCriteria.curveWindow) -> LevelCap {
         let times = Set([0] + (a.points + b.points).map(\.t).filter { $0 >= 0 && $0 <= window }).sorted()
         var worst = LevelCap(level: 0, cap: 0)
@@ -111,6 +146,42 @@ enum ReleaseVerdict {
         return worst
     }
 
+    /// 첫 변화 시각에 맞춘 최대 차이. 한쪽이라도 안 바뀌었으면 맞출 시각이 없어 부른 시각 기준으로 비교한다(`aligned == false`).
+    static func alignedCurveDifference(_ a: RampTrace, _ b: RampTrace) -> (difference: LevelCap, aligned: Bool) {
+        if let left = alignedToFirstChange(a), let right = alignedToFirstChange(b) {
+            return (curveDifference(left, right), true)
+        }
+        return (curveDifference(a, b), false)
+    }
+
+    /// control 곡선끼리 모든 짝(i < j)을 첫 변화에 맞춰 비교한 최대 차이(level·cap 중 큰 쪽). 곡선이 둘보다 적으면 nil
+    static func maxPairwiseDifference(_ traces: [RampTrace]) -> Double? {
+        guard traces.count >= 2 else { return nil }
+        var worst = 0.0
+        for i in traces.indices {
+            for j in traces.indices where j > i {
+                let difference = alignedCurveDifference(traces[i], traces[j]).difference
+                worst = max(worst, difference.level, difference.cap)
+            }
+        }
+        return worst
+    }
+
+    static func controlJitter(_ records: [RoundRecord]) -> ControlJitter {
+        ControlJitter(
+            down: maxPairwiseDifference(records.map(\.controlDown)),
+            up: maxPairwiseDifference(records.map(\.controlUp))
+        )
+    }
+
+    /// 곡선 기준: `max(5nit, control끼리 최대 차이)`
+    static func curveTolerance(jitter: Double?) -> CurveTolerance {
+        if let jitter, jitter > ReleaseCriteria.curveNits {
+            return CurveTolerance(nits: jitter, source: "control끼리 최대 \(twoDecimals(jitter))nit")
+        }
+        return CurveTolerance(nits: ReleaseCriteria.curveNits, source: "\(twoDecimals(ReleaseCriteria.curveNits))nit")
+    }
+
     /// 마지막으로 읽은 값(1초 뒤)
     static func endValue(_ trace: RampTrace) -> LevelCap {
         trace.points.last.map { LevelCap(level: $0.level, cap: $0.cap) } ?? trace.start
@@ -121,7 +192,9 @@ enum ReleaseVerdict {
         points.map { max(abs($0.level - baseline.level), abs($0.cap - baseline.cap)) }.max()
     }
 
-    static func judge(_ record: RoundRecord, baseline: ReleaseBaseline) -> RoundVerdict {
+    /// - Parameter jitter: 실행 전체의 control끼리 흔들림. 바퀴 하나만으로는 구할 수 없어 바깥에서 넘긴다.
+    ///   안 넘기면(`.none`) 곡선 기준은 5nit다.
+    static func judge(_ record: RoundRecord, baseline: ReleaseBaseline, jitter: ControlJitter = .none) -> RoundVerdict {
         var items: [VerdictItem] = []
 
         let holdLabel = "① 써 둔 값 유지"
@@ -136,56 +209,81 @@ enum ReleaseVerdict {
         }
 
         items += rampItems(
-            labels: ("② 내림 첫 변화", "③ 내림 곡선", "④ 내림 끝 값"),
-            test: record.testDown, control: record.controlDown
+            labels: RampLabels(firstChange: "② 내림 첫 변화", curve: "③ 내림 곡선", delay: "③ 내림 시작 지연", end: "④ 내림 끝 값"),
+            test: record.testDown, control: record.controlDown, curveTolerance: curveTolerance(jitter: jitter.down)
         )
         items += rampItems(
-            labels: ("⑤ 올림 첫 변화", "⑤ 올림 곡선", "⑤ 올림 끝 값"),
-            test: record.testUp, control: record.controlUp
+            labels: RampLabels(firstChange: "⑤ 올림 첫 변화", curve: "⑤ 올림 곡선", delay: "⑤ 올림 시작 지연", end: "⑤ 올림 끝 값"),
+            test: record.testUp, control: record.controlUp, curveTolerance: curveTolerance(jitter: jitter.up)
         )
         items.append(endItem(record.end, baseline: baseline))
         return RoundVerdict(round: record.round, items: items)
     }
 
-    private static func rampItems(labels: (String, String, String), test: RampTrace, control: RampTrace) -> [VerdictItem] {
+    private struct RampLabels {
+        var firstChange: String
+        var curve: String
+        var delay: String
+        var end: String
+    }
+
+    private static func rampItems(labels: RampLabels, test: RampTrace, control: RampTrace, curveTolerance: CurveTolerance) -> [VerdictItem] {
         var items: [VerdictItem] = []
 
         let testFirst = firstChange(test)
         let controlFirst = firstChange(control)
         switch (testFirst, controlFirst) {
         case (nil, nil):
-            items.append(VerdictItem(label: labels.0, outcome: .same, detail: "둘 다 안 바뀜"))
+            items.append(VerdictItem(label: labels.firstChange, outcome: .same, detail: "둘 다 안 바뀜"))
         case (let a?, let b?):
             let difference = abs(a - b)
             items.append(VerdictItem(
-                label: labels.0, outcome: difference <= ReleaseCriteria.firstChangeNits ? .same : .different,
+                label: labels.firstChange, outcome: difference <= ReleaseCriteria.firstChangeNits ? .same : .different,
                 detail: "test \(twoDecimals(a)) / control \(twoDecimals(b)), 차이 \(twoDecimals(difference))nit (기준 \(twoDecimals(ReleaseCriteria.firstChangeNits)))"
             ))
         default:
             items.append(VerdictItem(
-                label: labels.0, outcome: .different,
+                label: labels.firstChange, outcome: .different,
                 detail: "test \(testFirst.map(twoDecimals) ?? "안 바뀜") / control \(controlFirst.map(twoDecimals) ?? "안 바뀜")"
             ))
         }
 
-        let curve = curveDifference(test, control)
-        let worst = max(curve.level, curve.cap)
+        let curve = alignedCurveDifference(test, control)
+        let worst = max(curve.difference.level, curve.difference.cap)
+        let origin = curve.aligned ? "첫 변화부터" : "부른 시각부터(첫 변화 없음)"
         items.append(VerdictItem(
-            label: labels.1, outcome: worst <= ReleaseCriteria.curveNits ? .same : .different,
-            detail: "최대 차이 level \(twoDecimals(curve.level)) · cap \(twoDecimals(curve.cap))nit "
-                + "(0–\(Int(ReleaseCriteria.curveWindow * 1000))ms, 기준 \(twoDecimals(ReleaseCriteria.curveNits)))"
+            label: labels.curve, outcome: worst <= curveTolerance.nits ? .same : .different,
+            detail: "최대 차이 level \(twoDecimals(curve.difference.level)) · cap \(twoDecimals(curve.difference.cap))nit "
+                + "(\(origin) 0–\(Int(ReleaseCriteria.curveWindow * 1000))ms, 기준 \(curveTolerance.source))"
         ))
+
+        items.append(startDelayItem(label: labels.delay, test: firstChangeTime(test), control: firstChangeTime(control)))
 
         let testEnd = endValue(test)
         let controlEnd = endValue(control)
         let same = abs(testEnd.level - controlEnd.level) <= ReleaseCriteria.endNits
             && abs(testEnd.cap - controlEnd.cap) <= ReleaseCriteria.endNits
         items.append(VerdictItem(
-            label: labels.2, outcome: same ? .same : .different,
+            label: labels.end, outcome: same ? .same : .different,
             detail: "level test \(twoDecimals(testEnd.level)) / control \(twoDecimals(controlEnd.level)), "
                 + "cap test \(twoDecimals(testEnd.cap)) / control \(twoDecimals(controlEnd.cap)) (기준 \(twoDecimals(ReleaseCriteria.endNits)))"
         ))
         return items
+    }
+
+    /// 부른 뒤 첫 변화까지 걸린 시간. 곡선 판정에서 빠진 "늦게 시작함"을 정보로 남긴다(결론에 넣지 않는다).
+    private static func startDelayItem(label: String, test: TimeInterval?, control: TimeInterval?) -> VerdictItem {
+        func milliseconds(_ seconds: TimeInterval) -> String { "\(Int((seconds * 1000).rounded()))ms" }
+        let detail: String
+        switch (test, control) {
+        case (let a?, let b?):
+            detail = "test \(milliseconds(a)) / control \(milliseconds(b)), 차이 \(milliseconds(abs(a - b)))"
+        case (nil, nil):
+            detail = "둘 다 안 바뀜"
+        default:
+            detail = "test \(test.map(milliseconds) ?? "안 바뀜") / control \(control.map(milliseconds) ?? "안 바뀜")"
+        }
+        return VerdictItem(label: label, outcome: .info, detail: detail)
     }
 
     private static func endItem(_ end: EndState, baseline: ReleaseBaseline) -> VerdictItem {
@@ -242,6 +340,10 @@ struct ReleaseReport {
     /// 끝까지 돌지 못한 이유. 끝까지 돌았으면 nil
     var stopped: String?
 
+    private static func jitterText(_ value: Double?, rounds: Int) -> String {
+        value.map { "최대 \(twoDecimals($0))nit" } ?? "\(rounds)바퀴라 구하지 않음"
+    }
+
     func render() -> String {
         var lines = ["direct-lab release-check 요약", "끝: \(ending)"]
         if let baseline {
@@ -256,10 +358,16 @@ struct ReleaseReport {
         }
         lines.append("판정 기준(Claude가 정한 값): \(ReleaseCriteria.text)")
 
+        let jitter = ReleaseVerdict.controlJitter(records)
+        if !records.isEmpty {
+            lines.append("control끼리 흔들림(곡선 기준에 쓴 값): 내림 \(Self.jitterText(jitter.down, rounds: records.count)), "
+                + "올림 \(Self.jitterText(jitter.up, rounds: records.count))")
+        }
+
         var verdicts: [RoundVerdict] = []
         if let baseline {
             for record in records {
-                let verdict = ReleaseVerdict.judge(record, baseline: baseline)
+                let verdict = ReleaseVerdict.judge(record, baseline: baseline, jitter: jitter)
                 verdicts.append(verdict)
                 lines.append("")
                 lines.append("바퀴 \(record.round)")
