@@ -330,3 +330,79 @@ BlackBox      블랙박스 #3 끝: 시간 다 됨, 사건 1개, 뒤 구간 39개
 줄의 값: `level`·`cap`은 `AppleCLCD2`의 레벨·`BLNitsCap`(nit), `screen`은 NSScreen headroom, `slider`는 macOS 밝기 슬라이더(0–1), `hdr`은 HDR 보임(0/1), `dbc`는 `DisplayBrightnessCap`(nit), `cbd`는 CoreBrightness `Headroom`/`RequestedHeadroom`, `auto`는 자동 밝기(0/1). `dbc`·`cbd`·`auto`는 1초마다 읽는 값이라 괄호에 읽은 지 몇 초 됐는지가 있다. 읽은 값이 오래돼 보이면(예: 1초 넘게) 그 값은 믿지 않는다.
 
 위 줄은 모양을 보이려고 만든 예이고 실측 값이 아니다.
+
+## 10. `direct-lab release-check` (확인 1 자동 실행, Refs #88)
+Q12 가(보통으로 부스트를 끌 때 엔진이 레벨·cap을 macOS 100% 값으로 직접 써서 내려오고, 맞으면 흔들지 않음)를 쓰기 전에, **엔진이 macOS 값을 써 둔 상태가 흔들기로 macOS가 다시 쓴 상태와 같은가**를 확인한다. 손으로 하는 순서는 실수가 잦아, 사용자는 실행만 하고 진행·기록·판정은 프로그램이 한다. 근거는 §5·§7의 관찰(엔진이 쓴 값은 슬라이더가 바뀌기 전까지 남고, 슬라이더가 바뀌면 macOS가 자기 값에서 다시 쓴다)이다.
+
+구현: `Packages/BoostEngines/Sources/direct-lab/ReleaseCheck*.swift`. 앱 코드(BoostEngines 라이브러리, AppIntegration, 앱)는 바꾸지 않는다.
+
+### 10.1 실행
+```sh
+cd Packages/BoostEngines
+swift run direct-lab release-check
+swift run direct-lab release-check --rounds 5 --out ~/bright-data/direct-lab/my-run
+```
+
+| 인자 | 값 | 기본값 | 뜻 |
+|---|---|---|---|
+| `--rounds` | 1–10 | 3 | 바퀴 수 |
+| `--out` | 폴더 | `~/bright-data/direct-lab/release-check-<yyyyMMdd-HHmmss>/` | `events.csv`, `samples.csv`, `summary.txt`를 쓸 폴더. 이미 있으면 덮어쓰지 않고 종료 |
+
+`--stage`는 받지 않는다(단계 ③ 규칙 고정). 모르는 인자, 틀린 값, 같은 인자 두 번도 거부한다(코드 64). 걸리는 시간은 바퀴당 약 13초, 3바퀴면 1분 안팎이고 시작할 때 터미널에 보여 준다. 화면이 잠깐 밝아졌다 돌아온다.
+
+미리 해 둘 것: 전원 연결, 자동 밝기 끔(켜져 있으면 시작하지 않는다). 메뉴바 앱은 켜 둬도 된다(도구가 끄고, 끝나면 다시 켠다). 손쉬운 사용·입력 모니터링 권한은 필요 없다.
+
+### 10.2 시작 전 (하나라도 안 되면 쓰기 전에 종료, 코드 1)
+1. direct-lab 시작 절차: 내장 디스플레이 → `AppleCLCD2`와 두 키 읽기 → 기록 파일 → DisplayServices 심볼과 `CanChange` → `corebrightnessdiag`로 `DisplayBrightnessCap`(없으면 종료)과 자동 밝기(켜져 있으면 "시스템 설정 > 디스플레이에서 자동 밝기를 꺼 주세요"로 종료, 못 읽으면 경고만) → ⌃⌥⌘B·신호 등록
+2. 메뉴바 앱(`io.github.seungheon8086.AlwaysBrightDisplay`)이 켜져 있으면 `NSRunningApplication.terminate()`. 5초 안에 꺼지지 않으면 종료. 꺼진 뒤 3초 기다린다(앱의 되돌리기 흔들기).
+3. 슬라이더에 같은 값을 다시 쓰고 Get으로 확인(§2 시작 조건과 같다). 이 값이 끝에 되돌릴 시작 값이다.
+4. 슬라이더가 1.0이 아니면 `setSmoothly(1.0)` 후 1초
+5. 화면 잠자기 막기(`IOPMAssertionCreateWithName`, `PreventUserIdleDisplaySleep`)
+6. 기준 값 B: 레벨, cap, 슬라이더가 0.5초 동안 안 바뀐 값과 그 순간 `Brightness_Scale`. 5초 안에 안정되지 않으면 종료
+
+### 10.3 한 바퀴 (N번, 바퀴 사이 2초)
+
+| 단계(`phase`) | 하는 일 | 다음 조건 |
+|---|---|---|
+| `control_down` | 아무것도 쓰지 않은 상태에서 `setSmoothly(15/16)` | 1초 |
+| `control_up` | `setSmoothly(1.0)` | 1초. 레벨·cap이 B와 1nit 넘게 다르면 요약 "참고"에 적는다(계속 진행) |
+| `boost` | cap → B.cap × 1.2, 그다음 level → B.level × 1.2 | 둘 다 다시 읽기 일치 뒤 2초 |
+| `write_back` | level → B.level, 그다음 cap → B.cap (레벨 ≤ cap 유지) | 둘 다 다시 읽기 일치 |
+| `hold` | 아무것도 안 함 | 3초 |
+| `test_down` | `setSmoothly(15/16)` | 1초 |
+| `test_up` | `setSmoothly(1.0)` | 1초 |
+
+- 쓰기 하나는 direct-lab 단계 ③ 경로와 같다: (cap이면 `DisplayBrightnessCap` 다시 읽기) → `DirectWriteRules` 검사(400–1000nit, 원래 값 B ±25%, 레벨 ≤ cap, cap ≤ `DisplayBrightnessCap`) → 0.5초 안정 → 쓰기 → 다시 읽기. 안정 중 값이 바뀌면 `unstable_skip`을 적고 0.5초를 다시 기다린다(5초 넘으면 실패).
+- 1.2배가 규칙에 걸리면 규칙 안의 가장 큰 값으로 낮춘다: cap은 B.cap × 1.25, 1000, `DisplayBrightnessCap` 중 작은 값, level은 B.level × 1.25, 1000, 부스트 cap 중 작은 값. 낮췄으면 `summary.txt`에 적는다. B보다 올릴 수 없으면 쓰기 전에 종료.
+- 두 목표 값은 16.16 고정소수 눈금으로 내림한다(nit × 65536을 정수로 내림). 프레임버퍼가 16.16으로 저장하므로 눈금 위 값은 쓴 그대로 다시 읽히고, "level ≤ 지금 cap" 검사가 반올림 차이로 걸리지 않는다. 첫 실행(2026-11-30 02:01, `release-check-20261130-020138`)에서 B가 600이 아니라 599.99993896(= 39321596 / 65536)이라, B × 1.2를 그대로 쓰면 다시 읽은 cap(719.99992371)보다 level(719.99992676)이 커서 규칙이 거부했다. 눈금 내림만으로 생긴 차이는 "낮춤"으로 적지 않는다.
+- 규칙 거부, 쓰기 거부(`kern_return_t`), 다시 읽기 불일치는 그 바퀴를 실패로 적고 restore 후 종료(코드 1).
+
+### 10.4 안전 장치
+- `boost`에서 쓰기 호출까지 간 뒤로 `test_up`이 끝날 때까지는 "쓴 적 있음"이다. `test_up`이 끝나면 macOS가 슬라이더 변화로 자기 값을 다시 쓴 상태라 "쓴 적 없음"으로 돌린다.
+- 쓴 적 있음일 때 끝나는 모든 비정상 경로(⌃⌥⌘B, Ctrl+C·SIGTERM, 오류, 기록 실패, 제한 시간)는 restore(§2의 흔들기, δ = 1/64)를 한 번 하고 끝낸다. `control_*` 단계처럼 쓴 적 없음이면 restore하지 않는다. 되돌리지 않고 끝나는 길(`detach` 같은)은 없다.
+- 정상으로 끝날 때는 마지막 레벨·cap이 B와 1nit 넘게 다를 때만 restore를 한 번 하고 요약에 적는다.
+- 끝내기 순서: restore(필요하면) → 슬라이더를 시작 값으로 `setSmoothly` 후 1초 → 메뉴바 앱을 껐으면 다시 켬 → `summary.txt`와 터미널에 요약 → 종료 사건 → 종료 코드. ⌃⌥⌘B·Ctrl+C·SIGTERM으로 멈추면 restore만 하고 바로 끝낸다(슬라이더 되돌리기·앱 다시 켜기를 하지 않고 요약에 적는다). restore 도중 다시 멈춤 요청이 오면 기다리지 않고 슬라이더를 제자리로 쓰고 끝낸다.
+- 제한 시간: 예상 시간 + 60초. 넘으면 위와 같이 끝낸다(코드 2).
+
+종료 코드: 0 끝까지 마침, 1 시작 조건·쓰기 실패·기록 실패, 2 제한 시간, 3 ⌃⌥⌘B, 64 인자 오류, 130·143 SIGINT·SIGTERM.
+
+### 10.5 기록
+- `events.csv`: §3과 같은 열. `stage`는 3, `original_*`는 B(재기 전에는 시작 때 읽은 값)다. 단계가 바뀔 때마다 `note` 한 줄(`detail`이 `phase=<단계>`, 바퀴 안이면 ` round=<N>`). 기준 값, 낮춘 값, 앱 끄기·켜기도 `note`로 남는다.
+- `samples.csv`: `t_ms,wall,round,phase,level,cap,slider,brightness_scale`. `control_*`·`test_*` 동안은 4ms마다, 나머지는 50ms마다 읽는다. `t_ms`는 시작부터의 단조 시계(ms), `round`는 바퀴 밖이면 빈 칸, `brightness_scale`은 `AppleCLCD2`의 `Brightness_Scale`을 `IORegistryEntryCreateCFProperty`로 읽은 값(읽기만, 없으면 빈 칸).
+- 읽기는 메인 큐 4ms 타이머에서 한다(읽기 객체가 메인 스레드용이라). 실제 간격은 요약의 "읽기 간격"(중간값·최대)으로 확인한다.
+
+### 10.6 판정 (`summary.txt`와 터미널에 같은 내용)
+바퀴마다 아래 표를 만들고 끝에 결론 한 줄을 쓴다. 기준 값(nit)은 Claude가 정했고 요약에도 적는다.
+
+| 항목 | 계산 | 같음 기준 |
+|---|---|---|
+| ① 써 둔 값 유지 | `hold` 3초 동안 레벨·cap이 B에서 가장 많이 벗어난 값 | 1nit 안이면 "유지", 아니면 "macOS가 덮어씀". 정보이고 결론에 넣지 않는다 |
+| ② 내림 첫 변화 | `setSmoothly`를 부른 뒤 레벨이 처음 바뀐 값과 시각: test와 control | 정보이고 결론에 넣지 않는다. "첫 화면 갱신 시점에 따라 달라짐" |
+| ③ 내림 곡선 | level 변화량(끝 값 − 시작 값)의 25·50·75·90%에 처음 닿은 시각(부른 때부터, 맞추지 않음)을 test와 control에서 구해 같은 비율끼리 뺀다. 읽은 두 점 사이에서 목표를 지나면 두 점을 선으로 이어 구한다 | 차이의 최대가 16ms 이하(120Hz 갱신 두 번). `detail` 예: `도달 시각 차이 25% +2 · 50% −4 · 75% +1 · 90% −3ms (최대 4ms, 기준 16ms)`(test − control). 둘 다 1nit 미만으로 바뀌면 "둘 다 안 바뀜"으로 같음, 한쪽만 안 바뀌면 다름, 어느 비율에 닿지 못하면 다름 |
+| ④ 내림 끝 값 | 1초 뒤 레벨·cap: test 대 control | 1nit 안 |
+| ⑤ 올림 첫 변화·곡선·끝 값 | `*_up`에 ②–④와 같은 계산 | 같은 기준 |
+| ⑥ 끝 상태 | `test_up` 뒤 레벨·cap·`Brightness_Scale`: B와 | 레벨·cap 1nit 안, `Brightness_Scale`은 같은 값(둘 다 읽었을 때만 비교) |
+
+- 도달 시각으로 바꾼 이유(2026-11-30): 읽은 값을 유지한 계단 곡선을 부른 시각에 맞춰 비교했을 때도, 첫 변화에 맞추고 control끼리 흔들림을 기준에 넣었을 때도 ③·⑤가 "다름"이었다. 원인은 엔진이 아니라 판정이 macOS 램프의 화면 갱신 단위를 못 견디는 것이었다. macOS 레벨은 약 8ms마다 한 계단(초반 13–19nit)씩 바뀌고 가끔 한 번 건너뛴다. 읽은 값을 유지한 계단끼리 비교하면 갱신 한 번 어긋남이 그대로 최대 차이가 되고, control끼리도 5.5–14.3nit 차이가 난다. 첫 계단 값은 부른 시각과 첫 갱신 사이 간격에 따라 달라지고 test·control 중 어느 쪽이 큰지가 실행마다 뒤집혀서 ②는 정보로 바꿨다. 25·50·75·90% 도달 시각으로 보면 test−control 차이가 두 기록 모두 ±9ms 안이고 control끼리(최대 6ms)와 비슷하다. 기준 16ms는 이 값에 7ms 여유를 둔 것이다. 출처: `release-check-20261130-020918`, `release-check-20261130-215121`(각 3바퀴), 분석은 `Claude outputs/smooth/release-check-results-3.md`.
+- 결론: 모든 바퀴에서 ③–⑥이 같으면(①·②는 정보) "가 확인: 엔진이 macOS 값을 써 둔 상태는 흔들기 뒤와 같다". 하나라도 다르면 "다름:"과 바퀴·항목·값. 끝까지 못 돌면 "판정 못 함:"과 이유.
+- 결과는 사용자가 실행한 뒤 `docs/measurements/`에 따로 적는다.

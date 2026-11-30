@@ -56,6 +56,8 @@ final class FakeSlider: SliderAccess {
     /// `setSmoothly` 호출. 엔진은 부르지 않아야 한다. (#91)
     private(set) var smoothSets: [Float] = []
     var onSet: ((Float) -> Void)?
+    /// `setSmoothly` 뒤에 부른다. release-check 테스트가 "macOS가 슬라이더를 따라 값을 다시 씀"을 흉내 낸다.
+    var onSmoothSet: ((Float) -> Void)?
 
     init(_ value: Float) {
         self.value = value
@@ -77,6 +79,7 @@ final class FakeSlider: SliderAccess {
     func setSmoothly(_ target: Float) throws(SliderError) -> SliderWriteMode {
         smoothSets.append(target)
         value = target
+        onSmoothSet?(target)
         return .smooth
     }
 }

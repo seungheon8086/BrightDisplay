@@ -7,6 +7,7 @@ import LabSupport
 /// D 엔진 쓰기 실험 도구. 화면과 밝기를 바꾸므로 사용자가 화면을 보며 직접 실행한다. (#34)
 ///
 ///     swift run direct-lab --stage 1|2|3 [--out <폴더>]
+///     swift run direct-lab release-check [--rounds N] [--out <폴더>]   (자동 진행, ReleaseCheckLab)
 ///
 /// 실행 방법과 안전 수칙: docs/research/d-engine-lab.md
 @main
@@ -23,6 +24,8 @@ struct DirectLab {
             exit(LabExitCode.normal)
         case .success(.run(let options)):
             run(options)
+        case .success(.releaseCheck(let options)):
+            ReleaseCheckLab.run(options)
         }
     }
 
