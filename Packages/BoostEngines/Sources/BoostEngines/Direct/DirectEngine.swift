@@ -31,6 +31,12 @@ import SystemBridge
 /// - 흔드는 동안 사용자가 슬라이더를 움직였으면(메뉴로 크게 끌어 내림, 아래 키를 누르고 있음) 슬라이더를 되돌리지 않고 끝낸다.
 ///   되돌리면 사용자가 정한 값이 흔들기 전 위치로 튄다. 슬라이더가 움직였다는 것은 macOS가 이미 자기 값을 다시 썼다는 뜻이라
 ///   흔들기의 목적도 채워졌으므로 관계식을 확인하지 않고 `resetUnverified`도 내지 않는다(R6 C1 리뷰 A2).
+/// - `release()`는 사용자가 부스트를 보통으로 끌 때(키·메뉴로 100% 이하, #97)만 쓴다. 흔들지 않고 레벨을 부스트 내림 곡선으로
+///   macOS 100% 값(N100 × 지금 headroom, 레벨 = cap)까지 내린 뒤 cap을 쓰고, 다시 읽어 1nit 안이고 관계식이 맞으면 손을 뗀다.
+///   근거: direct-lab release-check(`release-check-20261130-020918`)에서 엔진이 macOS 값을 써 둔 상태는 흔들기 뒤와 같았다.
+///   확인이 안 되면(스냅숏·headroom 없음, 다시 읽기 불일치, 슬라이더를 못 읽음) `reset()`으로 흔든다.
+///   슬라이더가 맨 위 아래로 움직였으면(바로 다음 키) macOS가 자기 값을 다시 쓰는 중이라 램프를 멈추고 흔들지 않는다(Q16).
+///   비상 경로(긴급 해제, 오류, 앱 종료, 크래시 다음 실행, HDR 물러남, 엔진 안 `turnOff`)는 지금처럼 `reset()`이다.
 @MainActor
 public final class DirectEngine: BoostEngine {
     // MARK: 엔진 자기 상수 (P6, NFR-3). Core의 상수를 쓰지 않는다.
@@ -67,6 +73,9 @@ public final class DirectEngine: BoostEngine {
     nonisolated static let wiggleStep: Duration = .milliseconds(500)
     /// 슬라이더가 1 − 이 값보다 작으면 맨 위가 아니다
     nonisolated static let sliderTopTolerance: Float = 1.0 / 128
+    /// `release()`가 목표(N100 × headroom)를 계산할 때 쓰는 스냅숏이 이보다 오래되면 흔들기로 물러난다(Q14 "오래됐으면").
+    /// 부스트 중 스냅숏은 0.25초마다 온다.
+    nonisolated static let releaseSnapshotMaxAge: Duration = .seconds(1)
 
     private static let logger = Logger(subsystem: "AlwaysBrightDisplay", category: "DirectEngine")
 
@@ -99,6 +108,9 @@ public final class DirectEngine: BoostEngine {
     private var reapplyTimes: [ContinuousClock.Instant] = []
     private var lastOSCapLimited: Double?
     private var reportedAutoBrightness = false
+    /// `release()` 램프의 목표(macOS 100% 값). nil이 아니면 지금 `ramp`는 보통 끄기 램프다.
+    /// 이 동안 스냅숏은 멈춰 있고(`target`이 없다), `latest`는 `release()` 때의 스냅숏을 들고 있다(램프 중 `apply`가 쓴다).
+    private var releaseGoal: Double?
 
     // 되돌리기 상태. reset()이 비우지 않는다(흔들기는 끝까지 간다).
     /// 마지막 흔들기 뒤로 쓰기 호출까지 간 적이 있는가
@@ -214,6 +226,9 @@ public final class DirectEngine: BoostEngine {
         }
 
         let previousTarget = target
+        // 보통 끄기 램프 중에 다시 부스트로 올렸다: 마지막으로 쓴 레벨에서 부스트 램프로 다시 시작한다(Q16).
+        let wasReleasing = releaseGoal != nil
+        releaseGoal = nil
         target = targetNits
         if snapshots == nil {
             let source = system.makeSnapshotSource(framebuffer: hardware.framebuffer, slider: hardware.slider)
@@ -221,12 +236,18 @@ public final class DirectEngine: BoostEngine {
             source.start(mode: .boosting) { [weak self] snapshot in self?.handle(snapshot) }
         }
         // 램프 중 새 목표: 다음 스냅숏(250ms)을 기다리지 않고 바로 다시 시작한다. 같은 목표면 지금 램프를 그대로 둔다.
-        let changedDuringRamp = ramp != nil && previousTarget.map { Self.differs($0, targetNits) } == true
+        let changedDuringRamp = ramp != nil && (wasReleasing || previousTarget.map { Self.differs($0, targetNits) } == true)
         reconcile(restartingRamp: changedDuringRamp)
     }
 
     /// 원래 밝기로 돌아간다. 어떤 상태에서 불러도 안전하고 던지지 않는다(P5).
     public func reset() {
+        clearBoostState()
+        if touched, wiggle == nil { startWiggle(attempt: 1) }
+    }
+
+    /// 켜져 있는 동안의 상태를 모두 비운다. 되돌리기 상태(`touched`, `wiggle`)는 그대로다. `reset()`과 `release()`가 함께 쓴다.
+    private func clearBoostState() {
         ramp?.work?.cancel()
         ramp = nil
         target = nil
@@ -242,7 +263,82 @@ public final class DirectEngine: BoostEngine {
         lastOSCapLimited = nil
         reportedAutoBrightness = false
         hdrPolicy = configuration.makeHDRPolicy()
-        if touched, wiggle == nil { startWiggle(attempt: 1) }
+        releaseGoal = nil
+    }
+
+    /// 사용자가 부스트를 보통으로 끌 때(#97, Q12–Q16). macOS 100% 값까지 곡선으로 내려오고, 확인되면 흔들지 않는다.
+    /// 확인이 안 되면 `reset()`과 같은 되돌리기를 한다. 어떤 상태에서 불러도 안전하고 던지지 않는다.
+    public func release() {
+        // 쓴 적이 없거나(흔들 것 없음) 이미 흔드는 중이면(끝까지 가게 둔다) reset()과 같다.
+        guard touched, wiggle == nil, let hardware else {
+            reset()
+            return
+        }
+        let position: Float
+        do {
+            position = try hardware.slider.get()
+        } catch {
+            Self.logger.info("release: 슬라이더를 읽지 못해 흔들기로 되돌림 (\(String(describing: error)))")
+            reset()
+            return
+        }
+        guard position >= 1 - Self.sliderTopTolerance else {
+            // 슬라이더가 이미 움직였다. macOS가 자기 값을 다시 쓰는 중이므로 손을 뗀다(Q16).
+            Self.logger.info("release: 슬라이더가 맨 위 아래(\(position))라 흔들지 않고 손을 뗌")
+            letGo()
+            return
+        }
+        guard let snapshot = latest, system.now() - snapshot.takenAt <= Self.releaseSnapshotMaxAge,
+              let headroom = snapshot.screenHeadroom, headroom.isFinite, headroom > 0
+        else {
+            Self.logger.info("release: 최근 스냅숏의 headroom이 없어 흔들기로 되돌림")
+            reset()
+            return
+        }
+        let goal = configuration.nativeMaxNits * headroom
+        guard goal.isFinite, goal > 0, goal <= Self.levelLimitNits, relationHolds(level: goal, cap: goal) else {
+            Self.logger.info("release: 목표 \(goal)nit가 관계식에 맞지 않아 흔들기로 되돌림 (headroom \(headroom))")
+            reset()
+            return
+        }
+        // 지금 쓰여 있는 값. 램프 중이면 마지막으로 쓴 레벨에서 시작한다(#95와 같은 규칙).
+        let capInPlace = ramp.map { $0.capInPlace } ?? written?.cap
+        let startLevel: Double
+        if let current = ramp {
+            startLevel = current.lastLevel
+        } else if let read = try? hardware.framebuffer.read(.level) {
+            startLevel = read
+        } else {
+            Self.logger.info("release: 레벨을 읽지 못해 흔들기로 되돌림")
+            reset()
+            return
+        }
+
+        clearBoostState()  // 지금 램프·스냅숏·목표를 버린다. 되돌리기 상태는 그대로다.
+        latest = snapshot  // 램프 중 apply가 오면 이 스냅숏으로 다시 시작한다
+        releaseGoal = goal
+        Self.logger.info("release: 레벨 \(startLevel) → \(goal)nit, 그다음 cap \(goal)nit (headroom \(headroom))")
+
+        var capAfter: Double?
+        if startLevel > goal {
+            capAfter = goal  // 레벨을 먼저 내리고 cap은 끝에(레벨 ≤ cap)
+        } else if capInPlace.map({ $0 + Self.toleranceNits >= goal }) != true {
+            // 레벨이 목표 이하인데 쓰여 있는 cap이 목표보다 낮거나 모른다: cap을 먼저 쓴다(레벨 ≤ cap)
+            guard write(.cap, goal) else { return }
+        } else {
+            capAfter = goal
+        }
+        ramp = Ramp(
+            levels: Self.rampLevels(from: startLevel, to: goal), capAfter: capAfter, finalCap: goal,
+            capInPlace: capInPlace, lastLevel: startLevel, startedAt: system.now()
+        )
+        if ramp?.levels.isEmpty == true { finishRamp() } else { stepRamp() }  // 첫 단계는 바로 쓴다
+    }
+
+    /// 보통 끄기를 흔들지 않고 끝낸다. macOS가 자기 값을 쓰는 중이거나 이미 macOS 값이다.
+    private func letGo() {
+        clearBoostState()
+        touched = false
     }
 
     /// 앱이 비정상 종료한 뒤 다음 실행에서, 이번 실행에서 쓴 적이 없어도 macOS 값을 되살린다. (R6 C1 Q13)
@@ -411,6 +507,19 @@ public final class DirectEngine: BoostEngine {
 
     private func stepRamp() {
         guard var current = ramp, !current.levels.isEmpty else { return }
+        if releaseGoal != nil {
+            // 보통 끄기 램프: 매 단계 쓰기 전에 슬라이더를 본다. 맨 위 아래면 사용자가 다음 칸으로 내렸다(Q16).
+            guard let position = try? hardware?.slider.get() else {
+                Self.logger.info("release: 램프 중 슬라이더를 읽지 못해 흔들기로 되돌림")
+                reset()
+                return
+            }
+            guard position >= 1 - Self.sliderTopTolerance else {
+                Self.logger.info("release: 램프 중 슬라이더가 맨 위 아래(\(position))로 움직여 \(current.stepsDone)단계에서 멈추고 손을 뗌")
+                letGo()
+                return
+            }
+        }
         let level = current.levels.removeFirst()
         guard write(.level, level) else { return }
         current.lastLevel = level
@@ -427,7 +536,24 @@ public final class DirectEngine: BoostEngine {
         if let capAfter = current.capAfter {
             guard write(.cap, capAfter) else { return }
         }
+        if let goal = releaseGoal {
+            finishRelease(goal: goal)
+            return
+        }
         written = (current.lastLevel, current.finalCap)
+    }
+
+    /// 보통 끄기 램프가 끝났다. 다시 읽어 목표와 1nit 안이고 관계식이 맞으면 손을 뗀다(Q15). 아니면 흔든다.
+    private func finishRelease(goal: Double) {
+        let level = try? hardware?.framebuffer.read(.level)
+        let cap = try? hardware?.framebuffer.read(.cap)
+        if let level, let cap, !Self.differs(level, goal), !Self.differs(cap, goal), relationHolds(level: level, cap: cap) {
+            Self.logger.info("release: 확인됨 (레벨 \(level), cap \(cap)), 흔들지 않음")
+            letGo()
+        } else {
+            Self.logger.info("release: 확인 불일치 (레벨 \(level.map { "\($0)" } ?? "읽기 실패"), cap \(cap.map { "\($0)" } ?? "읽기 실패"), 목표 \(goal)), 흔들기로 되돌림")
+            reset()
+        }
     }
 
     /// 쓰고 다시 읽는다. 실패하거나 다르면 끄고 false

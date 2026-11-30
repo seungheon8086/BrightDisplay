@@ -67,8 +67,12 @@ public enum BrightnessAction: Equatable, Sendable {
     case setSystemBrightness(Double)
     /// 엔진 `apply(targetNits:)`. 값은 N100 이상 1000 이하다 (NFR-3의 Core 쪽 확인). 1.0 바로 위 위치에서는 반올림으로 N100과 같을 수 있고, 엔진은 이것을 "끔"으로 받는다(D1).
     case applyBoost(nits: Double)
-    /// 엔진 `reset()`.
+    /// 엔진 `reset()`. 비상용 되돌리기(슬라이더 흔들기)다. 긴급 해제·엔진 실패·종료·일시 정지·자동 밝기·엔진 사용 불가,
+    /// 그리고 macOS 슬라이더가 밖에서 내려가 부스트가 끝날 때 낸다(P5).
     case resetBoost
+    /// 엔진 `release()`. 사용자가 키·메뉴 슬라이더로 부스트에서 100% 이하로 갈 때만 낸다(#97, Q13).
+    /// 엔진은 macOS 100% 값까지 곡선으로 내려오고, 확인되면 흔들지 않는다. 확인이 안 되면 `reset()`과 같이 되돌린다.
+    case releaseBoost
     /// OSD 막대를 이 위치(0.0–2.0)로 보인다 (FR-4).
     /// 키 입력, 안전 복귀, 그리고 사용자가 메뉴 슬라이더를 움직이지 않았는데 부스트가 끝날 때
     /// (macOS 슬라이더가 맨 위 아래로 내려감, 자동 밝기, 엔진 사용 불가) 낸다.

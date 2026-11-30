@@ -45,7 +45,7 @@ struct BrightnessStateMachineTests {
         var m = try machine(at: 1.0625)
         let actions = m.handle(.key(.down, fine: false))
         #expect(m.state == .normal(position: 1.0))
-        #expect(actions == [.resetBoost, .showOSD(position: 1.0)])
+        #expect(actions == [.releaseBoost, .showOSD(position: 1.0)])  // 보통 끄기(#97)
     }
 
     @Test("③④ 부스트에서 잠자기 → 일시 정지, 깨면 같은 위치로 부스트")
@@ -87,6 +87,45 @@ struct BrightnessStateMachineTests {
                 if case .boosting = m.state { Issue.record("\(event) 뒤에도 부스트") }
             }
         }
+    }
+
+    // MARK: - 보통 끄기 releaseBoost (#97, Q13)
+
+    @Test("부스트 → 키로 100%: releaseBoost, 세밀 조절도 같다")
+    func keyReleases() throws {
+        var m = try machine(at: 1.0625)
+        #expect(m.handle(.key(.down, fine: false)) == [.releaseBoost, .showOSD(position: 1.0)])
+        var fine = try machine(at: 1.015625)
+        #expect(fine.handle(.key(.down, fine: true)) == [.releaseBoost, .showOSD(position: 1.0)])
+    }
+
+    @Test("부스트 → 메뉴 슬라이더로 50%·100%: releaseBoost 뒤 슬라이더 쓰기(100%면 쓰기 없음)")
+    func menuReleases() throws {
+        var m = try machine(at: 1.5)
+        #expect(m.handle(.menuSliderMoved(to: 0.5)) == [.releaseBoost, .setSystemBrightness(0.5)])
+        #expect(m.state == .normal(position: 0.5))
+        var top = try machine(at: 1.5)
+        #expect(top.handle(.menuSliderMoved(to: 1.0)) == [.releaseBoost])
+    }
+
+    @Test("부스트가 아니면 releaseBoost를 내지 않는다")
+    func noReleaseWhenNormal() throws {
+        var m = try machine(at: 1.0)
+        #expect(!m.handle(.key(.down, fine: false)).contains(.releaseBoost))
+        #expect(!m.handle(.menuSliderMoved(to: 0.3)).contains(.releaseBoost))
+    }
+
+    @Test("긴급 해제·엔진 실패·종료·잠자기·자동 밝기·엔진 사용 불가·macOS 슬라이더 내려감은 지금처럼 resetBoost", arguments: [
+        BrightnessEvent.emergencyRelease, .engineStopped(.failure), .willTerminate, .willSleep,
+        .autoBrightnessChanged(isOn: true), .engineAvailabilityChanged(isAvailable: false),
+        .engineStopped(.autoBrightnessOn), .engineStopped(.unavailable),
+        .engineStopped(.systemSliderMoved(to: 0.6)), .systemBrightnessChanged(to: 0.6),
+    ])
+    func otherExitsReset(event: BrightnessEvent) throws {
+        var m = try machine(at: 1.5)
+        let actions = m.handle(event)
+        #expect(actions.contains(.resetBoost), "\(event)")
+        #expect(!actions.contains(.releaseBoost), "\(event)")
     }
 
     // MARK: - NFR-3
@@ -148,7 +187,7 @@ struct BrightnessStateMachineTests {
     func wakesNormalAfterLeavingBoost() throws {
         var m = try machine(at: 1.5)
         let move = m.handle(.menuSliderMoved(to: 0.7))
-        #expect(move == [.resetBoost, .setSystemBrightness(0.7)])
+        #expect(move == [.releaseBoost, .setSystemBrightness(0.7)])
         let result = sleepAndWake(&m)
         #expect(result.sleep.isEmpty)
         #expect(result.wake.isEmpty)

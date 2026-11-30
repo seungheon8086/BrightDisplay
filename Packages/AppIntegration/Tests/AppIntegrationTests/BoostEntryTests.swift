@@ -67,7 +67,7 @@ struct BoostEntryTests {
         #expect(h.slider.smoothSets == [1.0])
     }
 
-    @Test("기다리는 중 reset이 오면 미뤄 둔 apply를 취소한다")
+    @Test("기다리는 중 보통 끄기(releaseBoost)가 오면 미뤄 둔 apply를 취소한다")
     func resetWhileWaiting() async {
         let h = Harness(slider: 0.5)
         await h.start()
@@ -77,7 +77,8 @@ struct BoostEntryTests {
         #expect(!h.controller.runner.hasPendingApply)
         h.advance(.seconds(2))
         #expect(h.engine.applied.isEmpty)
-        #expect(h.engine.count(.reset) == 1)
+        #expect(h.engine.count(.release) == 1)  // 메뉴로 내리는 것은 보통 끄기다(#97)
+        #expect(h.engine.count(.reset) == 0)
         #expect(h.controller.state == .normal(position: 0.3))
     }
 
@@ -246,22 +247,22 @@ struct ApplyAfterWriteTests {
     }
 }
 
-/// Issue 테스트 4. 부스트 → 1.0 아래(Q5): 슬라이더 쓰기가 reset보다 먼저
+/// Issue 테스트 4. 부스트 → 1.0 아래(Q5): 슬라이더 쓰기가 reset·release보다 먼저
 @Suite("부스트에서 1.0 아래로")
 @MainActor
 struct LeaveBoostOrderTests {
-    @Test("슬라이더를 쓰고(set) 나서 엔진을 reset한다")
-    func sliderBeforeReset() async {
+    @Test("슬라이더를 쓰고(set) 나서 엔진을 release한다(보통 끄기, #97)")
+    func sliderBeforeReset() async throws {
         let h = Harness(slider: 0.5)
         await h.start()
         h.boost(to: 1.5)
         #expect(h.engine.count(.reset) == 0)
 
         h.controller.menuSliderMoved(to: 0.5)
-        let set = h.log.index(of: "slider.setSmoothly(0.5)")
-        let reset = h.log.index(of: "engine.reset")
-        #expect(set != nil && reset != nil)
-        #expect(set! < reset!)
+        let set = try #require(h.log.index(of: "slider.setSmoothly(0.5)"))
+        let release = try #require(h.log.index(of: "engine.release"))
+        #expect(set < release)
+        #expect(h.engine.count(.reset) == 0)
         #expect(h.controller.state == .normal(position: 0.5))
         #expect(h.slider.value == 0.5)
     }
@@ -281,6 +282,12 @@ struct LeaveBoostOrderTests {
             == [.setSystemBrightness(1.0), .applyBoost(nits: 600)])
         #expect(BrightnessActionRunner.reordered([]) == [])
         #expect(BrightnessActionRunner.reordered([.resetBoost]) == [.resetBoost])
+        // 보통 끄기도 같은 짝이면 슬라이더를 먼저 쓴다(#97)
+        #expect(BrightnessActionRunner.reordered([.releaseBoost, .setSystemBrightness(0.5)])
+            == [.setSystemBrightness(0.5), .releaseBoost])
+        #expect(BrightnessActionRunner.reordered([.releaseBoost, .showOSD(position: 1.0)])
+            == [.releaseBoost, .showOSD(position: 1.0)])
+        #expect(BrightnessActionRunner.reordered([.releaseBoost]) == [.releaseBoost])
     }
 
     @Test("이렇게 하면 reset이 슬라이더를 되돌리지 않는다: 쓴 값이 그대로 남는다")

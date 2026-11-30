@@ -209,7 +209,8 @@ struct KeyJudgementTests {
         #expect(h.press(.down) == .swallow)
         h.flush()
         #expect(h.controller.state == .normal(position: 1.0))
-        #expect(h.engine.count(.reset) == 1)
+        #expect(h.engine.count(.release) == 1)  // 키로 100%: 보통 끄기(#97)
+        #expect(h.engine.count(.reset) == 0)
         #expect(h.slider.smoothSets.isEmpty)
     }
 
