@@ -61,7 +61,7 @@ final class FakeEngine: BoostEngineDriver {
         case probe
         case apply(Double)
         case reset
-        /// 보통 끄기(#N)
+        /// 보통 끄기(#97)
         case release
         case restore
     }

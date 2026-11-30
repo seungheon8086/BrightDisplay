@@ -117,7 +117,7 @@ public final class OverlayEngine: BoostEngine {
         framesSkipped = 0
     }
 
-    /// 보통 끄기. 오버레이는 곡선으로 내릴 것이 없어 `reset()`과 같다(#N, Q13).
+    /// 보통 끄기. 오버레이는 곡선으로 내릴 것이 없어 `reset()`과 같다(#97, Q13).
     public func release() {
         reset()
     }

@@ -5,7 +5,7 @@ import SystemBridge
 import Testing
 @testable import AppIntegration
 
-/// 보통 끄기 `releaseBoost`(#N, Q13): 키·메뉴로 부스트에서 100% 이하로 갈 때만 `engine.release()`, 비상 경로는 `reset()`
+/// 보통 끄기 `releaseBoost`(#97, Q13): 키·메뉴로 부스트에서 100% 이하로 갈 때만 `engine.release()`, 비상 경로는 `reset()`
 @Suite("보통 끄기 releaseBoost")
 @MainActor
 struct ReleaseBoostTests {
