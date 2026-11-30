@@ -45,7 +45,7 @@ struct BrightnessStateMachineTests {
         var m = try machine(at: 1.0625)
         let actions = m.handle(.key(.down, fine: false))
         #expect(m.state == .normal(position: 1.0))
-        #expect(actions == [.releaseBoost, .showOSD(position: 1.0)])  // 보통 끄기(#N)
+        #expect(actions == [.releaseBoost, .showOSD(position: 1.0)])  // 보통 끄기(#97)
     }
 
     @Test("③④ 부스트에서 잠자기 → 일시 정지, 깨면 같은 위치로 부스트")
@@ -89,7 +89,7 @@ struct BrightnessStateMachineTests {
         }
     }
 
-    // MARK: - 보통 끄기 releaseBoost (#N, Q13)
+    // MARK: - 보통 끄기 releaseBoost (#97, Q13)
 
     @Test("부스트 → 키로 100%: releaseBoost, 세밀 조절도 같다")
     func keyReleases() throws {

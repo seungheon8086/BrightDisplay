@@ -77,7 +77,7 @@ struct BoostEntryTests {
         #expect(!h.controller.runner.hasPendingApply)
         h.advance(.seconds(2))
         #expect(h.engine.applied.isEmpty)
-        #expect(h.engine.count(.release) == 1)  // 메뉴로 내리는 것은 보통 끄기다(#N)
+        #expect(h.engine.count(.release) == 1)  // 메뉴로 내리는 것은 보통 끄기다(#97)
         #expect(h.engine.count(.reset) == 0)
         #expect(h.controller.state == .normal(position: 0.3))
     }
@@ -251,7 +251,7 @@ struct ApplyAfterWriteTests {
 @Suite("부스트에서 1.0 아래로")
 @MainActor
 struct LeaveBoostOrderTests {
-    @Test("슬라이더를 쓰고(set) 나서 엔진을 release한다(보통 끄기, #N)")
+    @Test("슬라이더를 쓰고(set) 나서 엔진을 release한다(보통 끄기, #97)")
     func sliderBeforeReset() async throws {
         let h = Harness(slider: 0.5)
         await h.start()
@@ -282,7 +282,7 @@ struct LeaveBoostOrderTests {
             == [.setSystemBrightness(1.0), .applyBoost(nits: 600)])
         #expect(BrightnessActionRunner.reordered([]) == [])
         #expect(BrightnessActionRunner.reordered([.resetBoost]) == [.resetBoost])
-        // 보통 끄기도 같은 짝이면 슬라이더를 먼저 쓴다(#N)
+        // 보통 끄기도 같은 짝이면 슬라이더를 먼저 쓴다(#97)
         #expect(BrightnessActionRunner.reordered([.releaseBoost, .setSystemBrightness(0.5)])
             == [.setSystemBrightness(0.5), .releaseBoost])
         #expect(BrightnessActionRunner.reordered([.releaseBoost, .showOSD(position: 1.0)])

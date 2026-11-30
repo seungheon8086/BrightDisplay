@@ -9,7 +9,7 @@ import Foundation
 /// - 위치: 일반 0.0–1.0, 부스트 1.0 초과 2.0 이하. NaN이 들어가지 않는다 (Q7).
 /// - `applyBoost`의 nit는 N100 이상 1000 이하 (P6, NFR-3).
 /// - 긴급 해제·엔진 실패·종료는 어떤 상태에서든 `resetBoost`를 낸다 (P5, Q6).
-/// - 사용자가 키·메뉴 슬라이더로 부스트에서 100% 이하로 갈 때만 `releaseBoost`를 낸다(보통 끄기, #N). 나머지 나가는 길은 `resetBoost`다.
+/// - 사용자가 키·메뉴 슬라이더로 부스트에서 100% 이하로 갈 때만 `releaseBoost`를 낸다(보통 끄기, #97). 나머지 나가는 길은 `resetBoost`다.
 /// - 배터리·전원·발열 사건은 받지 않는다 (P1).
 /// - HDR 판단은 엔진이 한다. 상태 머신은 결과만 `hdrYielding`으로 든다 (FR-6, Q3-1).
 public struct BrightnessStateMachine: Sendable {
@@ -127,7 +127,7 @@ public struct BrightnessStateMachine: Sendable {
             if !wasBoosting || target != current { actions.append(.applyBoost(nits: nits(at: target))) }
             state = .boosting(position: target, hdrYielding: hdrYielding)
         } else {
-            // 키·메뉴 슬라이더로 부스트를 보통으로 끈다. 엔진이 곡선으로 내려오고 흔들지 않는다(#N, Q12–Q13).
+            // 키·메뉴 슬라이더로 부스트를 보통으로 끈다. 엔진이 곡선으로 내려오고 흔들지 않는다(#97, Q12–Q13).
             if wasBoosting { actions.append(.releaseBoost) }
             if target != (wasBoosting ? 1.0 : current) {
                 actions.append(.setSystemBrightness(target))

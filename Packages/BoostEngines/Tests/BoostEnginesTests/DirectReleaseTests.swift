@@ -2,7 +2,7 @@ import SystemBridge
 import Testing
 @testable import BoostEngines
 
-// 보통 끄기 `DirectEngine.release()` (#N, Q12–Q16). 흔들지 않고 macOS 100% 값(N100 × headroom)까지 곡선으로 내려온다.
+// 보통 끄기 `DirectEngine.release()` (#97, Q12–Q16). 흔들지 않고 macOS 100% 값(N100 × headroom)까지 곡선으로 내려온다.
 // 가짜 시스템: 부스트 중 레벨 = target × 1.2, headroom 1.2, N100 500이면 macOS 100% 값은 600/600이다.
 
 @MainActor

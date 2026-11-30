@@ -16,7 +16,7 @@ final class FakeFramebuffer: FramebufferAccess {
     var applyWrites = true
     /// nil이 아니면 `IORegistryEntrySetCFProperty`를 부르기 전에 막힌 것처럼 이 오류를 던진다(쓰기 기록도 남기지 않는다).
     var throwBeforeCall: FramebufferError?
-    /// true이면 실제 프레임버퍼처럼 쓴 값을 16.16 고정소수 눈금으로 반올림해 저장한다(#N, release-check에서 본 문제).
+    /// true이면 실제 프레임버퍼처럼 쓴 값을 16.16 고정소수 눈금으로 반올림해 저장한다(#97, release-check에서 본 문제).
     var storesFixedPoint = false
     /// 쓴 값을 저장한 뒤 부른다. "쓴 직후 macOS가 다른 값을 씀"을 흉내 낸다.
     var afterWrite: ((FramebufferKey, Double) -> Void)?
