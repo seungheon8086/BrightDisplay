@@ -16,6 +16,7 @@ import SystemBridge
 ///   3번 연속이면 끈다(D2 ①). 불일치는 스냅숏마다 한 번만 센다. 같은 스냅숏으로 여러 번 판단해도(키를 누르고 있어
 ///   `apply`가 잇따라 불릴 때) 1번이다. 3번은 서로 다른 스냅숏 3번이다(#95).
 ///   CoreBrightness 값이 없거나 2초보다 오래됐으면 NSScreen 값만 쓴다.
+///   설정(`checksHeadroomAgreement`)으로 이 확인을 끌 수 있다(시험용, #102). 앱은 켜 둔 채로만 쓴다.
 ///
 /// ## 지켜보기 (Q4, Q5, D5)
 /// - 주기 읽기 스냅숏(SystemBridge)으로 레벨·cap을 보고, 마지막으로 쓴 값과 다르면 macOS가 덮어쓴 것으로 본다.
@@ -580,6 +581,7 @@ public final class DirectEngine: BoostEngine {
     }
 
     private func headroomAgrees(_ screen: Double, _ snapshot: DisplaySnapshot, now: ContinuousClock.Instant) -> Bool {
+        guard configuration.checksHeadroomAgreement else { return true }  // 시험용(#102): NSScreen 값만 쓴다
         guard let cbd = snapshot.cbdHeadroom, now - cbd.readAt <= Self.maxCoreBrightnessAge, cbd.value > 0 else {
             return true  // CoreBrightness 값이 없으면 NSScreen 값만 쓴다(절대 상한이 막는다)
         }

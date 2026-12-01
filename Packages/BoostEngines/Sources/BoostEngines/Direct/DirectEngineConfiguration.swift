@@ -9,16 +9,25 @@ public struct DirectEngineConfiguration {
     /// 사건(`autoBrightnessActive`)과 통합 로그를 남겨 나중에 정책을 다시 정할 자료로 쓴다.
     /// false면 자동 밝기가 켜져 있는 동안 부스트하지 않는다(D6 ①). 기본은 false다.
     public var followsSystemAutoBrightness: Bool
+    /// true(기본)면 쓰기 전에 NSScreen headroom과 CoreBrightness headroom이 맞는지 확인한다(D2: 1%를 넘게 다르면 그번 쓰기를 미루고
+    /// 서로 다른 스냅숏 3번 연속이면 끈다).
+    ///
+    /// false는 **시험용**이다(#102 SDR 프리셋). 앱은 `true`만 쓴다. false면 일치 확인을 하지 않고 NSScreen 값만 쓴다.
+    /// NSScreen 값이 틀려도 막을 장치가 레벨 절대 상한(1200, P6)뿐이다. 레벨 상한, `DisplayBrightnessCap` 존중, 덮어쓰기·다시 적용 한도(D5),
+    /// 다시 읽기 확인, reset 흔들기는 그대로 동작한다.
+    public var checksHeadroomAgreement: Bool
     /// HDR 대응 정책을 만든다. 켤 때와 `reset()` 때마다 새로 만든다. (S3-1 A)
     public var makeHDRPolicy: @MainActor () -> any HDRResponsePolicy
 
     public init(
         nativeMaxNits: Double,
         followsSystemAutoBrightness: Bool = false,
+        checksHeadroomAgreement: Bool = true,
         makeHDRPolicy: @escaping @MainActor () -> any HDRResponsePolicy = { BackOffWhileHDR() }
     ) {
         self.nativeMaxNits = nativeMaxNits
         self.followsSystemAutoBrightness = followsSystemAutoBrightness
+        self.checksHeadroomAgreement = checksHeadroomAgreement
         self.makeHDRPolicy = makeHDRPolicy
     }
 }

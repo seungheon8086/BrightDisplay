@@ -39,10 +39,11 @@ final class EngineLabRig {
     /// `push`가 스냅숏에 넣는 HDR 판단
     var hdrVisible = false
 
-    init(nativeMax: Double = 500, hdrPolicy: HDRPolicyChoice = .backOff) {
+    init(nativeMax: Double = 500, hdrPolicy: HDRPolicyChoice = .backOff, checksHeadroom: Bool = true) {
         system = RecordingDirectSystem(base: fake)
         engine = DirectEngine(
-            configuration: DirectEngineConfiguration(nativeMaxNits: nativeMax, makeHDRPolicy: { hdrPolicy.makePolicy() }),
+            configuration: DirectEngineConfiguration(
+                nativeMaxNits: nativeMax, checksHeadroomAgreement: checksHeadroom, makeHDRPolicy: { hdrPolicy.makePolicy() }),
             system: system
         )
         let fake = fake
@@ -120,6 +121,24 @@ struct EngineLabOptionsTests {
         #expect(EngineLabInvocation.parse(["--native-max", "500", "--hdr-policy", "stay", "-h"]) == .success(.help))
     }
 
+    @Test("--skip-headroom-check: 없으면 확인 켬, 있으면 끔, --hdr-policy와 순서를 섞어도 독립")
+    func skipHeadroomCheck() {
+        func checks(_ arguments: [String]) -> Bool? {
+            if case .success(.run(let options)) = EngineLabInvocation.parse(arguments) { return options.checksHeadroomAgreement }
+            return nil
+        }
+        #expect(checks(["--native-max", "500"]) == true)
+        #expect(checks(["--native-max", "500", "--skip-headroom-check"]) == false)
+        #expect(checks(["--skip-headroom-check", "--native-max", "500"]) == false)
+        #expect(EngineLabInvocation.parse(["--skip-headroom-check", "--hdr-policy", "stay", "--native-max", "500", "--follow-auto-brightness"])
+            == .success(.run(EngineLabOptions(
+                nativeMaxNits: 500, followsAutoBrightness: true, checksHeadroomAgreement: false, hdrPolicy: .stay))))
+        #expect(EngineLabInvocation.parse(["--native-max", "500", "--hdr-policy", "stay", "--skip-headroom-check", "--out", "~/a"])
+            == .success(.run(EngineLabOptions(
+                nativeMaxNits: 500, checksHeadroomAgreement: false, hdrPolicy: .stay, outputFolder: "~/a"))))
+        #expect(EngineLabInvocation.parse(["--native-max", "500", "--skip-headroom-check", "-h"]) == .success(.help))
+    }
+
     @Test("거부하는 인자", arguments: [
         [String](), ["--native-max"], ["--native-max", "abc"], ["--native-max", "500", "--native-max", "500"],
         ["--native-max", "500", "--follow-auto-brightness", "--follow-auto-brightness"], ["--native-max", "500", "--out"],
@@ -133,6 +152,8 @@ struct EngineLabOptionsTests {
         ["--native-max", "500", "--hdr-policy", "stay", "--hdr-policy", "back-off"],
         ["--native-max", "500", "--hdr-policy", "stay", "--hdr-policy", "stay"],
         ["--hdr-policy", "stay"],
+        ["--native-max", "500", "--skip-headroom-check", "--skip-headroom-check"],
+        ["--native-max", "500", "--skip-headroom-check", "true"],
     ])
     func rejected(arguments: [String]) {
         guard case .failure = EngineLabInvocation.parse(arguments) else {
@@ -267,8 +288,58 @@ struct EngineLabHDRPolicyTests {
         let detail = rig.sink.rows[0].detail
         #expect(rig.sink.rows[0].event.name == "start")
         #expect(detail.hasSuffix(" hdr_policy=\(text)"))
-        #expect(detail.contains("out=/tmp/x/events.csv hdr_policy="))  // 다른 항목은 그대로
+        #expect(detail.contains("out=/tmp/x/events.csv headroom_check=1 hdr_policy="))  // 다른 항목은 그대로
         #expect(detail.contains("follow_auto_brightness=0"))
+    }
+
+    @Test("start 줄: headroom_check=…가 hdr_policy=… 바로 앞이고 hdr_policy가 끝", arguments: [
+        (true, HDRPolicyChoice.backOff), (false, .stay), (false, .backOff), (true, .stay),
+    ])
+    func startRowHeadroomCheck(checks: Bool, choice: HDRPolicyChoice) async {
+        let rig = EngineLabRig(hdrPolicy: choice, checksHeadroom: checks)
+        await rig.start()
+        let detail = rig.sink.rows[0].detail
+        #expect(detail.hasSuffix(" headroom_check=\(checks ? 1 : 0) hdr_policy=\(choice.rawValue)"))
+        #expect(detail.contains("out=/tmp/x/events.csv headroom_check="))
+    }
+
+    @Test("status 줄: 확인을 끈 때만 hdr 정책 앞에 ` | headroom 확인 끔`")
+    func statusHeadroomOff() async {
+        let off = EngineLabRig(hdrPolicy: .stay, checksHeadroom: false)
+        await off.start()
+        off.session.handle(line: "status")
+        #expect(off.rows("command").last?.detail.hasSuffix(" | 직접 읽음(CoreBrightness 없음) | headroom 확인 끔 | HDR 정책 stay") == true)
+        let on = EngineLabRig(hdrPolicy: .stay)
+        await on.start()
+        on.session.handle(line: "status")
+        #expect(on.rows("command").last?.detail.contains("headroom 확인") == false)
+    }
+
+    @Test("확인을 끄면 NSScreen 1.0·CoreBrightness 1.2 스냅숏에서도 엔진이 꺼지지 않는다(lab 경유)")
+    func engineStaysOnWithoutCheck() async {
+        for checks in [true, false] {
+            let rig = EngineLabRig(checksHeadroom: checks)
+            await rig.start()
+            rig.session.handle(line: "nits 1000")
+            for _ in 0..<5 {
+                let now = rig.fake.now()
+                rig.fake.source.deliver(DisplaySnapshot(
+                    takenAt: now, level: rig.fake.framebuffer.level, nitsCap: rig.fake.framebuffer.cap, screenHeadroom: 1.0,
+                    sliderPosition: rig.fake.slider.value, hdrVisible: false,
+                    brightnessCap: Timed(1600, readAt: now), cbdHeadroom: Timed(1.2, readAt: now),
+                    cbdRequestedHeadroom: Timed(1.2, readAt: now), autoBrightness: Timed(false, readAt: now)
+                ))
+                rig.fake.advance(.milliseconds(250))
+            }
+            if checks {
+                #expect(rig.rows("turnedOff").count == 1)
+                #expect(rig.rows("turnedOff").first?.detail == "headroomMismatch")
+            } else {
+                #expect(rig.rows("turnedOff").isEmpty)
+                #expect(rig.session.target == 1000)
+                #expect(rig.fake.framebuffer.level == 1000)
+            }
+        }
     }
 
     @Test("status 줄 끝에 ` | HDR 정책 <값>`: 꺼져 있을 때와 켜져 있을 때 모두", arguments: [(HDRPolicyChoice.backOff, "back-off"), (.stay, "stay")])
