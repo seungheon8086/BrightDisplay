@@ -33,6 +33,8 @@ enum AppLog {
     static let loginItem = Logger(subsystem: "AlwaysBrightDisplay", category: "LoginItem")
     /// HDR 표시(#84): 읽기 시작·멈춤(이유)과 값이 바뀐 때만. 0.5초마다 찍지 않는다
     static let hdr = Logger(subsystem: "AlwaysBrightDisplay", category: "HDR")
+    /// 진단(#101): 확인이 끝날 때 결론과 `.ok`가 아닌 항목 이름, 저장한 파일
+    static let diagnostics = Logger(subsystem: "AlwaysBrightDisplay", category: "Diagnostics")
     /// 시작할 때 밝기(#84): 고른 설정과 한 일, 복원·취소·막힘
     static let startBrightness = Logger(subsystem: "AlwaysBrightDisplay", category: "StartBrightness")
 }

@@ -18,6 +18,8 @@ public final class AppModel {
     public let controller: BrightnessController
     /// 설정 창 "시작" 상자의 "로그인 시 자동 실행". 컨트롤러와 따로 둔다(#84).
     public let loginItem = LoginItemModel(item: SMAppLoginItem())
+    /// 설정 창 "진단" 탭과 메뉴의 "부스트에 필요한 기능이 없음" 줄(#101). 컨트롤러와 따로 둔다.
+    public let diagnostics = DiagnosticsModel()
 
     /// 설정 창 "긴급 해제 단축키"와 메뉴의 단축키 표시. 실제 키 등록(`EmergencyHotKey`)은 이 모델이 한다(#90).
     public let emergencyHotKey: EmergencyHotKeyModel
@@ -95,13 +97,16 @@ public final class AppModel {
 
     // MARK: - 시작
 
-    /// 앱이 뜨면 부른다. 시작 순서(지시 10번)의 뒷부분: 컨트롤러 시작(자동 밝기·probe → 표식 → 키 탭) → 긴급 키 등록.
+    /// 앱이 뜨면 부른다. 시작 순서(지시 10번)의 뒷부분: 컨트롤러 시작(자동 밝기·probe → 표식 → 키 탭) → 진단 확인 → 긴급 키 등록.
     public func start() {
         guard !hasStarted else { return }
         hasStarted = true
         installSignalHandlers()
 
         controller.start()
+
+        // 시작 때 한 번 확인한다. 부스트에 필요한 이름이 없으면 메뉴가 알린다(#101). 화면 밝기는 바꾸지 않는다.
+        diagnostics.refresh()
 
         systemEvents.onEvent = { [weak controller] event in controller?.handle(event) }
         systemEvents.start()
