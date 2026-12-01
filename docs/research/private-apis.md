@@ -4,6 +4,7 @@
 
 - 비공개 심볼은 SystemBridge, BoostEngines, Tools/probe, Tools/osd-lab 안에서만 쓴다 (P3). `Tools/osd-lab`은 시험 도구이고 앱과 떨어져 있다. 본 구현은 SystemBridge에 둔다.
 - AppKit 비공개 메서드를 덮어쓰는 것도 비공개 API 사용으로 보고 같은 기록 규칙을 따른다.
+- 설정 > 진단(`PrivateAPIDiagnostics`)이 이 문서의 비공개 심볼·메서드와 앱이 읽는 키를 확인한다. 이름을 더하면 진단 항목도 더한다.
 - 원본 출력, Apple 바이너리·덤프, 공장 보정값의 실제 숫자는 저장소에 올리지 않는다. 이 문서에는 이름과 확인한 버전만 적는다.
 
 확인 환경: macOS 27.2.1 (26B131), MacBookPro18,1 (M1 Pro 16"), 2026-11-18
@@ -17,7 +18,7 @@
 | 프레임워크 | `/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices` |
 | 선언 | `int DisplayServicesGetBrightness(CGDirectDisplayID display, float *brightness)`. 반환값 0이 성공이고, `brightness`에 슬라이더 위치(0–1)가 들어온다 |
 | 불러오는 방법 | `dlopen`(RTLD_LAZY \| RTLD_LOCAL) 다음 `dlsym`. 링크하지 않는다 |
-| 쓰는 곳 | Tools/probe `ds.` (#8), Tools/probe `ramp`(슬라이더를 20ms마다 읽음, 메인 스레드에서만. #88), SystemBridge `DisplayServicesSlider` → `PeriodicSnapshotSource`(슬라이더 위치), `DirectEngine`(apply 시작 조건, reset 흔들기) (R5 #41) |
+| 쓰는 곳 | Tools/probe `ds.` (#8), Tools/probe `ramp`(슬라이더를 20ms마다 읽음, 메인 스레드에서만. #88), SystemBridge `DisplayServicesSlider` → `PeriodicSnapshotSource`(슬라이더 위치), `DirectEngine`(apply 시작 조건, reset 흔들기) (R5 #41); SystemBridge `PrivateAPIDiagnostics`(이름 확인, NFR-5). |
 | 확인한 macOS | 27.2.1 (26B131) |
 
 찾은 방법
@@ -32,7 +33,7 @@
 | 프레임워크 | `/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices` |
 | 선언 | `int DisplayServicesSetBrightness(CGDirectDisplayID display, float brightness)`. 반환값 0이 성공이고, `brightness`는 슬라이더 위치(0–1)다. **가설**: `DisplayServicesGetBrightness`와 짝으로 본 선언이라 확인되지 않았다 |
 | 불러오는 방법 | `dlopen`(RTLD_LAZY \| RTLD_LOCAL) 다음 `dlsym`. 링크하지 않는다 |
-| 쓰는 곳 | SystemBridge `DisplayServicesSlider.set` → `direct-lab`의 `restore`(슬라이더를 살짝 움직였다가 제자리로) (#34), `DirectEngine.reset()`의 같은 흔들기 (R5 #41). AppIntegration `BrightnessActionRunner`는 `setSmoothly`가 `…Smooth`를 못 쓸 때 물러나는 길로만 부른다 (#91). Tools/probe `ramp-smooth`(`Smooth`와 비교하는 기준과 시작 값 되돌림, 사용자가 실행. #88) |
+| 쓰는 곳 | SystemBridge `DisplayServicesSlider.set` → `direct-lab`의 `restore`(슬라이더를 살짝 움직였다가 제자리로) (#34), `DirectEngine.reset()`의 같은 흔들기 (R5 #41). AppIntegration `BrightnessActionRunner`는 `setSmoothly`가 `…Smooth`를 못 쓸 때 물러나는 길로만 부른다 (#91). Tools/probe `ramp-smooth`(`Smooth`와 비교하는 기준과 시작 값 되돌림, 사용자가 실행. #88); SystemBridge `PrivateAPIDiagnostics`(이름 확인, NFR-5). |
 | 확인한 macOS | 27.2.1 (26B131). 심볼이 export 목록에 있음만 확인했다. 호출 결과는 direct-lab 시작 때의 "같은 값 다시 쓰기 → Get으로 확인"이 통과해야 믿는다 |
 
 찾은 방법
@@ -48,7 +49,7 @@
 | 프레임워크 | `/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices` |
 | 선언 | `int DisplayServicesSetBrightnessSmooth(CGDirectDisplayID display, float delta)`. 반환값 0이 성공이고(실패하면 1000), **인자 float는 앞 목표 값에 더하는 변화량**이다(실측, macOS 27.2.1). 목표 값이 아니다. 인자는 이 둘뿐이다(시간·속도·플래그 인자 없음: 디스어셈블) |
 | 불러오는 방법 | `dlopen`(RTLD_LAZY \| RTLD_LOCAL) 다음 `dlsym`. 링크하지 않는다. **선택 심볼**이다: 없어도 `DisplayServicesSlider.init`은 성공하고, `setSmoothly`가 `set`으로 물러난다 |
-| 쓰는 곳 | SystemBridge `DisplayServicesSlider.setSmoothly` → AppIntegration `BrightnessActionRunner`(키 단계, 메뉴 슬라이더, 앱 시작 밝기의 0–100% 쓰기) (#91). Tools/probe `ramp-smooth`(시험, 사용자가 실행. #88) |
+| 쓰는 곳 | SystemBridge `DisplayServicesSlider.setSmoothly` → AppIntegration `BrightnessActionRunner`(키 단계, 메뉴 슬라이더, 앱 시작 밝기의 0–100% 쓰기) (#91). Tools/probe `ramp-smooth`(시험, 사용자가 실행. #88); SystemBridge `PrivateAPIDiagnostics`(이름 확인, NFR-5). |
 | 확인한 macOS | 27.2.1 (26B131), MacBookPro18,1, 2026-11-29. 1차(기록 `20261129-050314-smooth`)와 2차(기록 `20261129-051644-smooth`) 시험으로 확인했다. 앱 안에서 부른 결과는 사용자가 `probe ramp-suite --app`으로 확인한다 |
 
 동작 (실측, 2차 시험 `20261129-051644-smooth`)
@@ -88,7 +89,7 @@ smoothing brightness transition 1.000000 -> 1.500000    (1.0 + 0.5)
 | 프레임워크 | 위와 같다 |
 | 선언 | `bool DisplayServicesCanChangeBrightness(CGDirectDisplayID display)`. 참이면 슬라이더를 바꿀 수 있다. **가설**: 반환 형식은 확인되지 않았다 |
 | 불러오는 방법 | `dlopen` 다음 `dlsym`. 링크하지 않는다 |
-| 쓰는 곳 | SystemBridge `DisplayServicesSlider` → `direct-lab` 시작 조건 (#34), `DirectEngine.probe()` (R5 #41) |
+| 쓰는 곳 | SystemBridge `DisplayServicesSlider` → `direct-lab` 시작 조건 (#34), `DirectEngine.probe()` (R5 #41); SystemBridge `PrivateAPIDiagnostics`(이름 확인, NFR-5). |
 | 확인한 macOS | 27.2.1 (26B131). export 목록에 있음만 확인했다 |
 
 찾은 방법: `DisplayServicesSetBrightness`와 같은 2026-11-24 `dyld_info -exports`에서 `_DisplayServicesCanChangeBrightness`를 찾았다.
@@ -116,7 +117,7 @@ smoothing brightness transition 1.000000 -> 1.500000    (1.0 + 0.5)
 |---|---|
 | 무엇 | `NSWindow`(`NSPanel`)의 비공개 메서드 `_hasActiveAppearance`, `_hasActiveAppearanceIgnoringKeyFocus`, `_hasKeyAppearance`, `_hasMainAppearance`. 인자 없이 BOOL을 돌려준다(타입 인코딩 `B16@0:8`). AppKit이 "이 창을 활성 모습으로 그릴지" 물을 때 부른다. Liquid Glass는 창이 활성이 아니면 더 뿌옇고 납작하게 그려진다 |
 | 쓰는 방법 | 호출하지 않고 **덮어쓴다**. 패널 하위 클래스에 `@objc nonisolated func _hasActiveAppearance() -> Bool { true }` 같은 메서드를 두면 Objective-C 런타임이 이름(셀렉터)으로 찾아 부모 것 대신 부른다. 네 메서드 모두 늘 true를 돌려준다. 키 입력·포커스의 실제 상태(`isKeyWindow` 등)는 바꾸지 않는다. osd-lab `TrickPanel`은 끄면 `class_getInstanceMethod(NSPanel.self, …)`로 찾은 원래 구현의 답을 돌려주는 스위치가 있었지만, 본 구현에는 스위치가 없다 |
-| 쓰는 곳 | SystemBridge `LiquidGlassPanel` → AppIntegration `OSDWindow`(앱 OSD 창)이 잇는다 (#73). Tools/osd-lab `PrivateWindowTricks.swift`의 `TrickPanel`은 시험용(`set activeLook on/off`, #63 2차) |
+| 쓰는 곳 | SystemBridge `LiquidGlassPanel` → AppIntegration `OSDWindow`(앱 OSD 창)이 잇는다 (#73). Tools/osd-lab `PrivateWindowTricks.swift`의 `TrickPanel`은 시험용(`set activeLook on/off`, #63 2차). 이 네 메서드가 `NSPanel`에 아직 있는지와 타입 인코딩이 `B16@0:8`인지를 런타임에 확인하는 코드는 SystemBridge `PrivateAPIDiagnostics`(이름 확인, NFR-5)가 처음이다. `LiquidGlassPanel`은 덮어쓰기만 하고 있는지 확인하지 않는다. |
 | 확인한 macOS | 27.2.1 (26B131), 2026-11-26: 네 메서드가 `NSPanel`에 있고 인코딩이 `B16@0:8`임을 `class_getInstanceMethod`로 확인했다. 화면에서의 효과(유리 느낌이 살아나는지)는 사용자 시험 뒤에 채운다. 본 구현(#73)의 macOS 27.2.1 화면 확인은 사용자가 채운다: (    ) |
 
 찾은 방법
@@ -129,7 +130,7 @@ smoothing brightness transition 1.000000 -> 1.500000    (1.0 + 0.5)
 |---|---|
 | 무엇 | `NSWindow`의 비공개 메서드 `_cornerMask`. `NSImage?`를 돌려준다(인코딩 `@16@0:8`). 창 서버가 이 모양으로 창 뒤 흐림과 그림자를 만든다. 없으면 창 전체 사각형이 흐려져 둥근 유리 바깥 모서리에 네모가 보인다 |
 | 쓰는 방법 | 위와 같이 덮어쓴다. 모서리 반지름(OSD는 높이의 절반)을 받아 미리 만든 늘어나는 비트맵(`NSImage`, 알파로 모양을 나타냄, 부드러운(continuous) 모서리, `capInsets` = 반지름을 올림한 값, `resizingMode = .stretch`)을 돌려준다. 반지름을 정하기 전에는 nil을 돌려준다. 반지름이 바뀌면 그림을 다시 만들고 `invalidateShadow()`(공개)로 창 서버에 알린다. 다른 스레드에서 불릴 수 있어 `nonisolated`로 두고 `Mutex`로 지킨다 |
-| 쓰는 곳 | SystemBridge `LiquidGlassPanel.setCornerRadius(_:)` → AppIntegration `OSDWindow`이 잇는다 (#73). Tools/osd-lab `TrickPanel`은 시험용(`set cornerMask on/off`, #63 2차) |
+| 쓰는 곳 | SystemBridge `LiquidGlassPanel.setCornerRadius(_:)` → AppIntegration `OSDWindow`이 잇는다 (#73). Tools/osd-lab `TrickPanel`은 시험용(`set cornerMask on/off`, #63 2차). `_cornerMask`도 `NSPanel`에 아직 있는지와 인코딩 `@16@0:8`을 런타임에 확인하는 곳은 SystemBridge `PrivateAPIDiagnostics`(이름 확인, NFR-5)가 처음이다. |
 | 확인한 macOS | 27.2.1 (26B131), 2026-11-26: `NSPanel`에 있고 인코딩이 `@16@0:8`임을 확인했다. 화면 효과는 사용자 시험 뒤에 채운다. 본 구현(#73)의 macOS 27.2.1 화면 확인은 사용자가 채운다: (    ) |
 
 찾은 방법: 위와 같은 MonitorTool 5677ab7 `SidePanel.swift`(그 주석이 Chromium·Electron이 테두리 없는 창에 쓰는 비공개 메서드라고 밝힌다. 그 코드는 보지 않았다).
@@ -140,14 +141,14 @@ smoothing brightness transition 1.000000 -> 1.500000    (1.0 + 0.5)
 |---|---|
 | 선언 | `int CGSMainConnectionID(void)`(창 서버 연결 번호), `int CGSSetWindowBackgroundBlurRadius(int connection, int windowNumber, int radius)`. 반환값 0이 성공이다. 창 뒤 배경을 radius만큼 흐리게 한다(0이면 끔). **가설**: 인자 형식은 MonitorTool 코드에서 가져왔고 이 저장소에서 따로 검증하지 않았다 |
 | 불러오는 방법 | `dlsym(RTLD_DEFAULT, 이름)`(RTLD_DEFAULT = `bitPattern: -2`). 이미 불러온 라이브러리(CoreGraphics 포함)에서 찾는다. 링크하지 않는다. 못 찾거나 실패하거나 창 번호가 없으면(`windowNumber <= 0`) 흐림 없이 그대로 두고 호출한 쪽에 false를 돌려준다. 창이 화면에 올라온 뒤에 걸고, 보일 때마다 다시 건다 |
-| 쓰는 곳 | SystemBridge `LiquidGlassPanel.setBackgroundBlur(radius:)` → AppIntegration `OSDWindow`이 잇는다 (#73). Tools/osd-lab `PrivateWindowTricks.swift`의 `WindowBlur`는 시험용(`set blur 0–40`, #63 2차) |
+| 쓰는 곳 | SystemBridge `LiquidGlassPanel.setBackgroundBlur(radius:)` → AppIntegration `OSDWindow`이 잇는다 (#73). Tools/osd-lab `PrivateWindowTricks.swift`의 `WindowBlur`는 시험용(`set blur 0–40`, #63 2차); SystemBridge `PrivateAPIDiagnostics`(이름 확인, NFR-5). |
 | 확인한 macOS | 27.2.1 (26B131), 2026-11-26: 두 심볼 모두 `dlsym(RTLD_DEFAULT)`로 찾아진다. 호출 결과와 화면 효과는 사용자 시험 뒤에 채운다. 본 구현(#73)의 호출 결과와 화면 효과는 사용자가 채운다: (    ) |
 
 찾은 방법: 사용자 본인의 MonitorTool 5677ab7 `MonitorTool/Support/WindowBlur.swift`. 그 코드의 주석에 따르면 iTerm2·Alacritty가 '창 뒤 흐림'에 같은 함수를 쓴다고 알려져 있다. 이 저장소는 그 프로젝트들의 코드를 보거나 가져오지 않았다.
 
 ### IORegistry 속성 쓰기: `IOMFBBrightnessLevel`, `BLNitsCap`
 
-비공개 심볼이 아니라 **공개 IOKit 함수로 문서 없는 키를 쓴다**. 쓰는 곳은 SystemBridge `RegistryFramebuffer`(#34, R5에서 BoostEngines에서 옮김)이고, `direct-lab`(#34)과 `DirectEngine`(R5 #41)이 부른다. `PeriodicSnapshotSource`는 읽기만 한다.
+비공개 심볼이 아니라 **공개 IOKit 함수로 문서 없는 키를 쓴다**. 쓰는 곳은 SystemBridge `RegistryFramebuffer`(#34, R5에서 BoostEngines에서 옮김)이고, `direct-lab`(#34)과 `DirectEngine`(R5 #41)이 부른다. `PeriodicSnapshotSource`는 읽기만 한다. SystemBridge `PrivateAPIDiagnostics`(이름 확인, NFR-5)도 두 키를 읽기만 해서 있는지 확인한다.
 
 | 항목 | 내용 |
 |---|---|
@@ -169,7 +170,7 @@ smoothing brightness transition 1.000000 -> 1.500000    (1.0 + 0.5)
 
 - 도구: `/usr/libexec/corebrightnessdiag`. 인자는 `status-info` 하나만 쓴다. 출력은 XML plist다.
 - 내장 디스플레이 항목: 최상위 `CBDisplayInfo` 배열에서 `builtIn`이 true인 원소의 `UUID`를 찾고, `CBDisplays.<UUID>` 아래를 읽는다. 열 이름에는 UUID를 넣지 않는다.
-- 앱(SystemBridge `CoreBrightnessStatus`, R5 #41)이 읽는 키는 넷뿐이다: `Display.DisplayBrightnessCap`, `Display.EDRState.Headroom`, `Display.EDRState.RequestedHeadroom`, `AutoBrightness.CBAutoBrightnessEnabled`. 확인한 macOS 27.2.1 (26B131).
+- 앱(SystemBridge `CoreBrightnessStatus`, R5 #41)이 읽는 키는 넷뿐이다: `Display.DisplayBrightnessCap`, `Display.EDRState.Headroom`, `Display.EDRState.RequestedHeadroom`, `AutoBrightness.CBAutoBrightnessEnabled`. 확인한 macOS 27.2.1 (26B131). SystemBridge `PrivateAPIDiagnostics`(이름 확인, NFR-5)가 이 넷을 읽어 있는지 확인한다. 키 경로는 `StatusInfoKey` 한 곳에 있고 읽기와 진단이 같이 쓴다.
 - 출력을 파이프로 받으면 `</plist>` 뒤에 군더더기가 붙을 때가 있다(2026-11-18). Swift `PropertyListSerialization`은 받아 주지만 Python `plistlib`은 거부하므로, 다른 도구로 읽을 때는 `</plist>`까지만 잘라 읽는다.
 
 바뀌는 값 (watch, snapshot)

@@ -72,6 +72,7 @@ AlwaysBrightDisplay는 MacBook Pro 16" (2021, M1 Pro) 내장 XDR 디스플레이
 ## 빌드·테스트
 - 앱 빌드: `xcodebuild -project AlwaysBrightDisplay/AlwaysBrightDisplay.xcodeproj -scheme AlwaysBrightDisplay build`
 - 패키지 테스트: 각 패키지 폴더에서 `swift test`. 테스트는 Swift Testing으로 쓴다.
+- SystemBridge `swift test`에는 이 Mac에서 진단 이름을 실제로 찾는 테스트가 있다. macOS 업데이트 뒤 실패하면 앱 고장이 아니라 NFR-5 점검 신호다(`docs/os-update-check.md`).
 - 측정 앱: Xcode에서 `Tools/meter-ios/BrightMeter.xcodeproj`를 열어 iPhone에 설치한다. 시뮬레이터에는 카메라가 없다.
 - B 시제품: `Packages/BoostEngines`에서 `swift run overlay-lab`. 화면을 바꾸므로 사용자가 직접 실행한다.
 - D 시험: `Packages/BoostEngines`에서 `swift run direct-lab --stage N`. 화면을 바꾸므로 사용자가 직접 실행한다. `swift run direct-lab release-check`는 확인 1(엔진이 macOS 값을 써 둔 상태가 흔들기 뒤와 같은지)을 자동으로 진행·판정한다. 화면을 바꾸므로 사용자가 직접 실행한다.
