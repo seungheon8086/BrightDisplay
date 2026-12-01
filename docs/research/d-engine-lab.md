@@ -207,7 +207,7 @@ swift run direct-engine-lab --native-max 500 --hdr-policy stay   # #102 시험: 
 |---|---|---|
 | `nits <n>` | `apply(targetNits: n)`. N100 ≤ n ≤ 1000만 받고, N100은 끔이다. 거부되면 오류 케이스 이름(예: `targetOutOfRange(1200.0)`, `unavailable.sliderNotAtTop`)과 한국어 문장을 보여 준다 | `command` 또는 `reject` |
 | `off` | `reset()`. 쓴 적이 있으면 약 1초 흔든다 | `command` |
-| `status` | 엔진 상태(켜짐·목표, HDR로 물러남, 흔드는 중)와 마지막 스냅숏 값을 한 줄로 | `command` |
+| `status` | 엔진 상태(켜짐·목표, HDR로 물러남, 흔드는 중)와 마지막 스냅숏 값을 한 줄로. 끝에 ` \| HDR 정책 back-off`/`stay` | `command` |
 | `note <글>` | 기록에 메모 | `note` |
 | `extend`, 빈 줄 | 자동 종료 시계를 처음부터 | `command` |
 | `quit` | reset 후 종료 | `quit` |

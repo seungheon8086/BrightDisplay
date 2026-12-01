@@ -271,6 +271,25 @@ struct EngineLabHDRPolicyTests {
         #expect(detail.contains("follow_auto_brightness=0"))
     }
 
+    @Test("status 줄 끝에 ` | HDR 정책 <값>`: 꺼져 있을 때와 켜져 있을 때 모두", arguments: [(HDRPolicyChoice.backOff, "back-off"), (.stay, "stay")])
+    func statusRow(choice: HDRPolicyChoice, text: String) async {
+        let rig = EngineLabRig(hdrPolicy: choice)
+        await rig.start()
+        rig.session.handle(line: "status")
+        let off = rig.rows("command").last?.detail
+        #expect(off?.hasPrefix("status; 엔진 꺼짐") == true)
+        #expect(off?.hasSuffix(" | 직접 읽음(CoreBrightness 없음) | HDR 정책 \(text)") == true)
+
+        rig.session.handle(line: "nits 1000")
+        rig.push()
+        rig.fake.advance(.milliseconds(300))
+        rig.session.handle(line: "status")
+        let on = rig.rows("command").last?.detail
+        #expect(on?.hasPrefix("status; 엔진 켜짐(목표 1000.0nit)") == true)
+        #expect(on?.hasSuffix(" | HDR 정책 \(text)") == true)
+        #expect(on?.contains("| cbd headroom") == true)  // 스냅숏 값이 있는 쪽
+    }
+
     @Test("HDR이 보이면 back-off는 backedOffForHDR 사건을 쓰고 레벨을 내리고, stay는 사건도 없고 부스트를 유지한다")
     func engineBehavior() async {
         for choice in HDRPolicyChoice.allCases {

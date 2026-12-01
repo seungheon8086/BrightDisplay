@@ -115,7 +115,7 @@ final class EngineLabSession {
 
     init(
         engine: DirectEngine, system: RecordingDirectSystem, screen: any ScreenHeadroomReading, sink: any EngineLabSink,
-        hdrPolicy: HDRPolicyChoice = .backOff,
+        hdrPolicy: HDRPolicyChoice,
         schedule: @escaping @MainActor (Duration, @escaping @MainActor () -> Void) -> any ScheduledWork,
         date: @escaping () -> Date = Date.init,
         say: @escaping (String) -> Void, sayError: @escaping (String) -> Void, onExit: @escaping (Int32) -> Void
@@ -427,6 +427,7 @@ final class EngineLabSession {
         } else {
             text += " | 직접 읽음(CoreBrightness 없음)"
         }
+        text += " | HDR 정책 \(hdrPolicy.rawValue)"
         return text
     }
 
