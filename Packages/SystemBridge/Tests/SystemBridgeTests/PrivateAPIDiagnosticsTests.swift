@@ -239,6 +239,68 @@ struct PrivateAPIDiagnosticsFakeTests {
         #expect(result(report, 3) == .mismatch(expected: "true", actual: "false"))
     }
 
+    // R1: 메뉴 경고 규칙 (suggestsOSChange)
+    @Test("suggestsOSChange: 모두 있으면 false")
+    func suggestsOSChangeAllPresent() async {
+        let report = await PrivateAPIDiagnostics.run(probes: fakeProbes())
+        #expect(!report.suggestsOSChange)
+    }
+
+    @Test("suggestsOSChange: SetBrightness 없음(missing)이면 true")
+    func suggestsOSChangeMissing() async {
+        var probes = fakeProbes()
+        probes.displayServicesHasSymbol = { $0 != DisplayServicesSlider.setSymbol }
+        let report = await PrivateAPIDiagnostics.run(probes: probes)
+        #expect(report.suggestsOSChange)
+    }
+
+    @Test("suggestsOSChange: CanChange가 false(mismatch)면 true")
+    func suggestsOSChangeMismatch() async {
+        var probes = fakeProbes()
+        probes.callCanChangeBrightness = { false }
+        let report = await PrivateAPIDiagnostics.run(probes: probes)
+        #expect(report.suggestsOSChange)
+    }
+
+    @Test("suggestsOSChange: 프레임워크 없음이면 true")
+    func suggestsOSChangeNoFramework() async {
+        var probes = fakeProbes()
+        probes.displayServicesLoaded = { false }
+        let report = await PrivateAPIDiagnostics.run(probes: probes)
+        #expect(report.suggestsOSChange)
+    }
+
+    @Test("suggestsOSChange: 덮개를 닫은 상황(내장 디스플레이·AppleCLCD2·CoreBrightness 실패)은 결론이 boostMissing이어도 false")
+    func suggestsOSChangeLidClosed() async {
+        var probes = fakeProbes()
+        probes.hasBuiltInDisplay = { false }
+        probes.openFramebuffer = { .failure(.serviceNotFound) }
+        probes.readCoreBrightness = { .failure(.toolFailed("내장 디스플레이 항목 없음")) }
+        let report = await PrivateAPIDiagnostics.run(probes: probes)
+        for number in [1, 3, 4, 5, 6] {
+            if case .failed = result(report, number) {} else { Issue.record("\(number)번이 failed가 아님") }
+        }
+        #expect(report.conclusion == .boostMissing)
+        #expect(!report.suggestsOSChange)
+    }
+
+    @Test("suggestsOSChange: CoreBrightness만 실패하면 false")
+    func suggestsOSChangeCoreBrightnessOnly() async {
+        var probes = fakeProbes()
+        probes.readCoreBrightness = { .failure(.toolFailed("실행할 수 없음")) }
+        let report = await PrivateAPIDiagnostics.run(probes: probes)
+        #expect(report.conclusion == .boostMissing)
+        #expect(!report.suggestsOSChange)
+    }
+
+    @Test("suggestsOSChange: Smooth만 없으면(부스트 아님) false")
+    func suggestsOSChangeSmoothOnly() async {
+        var probes = fakeProbes()
+        probes.displayServicesHasSymbol = { $0 != DisplayServicesSlider.smoothSymbol }
+        let report = await PrivateAPIDiagnostics.run(probes: probes)
+        #expect(!report.suggestsOSChange)
+    }
+
     @Test("AppleCLCD2 없음: 4·5가 failed")
     func noFramebufferService() async {
         var probes = fakeProbes()

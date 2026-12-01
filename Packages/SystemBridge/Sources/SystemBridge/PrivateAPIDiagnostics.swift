@@ -77,6 +77,25 @@ public struct DiagnosticsReport: Equatable, Sendable {
         return affected.isEmpty ? .allPresent : .boostOKButMissing(affected)
     }
 
+    /// 메뉴 경고를 띄울 만큼 macOS가 바뀐 신호인가. 부스트 영향 항목 중 하나라도 아래에 해당하면 true다.
+    /// - 이름이 없다(`.missing`) 또는 기대와 다르다(`.mismatch`)
+    /// - DisplayServices 프레임워크가 통째로 없다(`.failed`이고 이유가 `DiagnosticsText.noFramework`)
+    ///
+    /// 그 밖의 `.failed`(내장 디스플레이 없음, `AppleCLCD2` 없음, `corebrightnessdiag` 실패, Get 반환값 오류)는 "확인을 못 했다"일 뿐
+    /// OS 변화의 증거가 아니다(덮개를 닫고 외장 모니터로 켠 경우 등). 그래서 false이고, 탭에서만 보인다.
+    /// `conclusion`과는 따로 계산한다. 결론은 `.failed`도 `.boostMissing`으로 센다.
+    public var suggestsOSChange: Bool {
+        items.contains { item in
+            guard item.impact == .boost else { return false }
+            switch item.result {
+            case .ok: return false
+            case .missing, .mismatch: return true
+            // 공개 케이스를 늘리지 않으려고, 프레임워크가 없는 경우만 이 모듈 안에서 이유 글로 구분한다.
+            case .failed(let reason): return reason == DiagnosticsText.noFramework
+            }
+        }
+    }
+
     /// 사람이 읽는 글. 줄 순서가 늘 같아서 macOS 업데이트 전후를 `diff`로 비교할 수 있다. 클립보드·파일 저장에 쓴다.
     public var text: String {
         let formatter = ISO8601DateFormatter()
@@ -141,7 +160,7 @@ extension DiagnosticResult {
 
 public enum PrivateAPIDiagnostics {
     /// 이 Mac에서 17개를 확인한다. 화면을 바꾸지 않는다. 던지지 않는다.
-    /// CoreBrightness 읽기(약 1초)는 다른 큐에서 하고, 기다리는 동안 메인 스레드는 막히지 않는다.
+    /// CoreBrightness 읽기(`corebrightnessdiag` 실행 시간만큼, 이 Mac에서 약 0.1초)는 다른 큐에서 하고, 기다리는 동안 메인 스레드는 막히지 않는다.
     /// `NSPanel` 메서드 확인은 메인 스레드에서 한다.
     @MainActor
     public static func run() async -> DiagnosticsReport {

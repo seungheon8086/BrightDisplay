@@ -38,10 +38,15 @@ struct DiagnosticsProbes {
 }
 
 extension DiagnosticsProbes {
+    /// DisplayServices 프레임워크 핸들. 프로세스에서 한 번만 연다. 못 열면 nil.
+    /// `static let`은 처음 쓸 때 한 번만 초기화되므로 `live()`를 몇 번 불러도 `dlopen`은 한 번이다.
+    /// 닫지 않는다(앱이 이미 `DisplayServicesSlider`로 열어 두고 쓴다).
+    private static let displayServicesHandle: UnsafeMutableRawPointer? =
+        dlopen(DisplayServicesSlider.frameworkPath, RTLD_LAZY | RTLD_LOCAL)
+
     /// 이 Mac의 실제 찾기·읽기
     static func live() -> DiagnosticsProbes {
-        // 프레임워크는 한 번만 연다. 닫지 않는다(앱이 이미 `DisplayServicesSlider`로 열어 두고 쓴다).
-        let handle = dlopen(DisplayServicesSlider.frameworkPath, RTLD_LAZY | RTLD_LOCAL)
+        let handle = displayServicesHandle
 
         return DiagnosticsProbes(
             osVersion: {
