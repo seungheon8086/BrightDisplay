@@ -2,13 +2,15 @@ import AppIntegration
 import AppKit
 import SwiftUI
 
-/// 메뉴바 메뉴. 위에서부터: 2색 슬라이더, 엔진 상태, HDR 표시, 최근 알림, 키 권한, 긴급 해제, 설정…, 종료. (FR-1, FR-5, FR-6)
+/// 메뉴바 메뉴. 위에서부터: 2색 슬라이더, 엔진 상태(진단에서 부스트 기능이 없으면 한 줄 더), HDR 표시, 최근 알림, 키 권한, 긴급 해제, 설정…, 종료. (FR-1, FR-5, FR-6)
 /// N100과 자동 밝기 설정은 설정 창(일반 탭)으로 옮겼다. 여기에는 설정 창을 여는 버튼만 있다.
 /// 밝기 %는 숫자로 보이지 않는다.
 struct MenuView: View {
     let controller: BrightnessController
     /// 긴급 해제 단추 오른쪽에 지금 등록된 단축키를 보이려고 든다(#90).
     let emergencyHotKey: EmergencyHotKeyModel
+    /// 앱 시작 때 돌린 진단에서 부스트에 필요한 이름이 없으면 한 줄을 보이려고 든다(#101).
+    let diagnostics: DiagnosticsModel
 
     /// 이 메뉴가 들어 있는 창(`MenuBarExtra`의 창). 설정 창·색 패널이 키 창이 되는 것을 "메뉴를 열었다"로 오해하지 않으려고 안다.
     @State private var hostWindow: NSWindow?
@@ -44,6 +46,15 @@ struct MenuView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+                if diagnostics.startupBoostProblem {
+                    // macOS가 바뀌어 부스트에 필요한 이름이 사라진 경우. 평소에는 보이지 않는다.
+                    Label(MenuTexts.diagnosticsStartupProblem, systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button(MenuTexts.openDiagnostics) { openSettings(tab: .diagnostics) }
+                        .controlSize(.small)
+                }
             }
 
             keySection
@@ -66,7 +77,7 @@ struct MenuView: View {
 
             Divider()
 
-            Button("설정…", action: openSettings)
+            Button("설정…") { openSettings() }
                 .keyboardShortcut(",")
 
             Divider()
@@ -122,9 +133,10 @@ struct MenuView: View {
     }
 
     /// 메뉴 창을 닫고 설정 창을 연다. 메뉴 창을 아직 모르면 키 창(버튼을 누른 순간에는 메뉴 창이다)을 닫는다.
-    private func openSettings() {
+    /// - Parameter tab: 이 탭으로 연다. nil이면 마지막에 보던 탭
+    private func openSettings(tab: SettingsWindowController.Tab? = nil) {
         (hostWindow ?? NSApp.keyWindow)?.close()
-        SettingsWindowController.shared.show()
+        SettingsWindowController.shared.show(tab: tab)
     }
 
     private func opened() {

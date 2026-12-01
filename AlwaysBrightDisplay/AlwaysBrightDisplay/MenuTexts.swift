@@ -1,4 +1,5 @@
 import AppIntegration
+import Foundation
 
 /// 메뉴에 보일 문장. 문장은 엔진·상태 머신이 아니라 화면이 만든다. (S2: 엔진 enum에 문장을 두지 않는다)
 enum MenuTexts {
@@ -117,6 +118,56 @@ enum MenuTexts {
 
     static let startBrightnessTitle = "시작할 때 밝기"
     static let startBrightnessNote = "직전 밝기가 100%를 넘으면 엔진을 확인한 뒤 부스트합니다. 지난번에 비정상 종료했으면 부스트하지 않습니다. 다음에 앱을 열 때부터 적용됩니다."
+
+    // MARK: 진단 (NFR-5 S1, #101)
+
+    static let diagnosticsTabTitle = "진단"
+
+    /// 메뉴의 한 줄: 앱 시작 때 돌린 진단에서 부스트에 필요한 이름이 없을 때
+    static let diagnosticsStartupProblem = "macOS가 바뀌어 부스트에 필요한 기능이 없습니다"
+    static let openDiagnostics = "진단 보기"
+
+    /// 진단 탭 맨 위 한 줄. `PrivateAPIDiagnostics`의 `text`가 쓰는 결론 문구와 같다.
+    static func diagnosticsConclusion(_ conclusion: DiagnosticConclusion) -> String {
+        switch conclusion {
+        case .allPresent: "모두 있음"
+        case .boostMissing: "부스트에 필요한 것이 없음"
+        case .boostOKButMissing(let impacts): "부스트는 되지만 없음: " + impacts.map(diagnosticsImpactTitle).joined(separator: ", ")
+        }
+    }
+
+    static func diagnosticsImpactTitle(_ impact: DiagnosticImpact) -> String {
+        switch impact {
+        case .boost: "부스트"
+        case .smoothnessHDRAuto: "부드러움·HDR·자동 밝기"
+        case .osdLook: "OSD 모양"
+        }
+    }
+
+    /// 항목 줄의 결과 글. `.ok`는 덧붙임이 있을 때만 그 글을 보인다(체크 표시가 "있음"을 나타낸다).
+    static func diagnosticsResult(_ result: DiagnosticResult) -> String {
+        switch result {
+        case .ok(let detail): detail ?? "있음"
+        case .missing: "없음"
+        case .mismatch(let expected, let actual): "다름 (기대 \(expected), 실제 \(actual))"
+        case .failed(let reason): "실패 (\(reason))"
+        }
+    }
+
+    /// 결과 줄 아래 "macOS 27.2.1 (26B131) · MacBookPro18,1 · 13:40 확인"
+    static func diagnosticsSubtitle(_ report: DiagnosticsReport) -> String {
+        let time = report.date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
+        return "macOS \(report.osVersion) · \(report.model ?? "기종 모름") · \(time) 확인"
+    }
+
+    static let diagnosticsChecking = "확인 중…"
+    static let diagnosticsRefresh = "다시 확인"
+    static let diagnosticsCopy = "복사"
+    static let diagnosticsCopied = "복사했습니다"
+    static let diagnosticsSave = "파일로 저장"
+    static let diagnosticsRevealInFinder = "Finder에서 보기"
+    static func diagnosticsSaveFailed(_ reason: String) -> String { "저장하지 못했습니다: \(reason)" }
+    static let diagnosticsNote = "macOS를 업데이트한 뒤 이 탭에서 앱이 쓰는 비공개 기능이 남아 있는지 확인합니다. 화면 밝기는 바꾸지 않습니다."
 
     static func nativeMaxNitsError(_ error: NativeMaxNitsError) -> String {
         switch error {

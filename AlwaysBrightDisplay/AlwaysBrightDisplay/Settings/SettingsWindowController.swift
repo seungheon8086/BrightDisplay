@@ -1,5 +1,5 @@
 // 출처: MonitorTool/MonitorTool/Settings/SettingsWindowController.swift (MonitorTool 커밋 38440ec, 사용자 본인 코드)
-// 옮겨 와서 탭을 일반·OSD 모양·OSD 표시 셋으로 하고, 이 앱의 컨트롤러를 받도록 고쳤다.
+// 옮겨 와서 탭을 일반·OSD 모양·OSD 표시·진단 넷으로 하고, 이 앱의 컨트롤러를 받도록 고쳤다.
 // 창 높이 맞추기(`SettingsTabViewController`)는 그대로 두고, 화면보다 길면 자르고 스크롤하도록 더했다(#75).
 
 import AppIntegration
@@ -8,20 +8,22 @@ import QuartzCore
 import SwiftUI
 
 /// 설정 창. 메뉴바 앱이라 SwiftUI의 `Settings` 장면 대신 직접 만든 창을 쓴다.
-/// 위쪽 도구 막대의 탭(일반·OSD 모양·OSD 표시)으로 화면을 바꾼다. 창 하나를 만들어 다시 쓰고, 닫아도 앱은 끝나지 않는다.
+/// 위쪽 도구 막대의 탭(일반·OSD 모양·OSD 표시·진단)으로 화면을 바꾼다. 창 하나를 만들어 다시 쓰고, 닫아도 앱은 끝나지 않는다.
 final class SettingsWindowController: NSObject, NSWindowDelegate {
     /// 설정 창의 탭 (왼쪽부터 차례대로)
     enum Tab: Int {
         case general
         case osdLook
         case osdDisplay
+        case diagnostics
     }
 
     /// 처음 열 때 만든다(static let은 처음 쓸 때 만들어진다).
     static let shared = SettingsWindowController(
         controller: AppModel.shared.controller,
         loginItem: AppModel.shared.loginItem,
-        emergencyHotKey: AppModel.shared.emergencyHotKey
+        emergencyHotKey: AppModel.shared.emergencyHotKey,
+        diagnostics: AppModel.shared.diagnostics
     )
 
     private let window: NSWindow
@@ -32,7 +34,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     /// 설정 창을 닫을 때 녹화 중이던 긴급 해제 단축키를 취소하려고 든다.
     private let emergencyHotKey: EmergencyHotKeyModel
 
-    private init(controller: BrightnessController, loginItem: LoginItemModel, emergencyHotKey: EmergencyHotKeyModel) {
+    private init(controller: BrightnessController, loginItem: LoginItemModel, emergencyHotKey: EmergencyHotKeyModel, diagnostics: DiagnosticsModel) {
         // super.init 전에는 self의 속성을 읽을 수 없어서, 지역 상수로 먼저 만들고 나중에 넣는다.
         let limit = SettingsSizeLimit()
         let tabs = SettingsTabViewController()
@@ -43,6 +45,8 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
                                                          content: OSDLookSettingsView(controller: controller)))
         tabs.addTabViewItem(SettingsWindowController.tab(title: "OSD 표시", symbol: "sun.max", limit: limit,
                                                          content: OSDDisplaySettingsView(controller: controller)))
+        tabs.addTabViewItem(SettingsWindowController.tab(title: MenuTexts.diagnosticsTabTitle, symbol: "stethoscope", limit: limit,
+                                                         content: DiagnosticsSettingsView(diagnostics: diagnostics)))
 
         let window = NSWindow(contentViewController: tabs)
         window.styleMask = [.titled, .closable]
