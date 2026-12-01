@@ -145,7 +145,7 @@ macOS의 "프리셋"(레퍼런스 모드)을 코드로 읽고 바꾸는 함수�
 #### CoreDisplay_Display_SetActivePresetIndex
 
 - 추정 선언: `bool CoreDisplay_Display_SetActivePresetIndex(CGDirectDisplayID display, uint32_t index)`. 프리셋을 바꾼다.
-- 호출 확인: **아직 안 했다.** export 목록에 있음만 확인했다. 호출은 사용자가 `probe preset set <ID>`로 직접 한다(화면이 바뀜). 반환값 true는 성공의 증거가 아니라고 보고, 번호와 ID를 다시 읽어 확인한다. setter를 두 번 부르지 않고, 되돌리기도 자동으로 하지 않는다.
+- 호출 확인: 2026-12-01 사용자가 `probe preset set`으로 XDR↔P3-500을 4회 호출했고, 모두 true를 돌려줬으며 다시 읽기(번호와 ID)로 바뀐 것을 확인했다(setter 호출부터 확인까지 157–178ms). 반환값 true는 성공의 증거가 아니라고 보고 다시 읽어 확인하는 규칙은 그대로다. `probe preset set`은 한 번 실행에 setter를 한 번만 부르고, 되돌리기도 자동으로 하지 않는다(사용자가 직접 실행).
 - 이름이 비슷한 `CoreDisplay_Display_FactoryResetPreset`, `…ResetPreset`, `…SetPresetData`, `…SetPreset`은 export돼 있지만 부르지 않는다(보정값을 지울 수 있음).
 
 #### CoreDisplay_Display_GetFactoryDefaultPresetIndex
