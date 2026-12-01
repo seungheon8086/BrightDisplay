@@ -36,13 +36,18 @@ final class EngineLabRig {
     let screen = FakeScreenHeadroom()
     private(set) var exits: [Int32] = []
     var session: EngineLabSession!
+    /// `push`가 스냅숏에 넣는 HDR 판단
+    var hdrVisible = false
 
-    init(nativeMax: Double = 500) {
+    init(nativeMax: Double = 500, hdrPolicy: HDRPolicyChoice = .backOff) {
         system = RecordingDirectSystem(base: fake)
-        engine = DirectEngine(configuration: DirectEngineConfiguration(nativeMaxNits: nativeMax), system: system)
+        engine = DirectEngine(
+            configuration: DirectEngineConfiguration(nativeMaxNits: nativeMax, makeHDRPolicy: { hdrPolicy.makePolicy() }),
+            system: system
+        )
         let fake = fake
         session = EngineLabSession(
-            engine: engine, system: system, screen: screen, sink: sink,
+            engine: engine, system: system, screen: screen, sink: sink, hdrPolicy: hdrPolicy,
             schedule: { fake.schedule(after: $0, $1) },
             say: { _ in }, sayError: { _ in }, onExit: { [unowned self] in exits.append($0) }
         )
@@ -60,7 +65,7 @@ final class EngineLabRig {
         let now = fake.now()
         fake.source.deliver(DisplaySnapshot(
             takenAt: now, level: fake.framebuffer.level, nitsCap: fake.framebuffer.cap, screenHeadroom: 1.2,
-            sliderPosition: slider ?? fake.slider.value, hdrVisible: false,
+            sliderPosition: slider ?? fake.slider.value, hdrVisible: hdrVisible,
             brightnessCap: Timed(1600, readAt: now), cbdHeadroom: Timed(1.2, readAt: now),
             cbdRequestedHeadroom: Timed(1.2, readAt: now), autoBrightness: Timed(false, readAt: now)
         ))
@@ -96,11 +101,38 @@ struct EngineLabOptionsTests {
         #expect(EngineLabInvocation.parse(["--native-max", "2000"]) == .success(.run(EngineLabOptions(nativeMaxNits: 2000))))
     }
 
+    @Test("--hdr-policy: 기본은 back-off, 두 값 모두 받고 다른 인자와 순서를 섞어도 같다")
+    func hdrPolicyAccepted() {
+        func policy(_ arguments: [String]) -> HDRPolicyChoice? {
+            if case .success(.run(let options)) = EngineLabInvocation.parse(arguments) { return options.hdrPolicy }
+            return nil
+        }
+        #expect(policy(["--native-max", "500"]) == .backOff)
+        #expect(policy(["--native-max", "500", "--hdr-policy", "back-off"]) == .backOff)
+        #expect(policy(["--native-max", "500", "--hdr-policy", "stay"]) == .stay)
+        #expect(policy(["--hdr-policy", "stay", "--native-max", "500"]) == .stay)
+        #expect(EngineLabInvocation.parse(["--out", "~/a", "--hdr-policy", "stay", "--follow-auto-brightness", "--native-max", "480.5"])
+            == .success(.run(EngineLabOptions(
+                nativeMaxNits: 480.5, followsAutoBrightness: true, hdrPolicy: .stay, outputFolder: "~/a"))))
+        // --follow-auto-brightness와 독립이다
+        #expect(EngineLabInvocation.parse(["--native-max", "500", "--follow-auto-brightness", "--hdr-policy", "back-off"])
+            == .success(.run(EngineLabOptions(nativeMaxNits: 500, followsAutoBrightness: true, hdrPolicy: .backOff))))
+        #expect(EngineLabInvocation.parse(["--native-max", "500", "--hdr-policy", "stay", "-h"]) == .success(.help))
+    }
+
     @Test("거부하는 인자", arguments: [
         [String](), ["--native-max"], ["--native-max", "abc"], ["--native-max", "500", "--native-max", "500"],
         ["--native-max", "500", "--follow-auto-brightness", "--follow-auto-brightness"], ["--native-max", "500", "--out"],
         ["--native-max", "500", "--stage", "1"], ["--follow-auto-brightness"], ["500"],
         ["--native-max", "500", "--out", "a", "--out", "b"],
+        // --hdr-policy: 모르는 값, 대소문자·공백이 다른 값, 값 빠짐, 두 번(같은 값이어도)
+        ["--native-max", "500", "--hdr-policy", "maybe"], ["--native-max", "500", "--hdr-policy", "Stay"],
+        ["--native-max", "500", "--hdr-policy", "BACK-OFF"], ["--native-max", "500", "--hdr-policy", "backOff"],
+        ["--native-max", "500", "--hdr-policy", " stay"], ["--native-max", "500", "--hdr-policy", ""],
+        ["--native-max", "500", "--hdr-policy"], ["--hdr-policy", "--native-max", "500"],
+        ["--native-max", "500", "--hdr-policy", "stay", "--hdr-policy", "back-off"],
+        ["--native-max", "500", "--hdr-policy", "stay", "--hdr-policy", "stay"],
+        ["--hdr-policy", "stay"],
     ])
     func rejected(arguments: [String]) {
         guard case .failure = EngineLabInvocation.parse(arguments) else {
@@ -199,6 +231,77 @@ struct EngineLabRowTests {
         #expect(BoostEngineError.unavailable(.sliderNotAtTop).caseText == "unavailable.sliderNotAtTop")
         #expect(BoostEngineError.unavailable(.unsupportedModel("Mac15,7")).caseText == "unavailable.unsupportedModel(Mac15,7)")
         #expect(BoostEngineError.targetOutOfRange(1200).caseText == "targetOutOfRange(1200.0)")
+    }
+}
+
+// MARK: - HDR 정책 (#102 시험)
+
+@MainActor
+@Suite("direct-engine-lab HDR 정책")
+struct EngineLabHDRPolicyTests {
+    @Test("StayWhileHDR는 HDR이 보였다 안 보였다 해도 늘 .stay")
+    func stayAlways() {
+        var policy = StayWhileHDR()
+        let t0 = ContinuousClock.now
+        let visibility = [true, true, false, true, false, false, true, false, false, false, true]
+        for (index, visible) in visibility.enumerated() {
+            #expect(policy.update(hdrVisible: visible, at: t0 + .seconds(index * 2)) == .stay)
+        }
+    }
+
+    @Test("고른 값이 만드는 정책: back-off는 물러나라고 하고, stay는 아니다")
+    func makePolicy() {
+        var backOff = HDRPolicyChoice.backOff.makePolicy()
+        var stay = HDRPolicyChoice.stay.makePolicy()
+        let now = ContinuousClock.now
+        #expect(backOff.update(hdrVisible: true, at: now) == .backOff)
+        #expect(stay.update(hdrVisible: true, at: now) == .stay)
+        #expect(HDRPolicyChoice.allCases.map(\.rawValue) == ["back-off", "stay"])
+        #expect(HDRPolicyChoice.stay.startupText.contains("물러나지 않음"))
+    }
+
+    @Test("start 줄 detail 끝에 hdr_policy=…", arguments: [(HDRPolicyChoice.backOff, "back-off"), (.stay, "stay")])
+    func startRow(choice: HDRPolicyChoice, text: String) async {
+        let rig = EngineLabRig(hdrPolicy: choice)
+        await rig.start()
+        let detail = rig.sink.rows[0].detail
+        #expect(rig.sink.rows[0].event.name == "start")
+        #expect(detail.hasSuffix(" hdr_policy=\(text)"))
+        #expect(detail.contains("out=/tmp/x/events.csv hdr_policy="))  // 다른 항목은 그대로
+        #expect(detail.contains("follow_auto_brightness=0"))
+    }
+
+    @Test("HDR이 보이면 back-off는 backedOffForHDR 사건을 쓰고 레벨을 내리고, stay는 사건도 없고 부스트를 유지한다")
+    func engineBehavior() async {
+        for choice in HDRPolicyChoice.allCases {
+            let rig = EngineLabRig(hdrPolicy: choice)
+            // 흔든 뒤 macOS가 자기 값을 다시 쓰는 것을 흉내
+            let fake = rig.fake
+            fake.slider.onSet = { value in
+                if value == 1 { fake.framebuffer.level = 600; fake.framebuffer.cap = 600 }
+            }
+            await rig.boost()
+            rig.hdrVisible = true
+            for _ in 0..<8 {
+                rig.push()
+                rig.fake.advance(.milliseconds(250))
+            }
+            switch choice {
+            case .backOff:
+                #expect(rig.rows("backedOffForHDR").count == 1)
+                #expect(rig.session.backedOffForHDR)
+            case .stay:
+                #expect(rig.rows("backedOffForHDR").isEmpty)
+                #expect(rig.rows("turnedOff").isEmpty)
+                #expect(!rig.session.backedOffForHDR)
+                #expect(rig.fake.framebuffer.level == 1200)  // 물러나지 않아 부스트 그대로
+                #expect(rig.session.target == 1000)
+            }
+            // 감지는 두 정책 모두 그대로 돌아 hdr_visible 열이 채워진다.
+            let samples = rig.rows("sample").filter { $0.detail == "source=engine" }
+            #expect(samples.last?.snapshot?.hdrVisible == true)
+            #expect(samples.last?.line(formatter: TimestampFormatter()).split(separator: ",", omittingEmptySubsequences: false)[10] == "1")
+        }
     }
 }
 
