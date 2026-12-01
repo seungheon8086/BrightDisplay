@@ -644,7 +644,7 @@ step_s5() { # all | required | optional
   confirm_start S5 앱-화면-확인 || return 0
   app_open
   if [ "$part" != optional ]; then
-    ask S5 pre "메뉴의 엔진 상태가 '사용 가능'이고 빨간 진단 줄이 없나?"
+    ask S5 pre "메뉴의 엔진 상태가 '엔진: 준비됨'(부스트 중이면 '엔진: 부스트 중')이고 빨간 진단 줄이 없나?"
     for i in 1 2 3 5; do s5_item "$i"; done
   fi
   if [ "$part" != required ]; then

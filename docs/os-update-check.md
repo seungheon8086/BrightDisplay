@@ -14,7 +14,7 @@ macOS 업데이트 전후에 앱이 OS에 기대는 것이 그대로인지 확�
 | A4 | 레벨 = SDR 목표 × headroom (macOS 관계식) | 200%가 1000nit가 아님(밝기가 틀림) | `research/d-engine-lab.md` §7.2 | S2 |
 | A5 | reset 흔들기 뒤 macOS가 자기 값을 다시 쓴다(`BLNitsCap` ≈ max(레벨, N100)) | 끈 뒤 원래 밝기로 안 돌아옴(P5) | `research/d-engine-lab.md` §7.2 | S2 |
 | A6 | 엔진이 macOS 100% 값을 써 두면 macOS는 그 값을 덮지 않고, 다음 슬라이더 변화도 흔들기 뒤와 똑같이 시작한다(`release()`의 전제) | 보통 끄기 뒤 밝기가 틀리거나 다음 키에서 튐 | `research/d-engine-lab.md` §10 | S3 |
-| A7 | macOS 밝기 램프: 8ms 간격, 약 236–268ms, ease-out. `Smooth`의 인자는 변화량. 비교 기준은 기준 기록(§4 아래) | 앱 램프가 macOS와 어긋나 보임(체감) | `research/brightness-ramp.md`, `research/private-apis.md` | S4 |
+| A7 | macOS 밝기 램프: 8ms 간격, 약 256–268ms, ease-out. `Smooth`의 인자는 변화량. 비교 기준은 기준 기록(§4 아래) | 앱 램프가 macOS와 어긋나 보임(체감) | `research/brightness-ramp.md`, `research/private-apis.md` | S4 |
 | A8 | `NSPanel` 비공개 메서드 4+1개(인코딩 `B16@0:8`, `@16@0:8`), `CGSMainConnectionID`·`CGSSetWindowBackgroundBlurRadius`가 있다 | OSD 유리 모습이 뿌옇거나 모서리가 네모(기능은 됨) | `research/private-apis.md` | S1, S5 |
 
 ## 2. 언제
@@ -87,11 +87,12 @@ swift run direct-lab release-check --out <기록 폴더>/release-check; echo "�
 ### S4. 램프 (선택, 10분)
 - `Tools/probe`에서 `swift run probe ramp-smooth`(앱 끔): `Smooth` 변화량 동작과 곡선 (A7)
 - `swift run probe ramp-suite --app <앱 경로>`: macOS 키 램프와 앱 키 램프(손쉬운 사용 권한). `--app`이 없으면 앱 기록(나·다·라)을 건너뛴다. 앱 경로는 `xcodebuild -project AlwaysBrightDisplay/AlwaysBrightDisplay.xcodeproj -scheme AlwaysBrightDisplay -showBuildSettings | grep -m1 BUILT_PRODUCTS_DIR`이 보여 주는 폴더 안의 `AlwaysBrightDisplay.app`
-- 비교 기준: 기준 기록 `docs/measurements/os-check-26B131-20261201/`의 같은 기록(같은 구간끼리). 27.2.1의 문서 값(256–264ms)이나 그 전 기록과 비교하지 않는다. 같은 빌드에서도 날짜·도구 버전에 따라 도달 시각이 최대 20ms 달랐다
-- 경고: 같은 구간의 길이 또는 25·50·75·90% 도달 시각이 기준 기록과 24ms 넘게 다름 → "곡선 다시 재기" Issue
+- 비교 기준: 기준 기록 `docs/measurements/os-check-26B131-20261201/`의 같은 기록(같은 구간끼리). 같은 빌드의 기록끼리도 최대 18ms 달랐다
+- 비교 방법: 25·50·75·90% 도달 시각과 끝 시각을 **키 눌림부터**(`ramp-suite`: 각 `summary.txt` 구간의 "직전 키 … 지연" + 도달 시각) 또는 **기록 시작부터**(`ramp-smooth`: 구간 시작 + 도달 시각) 잰다. 구간 시작끼리 비교하지 않는다. 읽기가 첫 변화를 놓치면 구간 시작이 늦게 잡혀(10%·25% 도달이 0ms로 보임) 같은 빌드에서도 30ms 넘게 달라 보인다. 같은 까닭으로 구간 "걸린 시간"도 짧게(예: 233ms) 잡힐 수 있다
+- 경고: 같은 구간의 도달 시각이나 끝 시각이 기준 기록과 24ms 넘게 다름 → "곡선 다시 재기" Issue
 
 ### S5. 앱 화면 확인 (필수 5개 + 선택)
-최신 main으로 빌드한 앱을 켠다. 메뉴의 엔진 상태가 "사용 가능"이고, 진단 경고 줄(빨강)이 없는지 먼저 본다. 아래 "부스트"는 밝기 키로 최대(16/16)를 넘겨 올린 상태다.
+최신 main으로 빌드한 앱을 켠다. 메뉴의 엔진 상태가 "엔진: 준비됨"(부스트 중이면 "엔진: 부스트 중")이고, 진단 경고 줄(빨강)이 없는지 먼저 본다. 아래 "부스트"는 밝기 키로 최대(16/16)를 넘겨 올린 상태다.
 
 필수 (하는 일 → 통과)
 1. 밝기 올림 키(F2)로 최대까지 올리고 몇 번 더 누른다 → 평소 최대보다 더 밝아지고 앱 OSD가 뜬다
