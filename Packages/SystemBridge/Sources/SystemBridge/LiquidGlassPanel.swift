@@ -40,6 +40,20 @@ open class LiquidGlassPanel: NSPanel {
 
     private let mask = Mutex<MaskBox?>(nil)
 
+    // MARK: 진단이 확인하는 이름
+
+    /// 아래에서 덮어쓰는 "늘 활성 모습" 메서드 넷의 셀렉터 이름. `#selector`로 만들어서 덮어쓰는 메서드와 이름이 어긋날 수 없다.
+    /// 진단(`PrivateAPIDiagnostics`)이 `NSPanel`에 이 이름의 메서드가 아직 있는지 본다.
+    nonisolated static let appearanceSelectorNames: [String] = [
+        NSStringFromSelector(#selector(LiquidGlassPanel._hasActiveAppearance)),
+        NSStringFromSelector(#selector(LiquidGlassPanel._hasActiveAppearanceIgnoringKeyFocus)),
+        NSStringFromSelector(#selector(LiquidGlassPanel._hasKeyAppearance)),
+        NSStringFromSelector(#selector(LiquidGlassPanel._hasMainAppearance)),
+    ]
+
+    /// 둥근 모양 그림 메서드의 셀렉터 이름. 위와 같은 방법으로 만든다.
+    nonisolated static let cornerMaskSelectorName = NSStringFromSelector(#selector(LiquidGlassPanel._cornerMask))
+
     // MARK: 덮어쓴 AppKit 비공개 메서드 (늘 활성 모습)
 
     @objc nonisolated func _hasActiveAppearance() -> Bool { true }
@@ -146,8 +160,12 @@ enum WindowBlur {
         return code == 0
     }
 
-    private static let mainConnection: MainConnectionFunction? = symbol("CGSMainConnectionID")
-    private static let setBlurRadius: SetBlurRadiusFunction? = symbol("CGSSetWindowBackgroundBlurRadius")
+    /// 진단(`PrivateAPIDiagnostics`)도 이 이름으로 심볼을 찾는다.
+    static let mainConnectionName = "CGSMainConnectionID"
+    static let setBlurRadiusName = "CGSSetWindowBackgroundBlurRadius"
+
+    private static let mainConnection: MainConnectionFunction? = symbol(mainConnectionName)
+    private static let setBlurRadius: SetBlurRadiusFunction? = symbol(setBlurRadiusName)
 
     /// RTLD_DEFAULT(= -2): 이미 불러온 모든 라이브러리(CoreGraphics 포함)에서 찾는다.
     private static func symbol<Function>(_ name: String) -> Function? {

@@ -27,16 +27,29 @@ public struct CoreBrightnessStatus: Sendable, Equatable {
     }
 }
 
+/// `status-info`에서 읽는 키의 경로(내장 디스플레이 항목 아래). 진단(`PrivateAPIDiagnostics`)도 이 경로로 이름을 만든다.
+enum StatusInfoKey {
+    static let displayBrightnessCap = ["Display", "DisplayBrightnessCap"]
+    static let headroom = ["Display", "EDRState", "Headroom"]
+    static let requestedHeadroom = ["Display", "EDRState", "RequestedHeadroom"]
+    static let autoBrightnessEnabled = ["AutoBrightness", "CBAutoBrightnessEnabled"]
+
+    /// 점으로 이은 이름. 예: `Display.EDRState.Headroom`
+    static func name(_ path: [String]) -> String {
+        path.joined(separator: ".")
+    }
+}
+
 /// `corebrightnessdiag status-info` 출력(plist) 해석. 실행과 떼어 두어 테스트한다. Tools/probe와 같은 방식이다.
 public enum StatusInfo {
     /// 출력 전체가 plist가 아니거나 내장 디스플레이 항목이 없으면 던진다. 항목 안의 키가 없으면 그 값만 nil이다.
     public static func status(from output: Data) throws(DisplayBrightnessCapError) -> CoreBrightnessStatus {
         let display = try builtInDisplay(from: output)
         return CoreBrightnessStatus(
-            displayBrightnessCap: number(display, ["Display", "DisplayBrightnessCap"])?.doubleValue,
-            headroom: number(display, ["Display", "EDRState", "Headroom"])?.doubleValue,
-            requestedHeadroom: number(display, ["Display", "EDRState", "RequestedHeadroom"])?.doubleValue,
-            autoBrightnessEnabled: number(display, ["AutoBrightness", "CBAutoBrightnessEnabled"])?.boolValue
+            displayBrightnessCap: number(display, StatusInfoKey.displayBrightnessCap)?.doubleValue,
+            headroom: number(display, StatusInfoKey.headroom)?.doubleValue,
+            requestedHeadroom: number(display, StatusInfoKey.requestedHeadroom)?.doubleValue,
+            autoBrightnessEnabled: number(display, StatusInfoKey.autoBrightnessEnabled)?.boolValue
         )
     }
 

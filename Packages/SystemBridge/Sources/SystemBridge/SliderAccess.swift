@@ -84,12 +84,13 @@ enum SmoothStep: Equatable {
 /// 그래서 `target − get()`을 넘긴다. `get()`은 `…Smooth`를 부른 즉시 새 목표를 돌려준다.
 @MainActor
 public final class DisplayServicesSlider: SliderAccess {
-    private typealias GetBrightness = @convention(c) (CGDirectDisplayID, UnsafeMutablePointer<Float>) -> Int32
+    typealias GetBrightness = @convention(c) (CGDirectDisplayID, UnsafeMutablePointer<Float>) -> Int32
     private typealias SetBrightness = @convention(c) (CGDirectDisplayID, Float) -> Int32
     private typealias SetBrightnessSmooth = @convention(c) (CGDirectDisplayID, Float) -> Int32
-    private typealias CanChangeBrightness = @convention(c) (CGDirectDisplayID) -> Bool
+    typealias CanChangeBrightness = @convention(c) (CGDirectDisplayID) -> Bool
 
-    private static let frameworkPath = "/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices"
+    /// 진단(`PrivateAPIDiagnostics`)도 이 경로와 아래 이름·함수 형식을 쓴다. 한 곳에서만 적는다.
+    static let frameworkPath = "/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices"
     public static let getSymbol = "DisplayServicesGetBrightness"
     public static let setSymbol = "DisplayServicesSetBrightness"
     public static let smoothSymbol = "DisplayServicesSetBrightnessSmooth"
