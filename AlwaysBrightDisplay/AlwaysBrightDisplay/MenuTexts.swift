@@ -141,6 +141,7 @@ enum MenuTexts {
         case .boost: "부스트"
         case .smoothnessHDRAuto: "부드러움·HDR·자동 밝기"
         case .osdLook: "OSD 모양"
+        case .presetSwitch: "프리셋 전환"
         }
     }
 
