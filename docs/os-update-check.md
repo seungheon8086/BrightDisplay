@@ -14,7 +14,7 @@ macOS 업데이트 전후에 앱이 OS에 기대는 것이 그대로인지 확�
 | A4 | 레벨 = SDR 목표 × headroom (macOS 관계식) | 200%가 1000nit가 아님(밝기가 틀림) | `research/d-engine-lab.md` §7.2 | S2 |
 | A5 | reset 흔들기 뒤 macOS가 자기 값을 다시 쓴다(`BLNitsCap` ≈ max(레벨, N100)) | 끈 뒤 원래 밝기로 안 돌아옴(P5) | `research/d-engine-lab.md` §7.2 | S2 |
 | A6 | 엔진이 macOS 100% 값을 써 두면 macOS는 그 값을 덮지 않고, 다음 슬라이더 변화도 흔들기 뒤와 똑같이 시작한다(`release()`의 전제) | 보통 끄기 뒤 밝기가 틀리거나 다음 키에서 튐 | `research/d-engine-lab.md` §10 | S3 |
-| A7 | macOS 밝기 램프: 8ms 간격, 약 256–264ms, ease-out. `Smooth`의 인자는 변화량 | 앱 램프가 macOS와 어긋나 보임(체감) | `research/brightness-ramp.md`, `research/private-apis.md` | S4 |
+| A7 | macOS 밝기 램프: 8ms 간격, 약 236–268ms, ease-out. `Smooth`의 인자는 변화량. 비교 기준은 기준 기록(§4 아래) | 앱 램프가 macOS와 어긋나 보임(체감) | `research/brightness-ramp.md`, `research/private-apis.md` | S4 |
 | A8 | `NSPanel` 비공개 메서드 4+1개(인코딩 `B16@0:8`, `@16@0:8`), `CGSMainConnectionID`·`CGSSetWindowBackgroundBlurRadius`가 있다 | OSD 유리 모습이 뿌옇거나 모서리가 네모(기능은 됨) | `research/private-apis.md` | S1, S5 |
 
 ## 2. 언제
@@ -34,6 +34,19 @@ macOS 업데이트 전후에 앱이 OS에 기대는 것이 그대로인지 확�
 | 패치 | 27.3.1, 보안 응답 | 필수만: S1, S2, S3, S5 필수 1–5. 필수가 하나라도 실패·경고면 S4, S5 선택, S6까지 |
 
 빌드 번호만 바뀌는 재배포는 패치로 본다.
+
+### 자동 실행 (`Tools/os-check/run.sh`)
+아래 S1–S6은 스크립트 하나로 순서대로 돌릴 수 있다. 스크립트는 빌드, 도구 실행, 엔진 명령 입력, 기록 모으기를 하고, 눈으로 볼 곳(S1 진단 저장, S2 밝기, S5, S6)에서는 멈추고 묻는다. 판정은 하지 않는다. 끝나면 기록 폴더를 보고 §4 표를 채운다.
+
+```sh
+Tools/os-check/run.sh            # 전체 S1–S6 (기준 기록, 메이저·마이너)
+Tools/os-check/run.sh --patch    # 패치: S1, S2, S3, S5 필수. 끝에 나머지(S4, S5 선택, S6)를 더 돌릴지 묻는다
+Tools/os-check/run.sh --dry-run  # 할 일만 보여 준다(화면 안 바뀜, 아무것도 쓰지 않음)
+```
+
+- 스크립트의 기록은 `<기록 폴더>/run-<HHmmss>/`에 모인다: `meta.txt`(환경), `steps.csv`(단계별 시각·종료 코드), `checks.csv`(눈 확인 답), 각 도구 기록. 앱 진단 파일과 probe 램프 기록은 원래 자리에 쓰이고, 스크립트가 그 경로를 `run-<HHmmss>/`에 적어 둔다.
+- S5 필수 4("종료")는 앱을 끄므로 스크립트에서는 S5의 마지막에 묻는다.
+- 아래 단계별 설명은 손으로 돌릴 때도 그대로 쓴다.
 
 ### 준비 (모든 단계 공통)
 - 전원 연결, 자동 밝기·True Tone·Night Shift 끔, 슬라이더 16/16
@@ -56,7 +69,7 @@ swift run direct-engine-lab --native-max 500 --out <기록 폴더>/engine; echo 
 
 통과 (events.csv와 터미널):
 - probe가 `available`, 기종 `supported`
-- 각 `nits n` 뒤 레벨 = n × headroom(1nit 안), cap = min(n × headroom, `DisplayBrightnessCap`) (A4)
+- 각 `nits n` 뒤 레벨 = n × headroom(1nit 안) (A4). cap은 목표와 상관없이 첫 apply에 min(1000 × headroom, `DisplayBrightnessCap`)을 한 번 쓰고 그대로다(headroom 1.2면 1200)
 - `off`·`quit` 뒤 약 1초에 레벨·cap이 시작 값(1nit 안), `resetUnverified` 없음 (A5)
 - `nits 1200`이 `targetOutOfRange(1200.0)`로 거부 (P6)
 - `DisplayBrightnessCap`이 27.2.1의 1600에서 바뀌면 경고. 경고면 Mac이 식은 상태(전원 연결, 10분 쉼)에서 `Tools/probe`의 `swift run probe snapshot`으로 한 번 더 읽어 같이 적는다(열 제한으로 잠깐 낮아진 것인지 가르기 위해). 1200 미만이면 200%에서 `osCapLimited`가 나고 1000nit에 못 닿는다고 메모한다
@@ -73,18 +86,19 @@ swift run direct-lab release-check --out <기록 폴더>/release-check; echo "�
 
 ### S4. 램프 (선택, 10분)
 - `Tools/probe`에서 `swift run probe ramp-smooth`(앱 끔): `Smooth` 변화량 동작과 곡선 (A7)
-- `swift run probe ramp-suite --app <앱 경로>`: 앱 키 램프가 macOS와 같은지(손쉬운 사용 권한)
-- 경고: 램프 길이가 기준(256–264ms)에서 ±16ms 넘게, 또는 25·50·75·90% 도달 시각이 기준 기록과 16ms 넘게 다름 → "곡선 다시 재기" Issue
+- `swift run probe ramp-suite --app <앱 경로>`: macOS 키 램프와 앱 키 램프(손쉬운 사용 권한). `--app`이 없으면 앱 기록(나·다·라)을 건너뛴다. 앱 경로는 `xcodebuild -project AlwaysBrightDisplay/AlwaysBrightDisplay.xcodeproj -scheme AlwaysBrightDisplay -showBuildSettings | grep -m1 BUILT_PRODUCTS_DIR`이 보여 주는 폴더 안의 `AlwaysBrightDisplay.app`
+- 비교 기준: 기준 기록 `docs/measurements/os-check-26B131-20261201/`의 같은 기록(같은 구간끼리). 27.2.1의 문서 값(256–264ms)이나 그 전 기록과 비교하지 않는다. 같은 빌드에서도 날짜·도구 버전에 따라 도달 시각이 최대 20ms 달랐다
+- 경고: 같은 구간의 길이 또는 25·50·75·90% 도달 시각이 기준 기록과 24ms 넘게 다름 → "곡선 다시 재기" Issue
 
 ### S5. 앱 화면 확인 (필수 5개 + 선택)
-최신 main으로 빌드한 앱을 켠다. 메뉴의 엔진 상태가 "사용 가능"이고, 진단 경고 줄(빨강)이 없는지 먼저 본다.
+최신 main으로 빌드한 앱을 켠다. 메뉴의 엔진 상태가 "사용 가능"이고, 진단 경고 줄(빨강)이 없는지 먼저 본다. 아래 "부스트"는 밝기 키로 최대(16/16)를 넘겨 올린 상태다.
 
-필수
-1. 밝기 키 위로 16/16 → 100% 위로 몇 칸 → 밝아지고 OSD가 뜬다
-2. 밝기 키 아래로 100% 경계를 지나 내려온다 → 튀거나 깜빡이지 않고 내려온다(`release()`)
-3. 부스트 중 긴급 해제 단축키(기본 ⌃⌥⌘B, 설정에서 바꿨으면 그 키) → 원래 밝기
-4. 부스트 중 앱 종료 → 원래 밝기 (P5)
-5. 부스트 중 HDR 영상 재생 → 물러남, 끝나면 다시 올라감
+필수 (하는 일 → 통과)
+1. 밝기 올림 키(F2)로 최대까지 올리고 몇 번 더 누른다 → 평소 최대보다 더 밝아지고 앱 OSD가 뜬다
+2. 부스트 상태에서 밝기 내림 키(F1)로 100% 아래까지 내린다 → 번쩍이거나 튀지 않고 부드럽게 내려온다(`release()`)
+3. 다시 부스트한 뒤 긴급 해제 단축키(기본 ⌃⌥⌘B, 설정에서 바꿨으면 그 키) → 바로 평소 최대 밝기로 돌아온다
+4. 다시 부스트한 뒤 메뉴에서 "종료" → 평소 밝기로 돌아온다 (P5)
+5. 다시 부스트한 뒤 HDR 영상(예: YouTube HDR)을 재생 → 잠깐 어두워지고(물러남) 메뉴에 HDR 표시, 영상을 끄면 다시 밝아진다
 
 선택
 6. OSD 모습: 유리 투명, 둥근 모서리 바깥에 네모 없음, 뒤 흐림 (A8)
@@ -93,7 +107,7 @@ swift run direct-lab release-check --out <기록 폴더>/release-check; echo "�
 9. 앱 시작 밝기, 로그인 시 실행
 
 ### S6. B 엔진 (선택, D 실패 때 필수)
-D가 막혔을 때 대체 엔진이 살아 있는지 본다. `Packages/BoostEngines`에서 `swift run overlay-lab`, `research/b-engine-prototype.md`의 순서. 통과: 오버레이로 흰 화면이 밝아지고 끄면 돌아온다.
+D가 막혔을 때 대체 엔진이 살아 있는지 본다. `Packages/BoostEngines`에서 `swift run overlay-lab --area left`(터미널은 화면 오른쪽 절반에. `research/b-engine-prototype.md` §1 안전 규칙), 명령은 같은 문서 순서. 시제품은 곱하기 오버레이가 덮은 영역을 흰 면으로 만드는 알려진 문제가 있다(같은 문서 §2). 통과: 기준 기록과 같은 동작(`nits`마다 밝기가 오르고 `off`·`quit`에 돌아옴). 흰 면 자체는 실패가 아니다.
 
 ## 4. 판정 표 (`docs/measurements/os-check-<빌드>-<yyyyMMdd>/README.md`에 채움)
 
@@ -106,7 +120,7 @@ D가 막혔을 때 대체 엔진이 살아 있는지 본다. `Packages/BoostEngi
 | S2 | 1200 거부 | | |
 | S2 | `DisplayBrightnessCap` | | 값: |
 | S3 | release-check 결론 | | 폴더: |
-| S4 | 램프 (선택) | | 길이: |
+| S4 | 램프 (선택) | | 기준 기록과 최대 차이: |
 | S5 | 필수 1–5 | | |
 | S5 | 선택 6–9 | | |
 | S6 | B (선택) | | |
@@ -114,6 +128,8 @@ D가 막혔을 때 대체 엔진이 살아 있는지 본다. `Packages/BoostEngi
 전체 결론: **통과**(실패 없음) · **경고 있음**(앱 그대로 쓰고 Issue) · **실패**(§5)
 
 통과하면 `research/private-apis.md`의 각 "확인한 macOS" 줄에 새 빌드를 더한다. S1에서 이름만 본 것은 "이름 확인", S2·S3에서 호출까지 본 것은 "호출 확인"으로 나눠 적는다.
+
+기준 기록: `docs/measurements/os-check-26B131-20261201/README.md` (27.2.1, 2026-12-01). S4·S6은 이 기록과 비교한다.
 
 ## 5. 실패했을 때
 

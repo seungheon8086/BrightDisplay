@@ -23,6 +23,7 @@ Bright/
 ├── Tools/                        앱에 들어가지 않는 조사·측정 도구
 │   ├── probe/                    비공개 API와 시스템 상태 조사 CLI
 │   ├── meter-ios/                iPhone 카메라 밝기 측정 앱 (BrightMeter 앱 + MeterCore 패키지)
+│   ├── os-check/                 macOS 업데이트 점검 자동 실행 (`run.sh`, NFR-5)
 │   └── osd-lab/                  macOS 밝기 OSD 재현·비교 도구 (독립 Swift 패키지)
 └── docs/
     ├── plan.md                   기획서
