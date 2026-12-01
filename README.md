@@ -27,6 +27,7 @@ Bright/
 └── docs/
     ├── plan.md                   기획서
     ├── requirements.md           요구사항 (FR, NFR)
+    ├── os-update-check.md        macOS 업데이트 점검 절차 (NFR-5)
     ├── research/                 조사 기록
     └── measurements/             측정 결과. 시험 하나가 폴더 하나 (`<엔진>-<시험>-<날짜>/`, 안에 README.md)
 ```
@@ -37,6 +38,7 @@ Bright/
 
 - 요구사항: `docs/requirements.md`
 - 쓰고 있는 비공개 API 목록: `docs/research/private-apis.md`
+- macOS 업데이트 뒤 점검: `docs/os-update-check.md`
 - 측정 결과와 그 해석: `docs/measurements/<시험 폴더>/README.md`
 
 패키지끼리 어느 쪽으로 의존해도 되는지는 [CLAUDE.md](CLAUDE.md)의 "구조 규칙"에 있다.

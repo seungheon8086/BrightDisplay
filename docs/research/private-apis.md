@@ -5,6 +5,7 @@
 - 비공개 심볼은 SystemBridge, BoostEngines, Tools/probe, Tools/osd-lab 안에서만 쓴다 (P3). `Tools/osd-lab`은 시험 도구이고 앱과 떨어져 있다. 본 구현은 SystemBridge에 둔다.
 - AppKit 비공개 메서드를 덮어쓰는 것도 비공개 API 사용으로 보고 같은 기록 규칙을 따른다.
 - 설정 > 진단(`PrivateAPIDiagnostics`)이 이 문서의 비공개 심볼·메서드와 앱이 읽는 키를 확인한다. 이름을 더하면 진단 항목도 더한다.
+- 메뉴 경고("macOS가 바뀌어 부스트에 필요한 기능이 없습니다")는 부스트 항목의 이름이 없거나 다를 때(또는 DisplayServices 프레임워크가 없을 때)만 뜬다. 확인을 못 한 경우(실패)는 탭에만 보인다. 판정은 `DiagnosticsReport.suggestsOSChange`.
 - 원본 출력, Apple 바이너리·덤프, 공장 보정값의 실제 숫자는 저장소에 올리지 않는다. 이 문서에는 이름과 확인한 버전만 적는다.
 
 확인 환경: macOS 27.2.1 (26B131), MacBookPro18,1 (M1 Pro 16"), 2026-11-18
