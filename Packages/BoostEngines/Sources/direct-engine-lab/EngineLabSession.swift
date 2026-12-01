@@ -152,14 +152,16 @@ final class EngineLabSession {
         }
         let support = engine.modelSupport.map { $0 == .supported ? "supported" : "experimental" } ?? "?"
         let follows = engine.configuration.followsSystemAutoBrightness
+        let checksHeadroom = engine.configuration.checksHeadroomAgreement
         isStarted = true
         record(.start, detail: "pid=\(pid) probe=available support=\(support) native_max=\(EngineLabRow.number(nativeMax)) "
-            + "follow_auto_brightness=\(follows ? 1 : 0) out=\(outputPath) hdr_policy=\(hdrPolicy.rawValue)")
+            + "follow_auto_brightness=\(follows ? 1 : 0) out=\(outputPath) headroom_check=\(checksHeadroom ? 1 : 0) hdr_policy=\(hdrPolicy.rawValue)")
         say("""
             direct-engine-lab 시작 (pid \(pid))
             기록: \(outputPath)
             probe: available, 기종 지원 \(support)\(support == "experimental" ? " (시험하지 않은 기종)" : "")
             설정: N100 \(EngineLabRow.number(nativeMax))nit, 자동 밝기 따름 \(follows ? "켬" : "끔")
+            headroom 일치 확인: \(checksHeadroom ? "켬" : "끔(시험용, NSScreen 값만 씀)")
             HDR 정책: \(hdrPolicy.startupText)
             명령: nits <n> | off | status | note <글> | extend(빈 줄) | quit
             안전: 마지막 명령 뒤 \(Self.autoExit.components.seconds)초에 자동 종료, ⌃⌥⌘B, Ctrl+C
@@ -427,6 +429,8 @@ final class EngineLabSession {
         } else {
             text += " | 직접 읽음(CoreBrightness 없음)"
         }
+        // 기본(켬)일 때는 줄 모양이 그대로이고, 시험용으로 끈 때만 보인다.
+        if !engine.configuration.checksHeadroomAgreement { text += " | headroom 확인 끔" }
         text += " | HDR 정책 \(hdrPolicy.rawValue)"
         return text
     }

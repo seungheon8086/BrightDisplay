@@ -2,7 +2,7 @@ import LabSupport
 
 /// direct-engine-lab 시작 인자 (#46)
 ///
-///     direct-engine-lab --native-max <nit> [--follow-auto-brightness] [--hdr-policy <back-off|stay>] [--out <폴더>]
+///     direct-engine-lab --native-max <nit> [--follow-auto-brightness] [--hdr-policy <back-off|stay>] [--skip-headroom-check] [--out <폴더>]
 enum EngineLabInvocation: Equatable {
     case run(EngineLabOptions)
     case help
@@ -13,6 +13,8 @@ struct EngineLabOptions: Equatable {
     var nativeMaxNits: Double
     /// `DirectEngineConfiguration.followsSystemAutoBrightness`
     var followsAutoBrightness = false
+    /// `--skip-headroom-check`를 주면 false. `DirectEngineConfiguration.checksHeadroomAgreement`. 시험용(#102 SDR 프리셋)이다.
+    var checksHeadroomAgreement = true
     /// `--hdr-policy`. 기본은 지금 앱 동작(back-off)이다. stay는 #102 시험용이다.
     var hdrPolicy: HDRPolicyChoice = .backOff
     /// nil이면 ~/bright-data/direct-engine-lab/<YYYYMMDD-HHMMSS>/
@@ -22,9 +24,10 @@ struct EngineLabOptions: Equatable {
 extension EngineLabInvocation {
     static let usage = """
         사용법:
-          swift run direct-engine-lab --native-max <nit> [--follow-auto-brightness] [--hdr-policy <back-off|stay>] [--out <폴더>]
+          swift run direct-engine-lab --native-max <nit> [--follow-auto-brightness] [--hdr-policy <back-off|stay>] [--skip-headroom-check] [--out <폴더>]
         --native-max: N100(슬라이더 맨 위의 SDR 흰색 nit). 필수. 범위 검사는 엔진 probe()가 한다
         --follow-auto-brightness: macOS 자동 밝기가 켜져 있어도 부스트한다(기본: 끔)
+        --skip-headroom-check: NSScreen·CoreBrightness headroom 일치 확인(D2)을 끄고 NSScreen 값만 쓴다(#102 SDR 프리셋 시험용, 앱은 쓰지 않음)
         --hdr-policy: back-off(기본, HDR이 보이면 물러남) 또는 stay(HDR이 보여도 물러나지 않음, #102 시험용이고 앱 동작과 다름)
         --out 기본값: ~/bright-data/direct-engine-lab/<YYYYMMDD-HHMMSS>/
         """
@@ -40,18 +43,19 @@ extension EngineLabInvocation {
         var follows = false
         var outputFolder: String?
         var hdrPolicy = HDRPolicyChoice.backOff
+        var checksHeadroom = true
         var seen: Set<String> = []
         var index = 0
         while index < arguments.count {
             let name = arguments[index]
-            guard ["--native-max", "--follow-auto-brightness", "--hdr-policy", "--out"].contains(name) else {
+            guard ["--native-max", "--follow-auto-brightness", "--skip-headroom-check", "--hdr-policy", "--out"].contains(name) else {
                 return .failure(UsageError(description: "모르는 인자: \(name)"))
             }
             guard seen.insert(name).inserted else {
                 return .failure(UsageError(description: "같은 인자를 두 번 줬다: \(name)"))
             }
-            if name == "--follow-auto-brightness" {
-                follows = true
+            if name == "--follow-auto-brightness" || name == "--skip-headroom-check" {
+                if name == "--skip-headroom-check" { checksHeadroom = false } else { follows = true }
                 index += 1
                 continue
             }
@@ -76,6 +80,9 @@ extension EngineLabInvocation {
             index += 2
         }
         guard let nativeMax else { return .failure(UsageError(description: "--native-max <nit>가 필요하다")) }
-        return .success(.run(EngineLabOptions(nativeMaxNits: nativeMax, followsAutoBrightness: follows, hdrPolicy: hdrPolicy, outputFolder: outputFolder)))
+        return .success(.run(EngineLabOptions(
+            nativeMaxNits: nativeMax, followsAutoBrightness: follows, checksHeadroomAgreement: checksHeadroom, hdrPolicy: hdrPolicy,
+            outputFolder: outputFolder
+        )))
     }
 }

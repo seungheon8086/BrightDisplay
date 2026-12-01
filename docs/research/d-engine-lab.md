@@ -187,16 +187,18 @@ cd Packages/BoostEngines
 swift run direct-engine-lab --native-max 500
 swift run direct-engine-lab --native-max 500 --out ~/bright-data/direct-engine-lab/M1; echo "종료 코드 $?"
 swift run direct-engine-lab --native-max 500 --hdr-policy stay   # #102 시험: HDR이 보여도 물러나지 않음
+swift run direct-engine-lab --native-max 500 --hdr-policy stay --skip-headroom-check   # #102 SDR 프리셋 시험: headroom 일치 확인도 끔
 ```
 
 | 인자 | 값 | 기본값 | 뜻 |
 |---|---|---|---|
 | `--native-max` | nit | (필수) | `DirectEngineConfiguration.nativeMaxNits`(N100). 범위 검사(0 < N100 < 1000)는 엔진 `probe()`가 한다 |
 | `--follow-auto-brightness` | 없음(플래그) | 끔 | `followsSystemAutoBrightness = true` |
+| `--skip-headroom-check` | 없음(플래그) | 주지 않음(= 일치 확인함) | `checksHeadroomAgreement = false`. **#102 SDR 프리셋 시험용이고 앱은 쓰지 않는다.** 켜면 NSScreen·CoreBrightness headroom 일치 확인(D2) 없이 NSScreen 값만 쓴다(불일치를 세지 않고 `headroomMismatch`로 끄지 않는다). NSScreen 값이 틀려도 막을 장치가 레벨 절대 상한 1200뿐이다. `--hdr-policy`·`--follow-auto-brightness`와 따로 쓴다 |
 | `--hdr-policy` | `back-off` 또는 `stay`(소문자 그대로) | `back-off` | HDR 대응. `back-off`는 앱과 같다(HDR이 보이면 물러나고 3초 안 보이면 다시 올림). `stay`는 HDR이 보여도 물러나지 않는다. **`stay`는 #102 시험용이고 앱 동작과 다르다.** `--follow-auto-brightness`와 따로 쓴다. 고른 값은 `start` 줄 `detail` 끝에 `hdr_policy=…`로 남는다 |
 | `--out` | 폴더 | `~/bright-data/direct-engine-lab/<YYYYMMDD-HHMMSS>/` | `events.csv`를 쓸 폴더. 이미 있으면 덮어쓰지 않고 종료 |
 
-모르는 인자, 틀린 값(`--hdr-policy`는 `back-off`·`stay` 밖의 값이나 대문자 포함), 값 빠짐, 같은 인자 두 번, `--native-max` 없음은 거부한다(코드 64).
+모르는 인자, 틀린 값(`--hdr-policy`는 `back-off`·`stay` 밖의 값이나 대문자 포함, `--skip-headroom-check`에 값을 붙인 것), 값 빠짐, 같은 인자 두 번, `--native-max` 없음은 거부한다(코드 64).
 
 시작: `events.csv` 만들기 → ⌃⌥⌘B·신호 등록 → `probe()`(읽기만, `DisplayBrightnessCap` 읽기에 약 1초). available이 아니면 이유(케이스 이름과 한국어 문장)를 보여 주고 `error` 한 줄을 쓴 뒤 아무것도 쓰지 않고 종료한다(코드 1). available이면 기종 지원 수준(`supported`/`experimental`)을 보여 주고 명령을 받는다.
 
@@ -207,7 +209,7 @@ swift run direct-engine-lab --native-max 500 --hdr-policy stay   # #102 시험: 
 |---|---|---|
 | `nits <n>` | `apply(targetNits: n)`. N100 ≤ n ≤ 1000만 받고, N100은 끔이다. 거부되면 오류 케이스 이름(예: `targetOutOfRange(1200.0)`, `unavailable.sliderNotAtTop`)과 한국어 문장을 보여 준다 | `command` 또는 `reject` |
 | `off` | `reset()`. 쓴 적이 있으면 약 1초 흔든다 | `command` |
-| `status` | 엔진 상태(켜짐·목표, HDR로 물러남, 흔드는 중)와 마지막 스냅숏 값을 한 줄로. 끝에 ` \| HDR 정책 back-off`/`stay` | `command` |
+| `status` | 엔진 상태(켜짐·목표, HDR로 물러남, 흔드는 중)와 마지막 스냅숏 값을 한 줄로. 끝에 ` \| HDR 정책 back-off`/`stay`(`--skip-headroom-check`를 줬으면 그 앞에 ` \| headroom 확인 끔`) | `command` |
 | `note <글>` | 기록에 메모 | `note` |
 | `extend`, 빈 줄 | 자동 종료 시계를 처음부터 | `command` |
 | `quit` | reset 후 종료 | `quit` |
@@ -232,7 +234,7 @@ direct-lab(§2)과 같은 표다: 0 `quit`·EOF·도움말, 1 시작 실패(기�
 | `slider` | 슬라이더 위치(0–1) |
 | `hdr_visible` | 스냅숏의 HDR 판단(`HeadroomThresholdDetector`) |
 | `auto_brightness` | macOS 자동 밝기 |
-| `detail` | 자유 글. `start`는 `pid=… probe=… support=… native_max=… follow_auto_brightness=… out=… hdr_policy=back-off\|stay`(`hdr_policy`는 항상 끝). 엔진 사건은 연관값(예: `capNits=1200.0`, `sliderBelowTop`, `level=600.0 cap=600.0`), `sample`은 `source=engine`/`source=direct`, 종료 사건은 이유와 흔들기 기다림 결과 |
+| `detail` | 자유 글. `start`는 `pid=… probe=… support=… native_max=… follow_auto_brightness=… out=… headroom_check=1\|0 hdr_policy=back-off\|stay`(`hdr_policy`는 항상 끝, `headroom_check=0`이 `--skip-headroom-check`). 엔진 사건은 연관값(예: `capNits=1200.0`, `sliderBelowTop`, `level=600.0 cap=600.0`), `sample`은 `source=engine`/`source=direct`, 종료 사건은 이유와 흔들기 기다림 결과 |
 
 - 엔진이 켜져 있으면(스냅숏 소스가 돌면) 엔진이 받는 스냅숏을 그대로 쓴다. 도구용 `DirectSystem`(`RecordingDirectSystem`)이 엔진의 스냅숏 소스를 감싸 같은 스냅숏을 도구에 먼저, 그다음 엔진에 넘긴다. 주기 읽기를 하나 더 돌리지 않는다. 0.25초 스냅숏 중 1초에 하나를 `sample`로 쓰고, 다른 사건 줄에는 마지막 스냅숏 값을 쓴다. CoreBrightness 값은 1초마다 읽은 값이라 최대 약 1초 늦다.
 - 꺼져 있으면 도구가 1초마다 레벨·cap·슬라이더·NSScreen headroom만 직접 읽는다(CoreBrightness는 읽지 않는다). 나머지 열은 빈 칸이다. 흔드는 동안의 값도 이렇게 남는다.

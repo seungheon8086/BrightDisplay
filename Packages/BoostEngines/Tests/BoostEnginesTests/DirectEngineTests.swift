@@ -15,9 +15,11 @@ final class DirectHarness {
     var autoBrightness: Bool? = false
     var hdrVisible: Bool? = false
 
-    init(nativeMax: Double = 500, follows: Bool = false) {
+    init(nativeMax: Double = 500, follows: Bool = false, checksHeadroom: Bool = true) {
         engine = DirectEngine(
-            configuration: DirectEngineConfiguration(nativeMaxNits: nativeMax, followsSystemAutoBrightness: follows),
+            configuration: DirectEngineConfiguration(
+                nativeMaxNits: nativeMax, followsSystemAutoBrightness: follows, checksHeadroomAgreement: checksHeadroom
+            ),
             system: system
         )
         engine.onEvent = { [unowned self] in events.append($0) }
@@ -242,6 +244,39 @@ struct DirectWriteTests {
         h.push()
         #expect(h.events == [.turnedOff(.headroomMismatch)])
         #expect(!h.system.source.isRunning)
+    }
+
+    @Test("설정의 기본값은 일치 확인을 켠다(앱 동작)")
+    func headroomCheckDefaultsOn() {
+        #expect(DirectEngineConfiguration(nativeMaxNits: 500).checksHeadroomAgreement)
+    }
+
+    @Test("확인을 끄면(시험용) NSScreen 1.0·CoreBrightness 1.2여도 꺼지지 않고 레벨 = 목표 × 1.0을 쓴다 (#102)")
+    func headroomCheckOff() async throws {
+        let h = DirectHarness(checksHeadroom: false)
+        h.headroom = 1.0
+        h.cbdHeadroom = 1.2
+        try await h.boost(1000)
+        #expect(h.framebuffer.level == 1000)
+        #expect(h.events.isEmpty)
+        for _ in 0..<8 {  // 서로 다른 스냅숏 5번 넘게
+            h.system.advance(.milliseconds(250))
+            h.push()
+        }
+        #expect(h.events.isEmpty)
+        #expect(h.system.source.isRunning)
+        #expect(h.framebuffer.level == 1000)
+    }
+
+    @Test("확인을 꺼도 레벨 절대 상한 1200은 그대로다: NSScreen 3.2 × 목표 1000 → 1200")
+    func headroomCheckOffKeepsLevelLimit() async throws {
+        let h = DirectHarness(checksHeadroom: false)
+        h.headroom = 3.2
+        h.cbdHeadroom = 1.2
+        try await h.boost(1000)
+        #expect(h.framebuffer.level == 1200)
+        #expect(h.framebuffer.writes.allSatisfy { $0.nits <= DirectEngine.levelLimitNits })
+        #expect(h.events.isEmpty)
     }
 
     @Test("CoreBrightness headroom이 없으면 NSScreen 값만 쓴다")
