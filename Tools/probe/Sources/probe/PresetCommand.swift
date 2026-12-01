@@ -51,7 +51,10 @@ enum PresetCommand {
             Output.errorLine("probe: preset list: 내장 디스플레이를 찾을 수 없음")
             return 1
         }
-        guard let reader = CoreDisplayPresets.Reader(loaded, display: display) else { return 1 }
+        guard let reader = CoreDisplayPresets.Reader(loaded, display: display) else {
+            Output.errorLine("probe: preset list: 읽기 준비에 실패해 읽지 않음 (함수는 찾았는데 읽기 객체를 만들 수 없음)")
+            return 1
+        }
 
         let slots: [CoreDisplayPresets.SlotRead]
         switch reader.readSlots() {
@@ -76,13 +79,14 @@ enum PresetCommand {
             switch read.slot {
             case .invalid:
                 invalidCount += 1
+                continue  // 빈 칸은 개수만 센다. 키도 보여 주지 않는다.
             case .valid(let info):
                 Output.line(slotLine(info, active: active, factory: factory))
             case .unreadable(let index, let reason):
                 Output.line("  [\(index)] 읽지 못함: \(reason)\(marks(index, active: active, factory: factory))")
             }
             // 형 검사에서 걸린 칸도 어떤 키가 있는지 봐야 하므로 사전이 있으면 보여 준다.
-            if showKeys, read.slot != .invalid(index: read.slot.index), let dictionary = read.dictionary {
+            if showKeys, let dictionary = read.dictionary {
                 for key in PresetKeyDump.lines(of: dictionary) {
                     Output.line("      \(key.key)  (\(key.typeName))  \(key.valueText)")
                 }
@@ -121,7 +125,10 @@ enum PresetCommand {
         }
         guard let target = RampTarget.find(command: "preset set") else { return 1 }
         guard let reader = CoreDisplayPresets.Reader(loaded, display: target.display),
-              let setter = CoreDisplayPresets.Setter(loaded, display: target.display) else { return 1 }
+              let setter = CoreDisplayPresets.Setter(loaded, display: target.display) else {
+            Output.errorLine("probe: preset set: 바꾸지 않음 — 읽기·바꾸기 준비에 실패함 (함수는 찾았는데 객체를 만들 수 없음)")
+            return 1
+        }
 
         // 1. 목록에서 ID가 정확히 하나에 맞는지
         let slots: [PresetSlot]
@@ -135,7 +142,7 @@ enum PresetCommand {
         switch PresetSelection.select(uniqueID: uniqueID, in: slots) {
         case .found(let info): chosen = info
         case .notFound:
-            Output.errorLine("probe: preset set: 바꾸지 않음 — 이 ID의 프리셋이 없음: \(uniqueID)  (목록: swift run probe preset list)")
+            Output.errorLine(notFoundMessage(uniqueID: uniqueID))
             return 1
         case .ambiguous(let matches):
             let numbers = matches.map { String($0.index) }.joined(separator: ", ")
@@ -210,6 +217,12 @@ enum PresetCommand {
             }
             PresetWait.run(seconds: 0.05)
         }
+    }
+
+    /// ID에 맞는 프리셋이 없을 때의 메시지. ID는 대소문자까지 정확히 같아야 하므로 형식을 알려 준다.
+    nonisolated static func notFoundMessage(uniqueID: String) -> String {
+        "probe: preset set: 바꾸지 않음 — 이 ID의 프리셋이 없음: \(uniqueID)\n"
+            + "  ID는 `swift run probe preset list`에 나온 글자를 그대로 넣어야 한다 (데이터 ID는 소문자 16진수 32글자, 대소문자를 바꿔 맞추지 않음)"
     }
 
     /// 되돌리는 명령 한 줄. ID에 셸이 해석하는 글자가 있으면 작은따옴표로 감싼다.

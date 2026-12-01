@@ -76,7 +76,7 @@ struct PresetSlotTests {
     }
 
     /// 읽혀서는 안 되는 사전들. (`@Test` 인자는 Sendable이어야 해서 번호로 고른다.)
-    private static var unreadableCases: [(why: String, entries: [String: Any])] { [
+    static var unreadableCases: [(why: String, entries: [String: Any])] { [
         ("PresetValid 없음", [:]),
         ("PresetValid가 불이 아님", ["PresetValid": "yes"]),
         ("PresetValid가 0·1이 아닌 숫자", ["PresetValid": 2]),
@@ -88,7 +88,7 @@ struct PresetSlotTests {
         ("ID가 숫자", ["PresetValid": true, "PresetName": "n", "PresetUniqueID": 7]),
     ] }
 
-    @Test("빠진 키와 형이 다른 값은 읽지 못한 칸이다", arguments: Array(0..<9))
+    @Test("빠진 키와 형이 다른 값은 읽지 못한 칸이다", arguments: PresetSlotTests.unreadableCases.indices)
     func unreadable(caseIndex: Int) {
         let testCase = Self.unreadableCases[caseIndex]
         guard case .unreadable = PresetSlot.parse(index: 0, dictionary: testCase.entries as CFDictionary) else {
@@ -146,6 +146,14 @@ struct PresetTextTests {
         #expect(PresetCommand.shellQuoted("it's") == "'it'\\''s'")
         #expect(PresetCommand.shellQuoted("") == "''")
         #expect(PresetCommand.shellQuoted("$(x)") == "'$(x)'")
+    }
+
+    @Test("없는 ID 메시지: 대문자로 넣어도 맞춰 주지 않고, 목록에 나온 글자(소문자 16진수)를 넣으라고 안내한다")
+    func notFound() {
+        let message = PresetCommand.notFoundMessage(uniqueID: "B090775A2E2444DBB1EEE57BFCB0B57A")
+        #expect(message.contains("B090775A2E2444DBB1EEE57BFCB0B57A"))
+        #expect(message.contains("probe preset list"))
+        #expect(message.contains("소문자 16진수 32글자"))
     }
 
     @Test("--keys 값: 형 이름과 짧게 자른 글자")
