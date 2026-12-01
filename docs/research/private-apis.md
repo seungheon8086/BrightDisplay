@@ -114,7 +114,7 @@ smoothing brightness transition 1.000000 -> 1.500000    (1.0 + 0.5)
 
 ### CoreDisplay 디스플레이 프리셋 함수 다섯 개
 
-macOS의 "프리셋"(레퍼런스 모드)을 코드로 읽고 바꾸는 함수들이다(#102). **조사용이다.** Tools/probe 안에서만 쓰고(`CoreDisplayPresets.swift` 한 파일에서만 부른다), 앱·SystemBridge는 아직 쓰지 않는다. 그래서 설정 > 진단(`PrivateAPIDiagnostics`)에는 더하지 않았다. 앱이 쓰기로 정하면 SystemBridge로 옮기고 진단 항목도 더한다.
+macOS의 "프리셋"(레퍼런스 모드)을 코드로 읽고 바꾸는 함수들이다(#102). 조사는 Tools/probe(`CoreDisplayPresets.swift`)에서 했고, 앱이 쓰기로 정해서(#104) SystemBridge로 옮겼다(`DisplayPresets.swift`의 `CoreDisplayPresetAccess` 한 파일에서만 부른다). 설정 > 진단(`PrivateAPIDiagnostics`)에는 다섯 이름이 "프리셋 전환" 영향으로 들어 있다. 이 영향이 없으면 부스트는 되지만 프리셋 자동 전환과 XDR 토글이 안 된다. 진단은 `GetPresetCount`와 `GetActivePresetIndex`만 내장 디스플레이로 부르고(읽기), 나머지 셋은 이름만 찾는다. `SetActivePresetIndex`는 진단이 부르지 않는다.
 
 공통 항목은 다섯 함수에 모두 같다.
 
@@ -122,7 +122,7 @@ macOS의 "프리셋"(레퍼런스 모드)을 코드로 읽고 바꾸는 함수�
 |---|---|
 | 프레임워크 | `/System/Library/Frameworks/CoreDisplay.framework/CoreDisplay` (공개 프레임워크 안의 비공개 함수) |
 | 불러오는 방법 | `dlopen`(RTLD_LAZY \| RTLD_LOCAL) 다음 `dlsym`. 링크하지 않는다. 프레임워크나 심볼이 없으면 죽지 않고 이유를 출력하고 끝낸다 |
-| 쓰는 곳 | Tools/probe `preset list`(읽기), `preset set`(프리셋을 바꿈, 사용자가 직접 실행) (#102) |
+| 쓰는 곳 | Tools/probe `preset list`(읽기), `preset set`(프리셋을 바꿈, 사용자가 직접 실행) (#102). SystemBridge `CoreDisplayPresetAccess`(#104)와 설정 > 진단. 앱 쪽에서 부르는 것은 읽기 셋과 setter이고 `GetFactoryDefaultPresetIndex`는 진단만 이름을 찾는다 |
 | 확인한 macOS | 27.2.1 (26B131), MacBookPro18,1, 2026-12-01 |
 | 찾은 방법(공통) | 선언은 refmode 설계 문서([spec.md](https://github.com/totocaster/refmode/blob/main/Docs/spec.md))에 적힌 **추정**이다. 그 문서의 이름과 선언만 썼고 refmode·XDRSwitcher의 코드는 열지 않았다. 이 Mac에서 `dyld_info -exports /System/Library/Frameworks/CoreDisplay.framework/CoreDisplay`로 다섯 이름이 모두 export돼 있음을 확인했다 |
 
