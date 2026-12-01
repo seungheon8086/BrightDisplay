@@ -3,8 +3,8 @@ import Foundation
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 // PrivateAPIDiagnostics: 앱이 쓰는 비공개 이름이 이 macOS에 아직 있는지 확인한다 (NFR-5 S1, #101)
 //
-// 확인하는 것 17개(순서는 `text`와 화면이 같다): 심볼 6, `NSPanel` 메서드 5, 프레임버퍼 키 2, CoreBrightness 키 4.
-// 읽기만 한다. 화면 밝기를 바꾸지 않는다: `SetBrightness`·`SetBrightnessSmooth`·CGS 흐림 함수는 이름만 찾고 부르지 않는다.
+// 확인하는 것 22개(순서는 `text`와 화면이 같다): 심볼 11, `NSPanel` 메서드 5, 프레임버퍼 키 2, CoreBrightness 키 4.
+// 읽기만 한다. 화면 밝기와 프리셋을 바꾸지 않는다: `SetBrightness`·`SetBrightnessSmooth`·CGS 흐림 함수·`SetActivePresetIndex`는 이름만 찾고 부르지 않는다.
 // 이름은 앱 코드가 쓰는 상수를 그대로 가져온다. 그래서 앱이 쓰는 이름과 진단이 보는 이름이 어긋나지 않는다.
 // 항목마다 따로 끝까지 확인하고, 하나가 실패해도 던지지 않는다(D7).
 // ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -25,6 +25,8 @@ public enum DiagnosticImpact: String, Sendable, CaseIterable {
     case smoothnessHDRAuto
     /// 부스트는 되지만 앱 OSD 모양(Liquid Glass)이 달라진다.
     case osdLook
+    /// 부스트는 되지만 프리셋 자동 전환과 XDR 토글이 안 된다. (#104)
+    case presetSwitch
 }
 
 /// 항목 하나의 확인 결과
@@ -120,6 +122,7 @@ extension DiagnosticImpact {
         case .boost: "부스트"
         case .smoothnessHDRAuto: "부드러움·HDR·자동 밝기"
         case .osdLook: "OSD 모양"
+        case .presetSwitch: "프리셋 전환"
         }
     }
 }
@@ -159,7 +162,7 @@ extension DiagnosticResult {
 // MARK: - 실행
 
 public enum PrivateAPIDiagnostics {
-    /// 이 Mac에서 17개를 확인한다. 화면을 바꾸지 않는다. 던지지 않는다.
+    /// 이 Mac에서 22개를 확인한다. 화면을 바꾸지 않는다. 던지지 않는다.
     /// CoreBrightness 읽기(`corebrightnessdiag` 실행 시간만큼, 이 Mac에서 약 0.1초)는 다른 큐에서 하고, 기다리는 동안 메인 스레드는 막히지 않는다.
     /// `NSPanel` 메서드 확인은 메인 스레드에서 한다.
     @MainActor
@@ -204,6 +207,27 @@ public enum PrivateAPIDiagnostics {
             probes.callCanChangeBrightness() ? .ok(detail: nil) : .mismatch(expected: "true", actual: "false")
         }
         let smooth = symbolOnly(smoothName)
+
+        // CoreDisplay 프리셋 (18–22). DisplayServices와 같은 규칙: 이름을 찾고, 읽기 함수는 내장 디스플레이가 있으면 부른다.
+        let presetFrameworkLoaded = probes.coreDisplayLoaded()
+        func presetSymbolOnly(_ name: String) -> DiagnosticResult {
+            guard presetFrameworkLoaded else { return noFramework }
+            return probes.coreDisplayHasSymbol(name) ? .ok(detail: nil) : .missing
+        }
+        func presetSymbolAndCall(_ name: String, call: () -> DiagnosticResult) -> DiagnosticResult {
+            guard presetFrameworkLoaded else { return noFramework }
+            guard probes.coreDisplayHasSymbol(name) else { return .missing }
+            guard probes.hasBuiltInDisplay() else { return noDisplay }
+            return call()
+        }
+        let presetCount = presetSymbolAndCall(CoreDisplayPresetAccess.countSymbol) {
+            guard let count = probes.callGetPresetCount() else { return .failed(DiagnosticsText.callFailed) }
+            return .ok(detail: "\(count)칸")
+        }
+        let presetActive = presetSymbolAndCall(CoreDisplayPresetAccess.activeIndexSymbol) {
+            guard let index = probes.callGetActivePresetIndex() else { return .failed(DiagnosticsText.callFailed) }
+            return .ok(detail: index >= 0 ? "\(index)번" : "없음")
+        }
 
         // 프레임버퍼 (4, 5)
         let framebuffer = probes.openFramebuffer()
@@ -273,6 +297,12 @@ public enum PrivateAPIDiagnostics {
                           methodResult(LiquidGlassPanel.cornerMaskSelectorName, expected: DiagnosticsText.objectGetterEncoding)))
         items.append(item(.symbol, WindowBlur.mainConnectionName, .osdLook, globalSymbolResult(WindowBlur.mainConnectionName)))
         items.append(item(.symbol, WindowBlur.setBlurRadiusName, .osdLook, globalSymbolResult(WindowBlur.setBlurRadiusName)))
+        items.append(item(.symbol, CoreDisplayPresetAccess.countSymbol, .presetSwitch, presetCount))
+        items.append(item(.symbol, CoreDisplayPresetAccess.activeIndexSymbol, .presetSwitch, presetActive))
+        items.append(item(.symbol, CoreDisplayPresetAccess.copySymbol, .presetSwitch, presetSymbolOnly(CoreDisplayPresetAccess.copySymbol)))
+        items.append(item(.symbol, CoreDisplayPresetAccess.setSymbol, .presetSwitch, presetSymbolOnly(CoreDisplayPresetAccess.setSymbol)))
+        items.append(item(.symbol, CoreDisplayPresetAccess.factoryDefaultSymbol, .presetSwitch,
+                          presetSymbolOnly(CoreDisplayPresetAccess.factoryDefaultSymbol)))
 
         let build = probes.osBuild()
         let version = probes.osVersion()
@@ -291,6 +321,8 @@ enum DiagnosticsText {
     static let noFramework = "프레임워크 없음"
     static let noBuiltInDisplay = "내장 디스플레이 없음"
     static let noFramebuffer = "AppleCLCD2 없음"
+    /// 이름은 찾았는데 읽기 함수를 부를 수 없었다.
+    static let callFailed = "호출하지 못함"
     /// 인자 없이 BOOL을 돌려주는 메서드의 타입 인코딩. `_hasActiveAppearance` 등 넷
     static let boolGetterEncoding = "B16@0:8"
     /// 인자 없이 객체를 돌려주는 메서드의 타입 인코딩. `_cornerMask`

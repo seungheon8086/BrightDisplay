@@ -5,7 +5,7 @@ import Testing
 
 // NFR-5 S1 진단 (#101). 위쪽은 가짜 probes로 판정을, 아래쪽(실제 Mac)은 이 Mac에 이름이 정말 있는지를 본다.
 
-/// 표의 17개. 순서도 `text`와 화면이 같다.
+/// 표의 22개. 순서도 `text`와 화면이 같다.
 private let expectedItems: [(kind: DiagnosticKind, name: String, impact: DiagnosticImpact)] = [
     (.symbol, "DisplayServicesGetBrightness", .boost),
     (.symbol, "DisplayServicesSetBrightness", .boost),
@@ -24,6 +24,11 @@ private let expectedItems: [(kind: DiagnosticKind, name: String, impact: Diagnos
     (.method, "_cornerMask", .osdLook),
     (.symbol, "CGSMainConnectionID", .osdLook),
     (.symbol, "CGSSetWindowBackgroundBlurRadius", .osdLook),
+    (.symbol, "CoreDisplay_Display_GetPresetCount", .presetSwitch),
+    (.symbol, "CoreDisplay_Display_GetActivePresetIndex", .presetSwitch),
+    (.symbol, "CoreDisplay_Display_CopyPreset", .presetSwitch),
+    (.symbol, "CoreDisplay_Display_SetActivePresetIndex", .presetSwitch),
+    (.symbol, "CoreDisplay_Display_GetFactoryDefaultPresetIndex", .presetSwitch),
 ]
 
 /// 항목 번호(1부터). 지시서의 표와 같은 번호다.
@@ -46,6 +51,10 @@ private func fakeProbes(date: Date = fixedDate) -> DiagnosticsProbes {
         hasBuiltInDisplay: { true },
         callGetBrightness: { (0, 0.8125) },
         callCanChangeBrightness: { true },
+        coreDisplayLoaded: { true },
+        coreDisplayHasSymbol: { _ in true },
+        callGetPresetCount: { 51 },
+        callGetActivePresetIndex: { 1 },
         panelMethodEncoding: { $0 == "_cornerMask" ? "@16@0:8" : "B16@0:8" },
         hasGlobalSymbol: { _ in true },
         openFramebuffer: { .success(FakeFramebuffer(level: 600, cap: 1600)) },
@@ -59,11 +68,11 @@ private func fakeProbes(date: Date = fixedDate) -> DiagnosticsProbes {
 @MainActor
 struct PrivateAPIDiagnosticsFakeTests {
     // 1
-    @Test("모두 있음: 결론 allPresent, 17개 모두 ok, 순서는 표와 같다")
+    @Test("모두 있음: 결론 allPresent, 22개 모두 ok, 순서는 표와 같다")
     func allPresent() async {
         let report = await PrivateAPIDiagnostics.run(probes: fakeProbes())
         #expect(report.conclusion == .allPresent)
-        #expect(report.items.count == 17)
+        #expect(report.items.count == 22)
         #expect(report.items.allSatisfy { $0.result.isOK })
         #expect(report.items.map(\.name) == expectedItems.map(\.name))
         #expect(report.items.map(\.kind) == expectedItems.map(\.kind))
@@ -85,6 +94,9 @@ struct PrivateAPIDiagnosticsFakeTests {
         #expect(result(report, 9) == .ok(detail: "1.2"))
         #expect(result(report, 10) == .ok(detail: "끔"))
         #expect(result(report, 2) == .ok(detail: nil))
+        #expect(result(report, 18) == .ok(detail: "51칸"))
+        #expect(result(report, 19) == .ok(detail: "1번"))
+        #expect(result(report, 20) == .ok(detail: nil))
     }
 
     // 2
@@ -152,6 +164,88 @@ struct PrivateAPIDiagnosticsFakeTests {
         #expect(report.conclusion == .boostMissing)
     }
 
+    // #104: 프리셋 전환 영향
+    @Test("SetActivePresetIndex만 없음: 21번 missing, 결론 boostOKButMissing([presetSwitch])")
+    func presetSetterMissing() async {
+        var probes = fakeProbes()
+        probes.coreDisplayHasSymbol = { $0 != CoreDisplayPresetAccess.setSymbol }
+        let report = await PrivateAPIDiagnostics.run(probes: probes)
+        #expect(result(report, 21) == .missing)
+        #expect(report.items.filter { !$0.result.isOK }.count == 1)
+        #expect(report.conclusion == .boostOKButMissing([.presetSwitch]))
+        #expect(!report.suggestsOSChange)
+    }
+
+    @Test("프리셋 영향과 OSD 영향이 함께 없으면 영향 선언 순서(osdLook, presetSwitch)대로")
+    func presetSwitchConclusionOrder() async {
+        var probes = fakeProbes()
+        probes.coreDisplayHasSymbol = { _ in false }
+        probes.hasGlobalSymbol = { _ in false }
+        let report = await PrivateAPIDiagnostics.run(probes: probes)
+        #expect((18...22).allSatisfy { result(report, $0) == .missing })
+        #expect(report.conclusion == .boostOKButMissing([.osdLook, .presetSwitch]))
+        #expect(report.text.contains("결론: 부스트는 되지만 없음: OSD 모양, 프리셋 전환"))
+    }
+
+    @Test("부스트 항목과 프리셋 항목이 함께 없으면 boostMissing이 이긴다")
+    func boostWinsOverPresetSwitch() async {
+        var probes = fakeProbes()
+        probes.displayServicesHasSymbol = { $0 != DisplayServicesSlider.setSymbol }
+        probes.coreDisplayHasSymbol = { _ in false }
+        let report = await PrivateAPIDiagnostics.run(probes: probes)
+        #expect(report.conclusion == .boostMissing)
+    }
+
+    @Test("CoreDisplay 프레임워크 없음: 18–22가 failed, 다른 항목은 그대로, 메뉴 경고(suggestsOSChange)는 false")
+    func noCoreDisplay() async {
+        var probes = fakeProbes()
+        probes.coreDisplayLoaded = { false }
+        let report = await PrivateAPIDiagnostics.run(probes: probes)
+        for number in 18...22 {
+            #expect(result(report, number) == .failed("프레임워크 없음"))
+        }
+        for number in 1...17 {
+            #expect(result(report, number).isOK)
+        }
+        #expect(report.conclusion == .boostOKButMissing([.presetSwitch]))
+        #expect(!report.suggestsOSChange)
+    }
+
+    @Test("내장 디스플레이 없음: 프리셋 읽기 둘은 failed, 이름만 보는 셋은 그대로")
+    func presetNoBuiltInDisplay() async {
+        var probes = fakeProbes()
+        probes.hasBuiltInDisplay = { false }
+        let report = await PrivateAPIDiagnostics.run(probes: probes)
+        #expect(result(report, 18) == .failed("내장 디스플레이 없음"))
+        #expect(result(report, 19) == .failed("내장 디스플레이 없음"))
+        for number in 20...22 {
+            #expect(result(report, number).isOK)
+        }
+    }
+
+    @Test("이름이 없으면 내장 디스플레이가 없어도 missing이 먼저, 호출이 실패하면 failed")
+    func presetMissingBeatsNoDisplayAndCallFailure() async {
+        var probes = fakeProbes()
+        probes.hasBuiltInDisplay = { false }
+        probes.coreDisplayHasSymbol = { $0 != CoreDisplayPresetAccess.countSymbol }
+        #expect(result(await PrivateAPIDiagnostics.run(probes: probes), 18) == .missing)
+
+        var failing = fakeProbes()
+        failing.callGetPresetCount = { nil }
+        failing.callGetActivePresetIndex = { nil }
+        let report = await PrivateAPIDiagnostics.run(probes: failing)
+        #expect(result(report, 18) == .failed("호출하지 못함"))
+        #expect(result(report, 19) == .failed("호출하지 못함"))
+    }
+
+    @Test("지금 프리셋 번호가 음수면 ok(없음)")
+    func presetActiveNegative() async {
+        var probes = fakeProbes()
+        probes.callGetActivePresetIndex = { -1 }
+        let report = await PrivateAPIDiagnostics.run(probes: probes)
+        #expect(result(report, 19) == .ok(detail: "없음"))
+    }
+
     // 5
     @Test("프레임워크 없음: 1·2·3·7이 failed, 다른 항목은 그대로")
     func noFramework() async {
@@ -161,7 +255,7 @@ struct PrivateAPIDiagnosticsFakeTests {
         for number in [1, 2, 3, 7] {
             #expect(result(report, number) == .failed("프레임워크 없음"))
         }
-        for number in [4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17] {
+        for number in [4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22] {
             #expect(result(report, number).isOK)
         }
         #expect(report.conclusion == .boostMissing)
@@ -176,7 +270,7 @@ struct PrivateAPIDiagnosticsFakeTests {
         for number in [6, 8, 9, 10] {
             #expect(result(report, number) == .failed("실행할 수 없음"))
         }
-        for number in [1, 2, 3, 4, 5, 7, 11, 12, 13, 14, 15, 16, 17] {
+        for number in [1, 2, 3, 4, 5, 7, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22] {
             #expect(result(report, number).isOK)
         }
     }
@@ -333,11 +427,11 @@ struct PrivateAPIDiagnosticsFakeTests {
     }
 
     // 8
-    @Test("text: 시각 줄, macOS·기종 줄, 결론 줄, 항목 17줄이 표 순서")
+    @Test("text: 시각 줄, macOS·기종 줄, 결론 줄, 항목 22줄이 표 순서")
     func textShape() async {
         let report = await PrivateAPIDiagnostics.run(probes: fakeProbes())
         let lines = report.text.components(separatedBy: "\n")
-        #expect(lines.count == 20)
+        #expect(lines.count == 25)
         #expect(lines[0].hasPrefix("AlwaysBrightDisplay 진단 20"))
         #expect(lines[1] == "macOS 27.2.1 (26B131) · MacBookPro18,1")
         #expect(lines[2] == "결론: 모두 있음")
@@ -348,6 +442,9 @@ struct PrivateAPIDiagnosticsFakeTests {
         #expect(lines[13] == "[OSD 모양] 메서드 _hasActiveAppearance: 있음")
         #expect(lines[18] == "[OSD 모양] 심볼 CGSMainConnectionID: 있음")
         #expect(lines[19] == "[OSD 모양] 심볼 CGSSetWindowBackgroundBlurRadius: 있음")
+        #expect(lines[20] == "[프리셋 전환] 심볼 CoreDisplay_Display_GetPresetCount: 있음 (51칸)")
+        #expect(lines[21] == "[프리셋 전환] 심볼 CoreDisplay_Display_GetActivePresetIndex: 있음 (1번)")
+        #expect(lines[24] == "[프리셋 전환] 심볼 CoreDisplay_Display_GetFactoryDefaultPresetIndex: 있음")
         // 항목 줄의 이름 순서가 표와 같다
         for (index, expected) in expectedItems.enumerated() {
             #expect(lines[3 + index].contains(" \(expected.name):"))
@@ -407,6 +504,12 @@ struct PrivateAPIDiagnosticsFakeTests {
         // CGS: `WindowBlur`가 `dlsym`에 넘기는 상수
         #expect(names[15] == WindowBlur.mainConnectionName)
         #expect(names[16] == WindowBlur.setBlurRadiusName)
+        // CoreDisplay 프리셋: `CoreDisplayPresetAccess`가 `dlsym`에 넘기는 상수
+        #expect(names[17] == CoreDisplayPresetAccess.countSymbol)
+        #expect(names[18] == CoreDisplayPresetAccess.activeIndexSymbol)
+        #expect(names[19] == CoreDisplayPresetAccess.copySymbol)
+        #expect(names[20] == CoreDisplayPresetAccess.setSymbol)
+        #expect(names[21] == CoreDisplayPresetAccess.factoryDefaultSymbol)
         // 상수 값 자체도 알려진 이름과 같다. 누가 상수를 바꾸면 여기서 알아챈다.
         #expect(names == expectedItems.map(\.name))
     }
@@ -461,16 +564,19 @@ struct PrivateAPIDiagnosticsLiveTests {
     }
 
     // 10
-    @Test("이름 11개(심볼 6, 메서드 5)가 모두 ok")
+    @Test("이름 16개(심볼 11, 메서드 5)가 모두 ok")
     func namesExist() async {
         let report = await PrivateAPIDiagnostics.run()
-        // 심볼: Get(1) Set(2) CanChange(3) Smooth(7) CGS(16, 17). 메서드: 11–15
-        var numbers = [1, 2, 3, 7, 11, 12, 13, 14, 15, 16, 17]
+        // 심볼: Get(1) Set(2) CanChange(3) Smooth(7) CGS(16, 17) CoreDisplay 프리셋(18–22). 메서드: 11–15
+        var numbers = [1, 2, 3, 7, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]
         var allowedWithoutDisplay: [String] = []
         if builtInDisplayID() == nil {
             // 덮개를 닫아 내장 디스플레이가 꺼져 있으면 Get·CanChange는 이름이 있어도 호출하지 않는다.
-            numbers.removeAll { $0 == 1 || $0 == 3 }
-            allowedWithoutDisplay = ["DisplayServicesGetBrightness", "DisplayServicesCanChangeBrightness"]
+            numbers.removeAll { $0 == 1 || $0 == 3 || $0 == 18 || $0 == 19 }
+            allowedWithoutDisplay = [
+                "DisplayServicesGetBrightness", "DisplayServicesCanChangeBrightness",
+                CoreDisplayPresetAccess.countSymbol, CoreDisplayPresetAccess.activeIndexSymbol,
+            ]
             #expect(result(report, 1) == .failed("내장 디스플레이 없음") || result(report, 1).isOK)
         }
         let bad = notOK(report, numbers: numbers)
@@ -485,7 +591,7 @@ struct PrivateAPIDiagnosticsLiveTests {
         #expect(bad.isEmpty, "macOS \(report.osVersion)에서 ok가 아닌 키: \(bad)")
     }
 
-    @Test("17개를 표 순서대로 돌려주고, 이 Mac의 빌드와 기종이 들어 있다")
+    @Test("22개를 표 순서대로 돌려주고, 이 Mac의 빌드와 기종이 들어 있다")
     func reportShape() async {
         let report = await PrivateAPIDiagnostics.run()
         #expect(report.items.map(\.name) == expectedItems.map(\.name))

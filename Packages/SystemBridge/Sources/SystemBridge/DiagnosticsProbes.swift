@@ -26,6 +26,15 @@ struct DiagnosticsProbes {
     /// `DisplayServicesCanChangeBrightness`를 내장 디스플레이로 부른다.
     var callCanChangeBrightness: () -> Bool
 
+    /// CoreDisplay 프레임워크를 열 수 있는가
+    var coreDisplayLoaded: () -> Bool
+    /// CoreDisplay 안에서 이 이름의 심볼을 찾을 수 있는가
+    var coreDisplayHasSymbol: (String) -> Bool
+    /// `CoreDisplay_Display_GetPresetCount`를 내장 디스플레이로 부른다. 부를 수 없으면 nil
+    var callGetPresetCount: () -> UInt32?
+    /// `CoreDisplay_Display_GetActivePresetIndex`를 내장 디스플레이로 부른다. 부를 수 없으면 nil
+    var callGetActivePresetIndex: () -> Int32?
+
     /// `NSPanel`의 인스턴스 메서드 타입 인코딩. 메서드가 없으면 nil
     var panelMethodEncoding: (String) -> String?
     /// 이미 불러온 라이브러리 전체(`RTLD_DEFAULT`)에서 이 이름의 심볼을 찾을 수 있는가
@@ -44,9 +53,14 @@ extension DiagnosticsProbes {
     private static let displayServicesHandle: UnsafeMutableRawPointer? =
         dlopen(DisplayServicesSlider.frameworkPath, RTLD_LAZY | RTLD_LOCAL)
 
+    /// CoreDisplay 프레임워크 핸들. `displayServicesHandle`와 같은 방식이다. 못 열면 nil.
+    private static let coreDisplayHandle: UnsafeMutableRawPointer? =
+        dlopen(CoreDisplayPresetAccess.frameworkPath, RTLD_LAZY | RTLD_LOCAL)
+
     /// 이 Mac의 실제 찾기·읽기
     static func live() -> DiagnosticsProbes {
         let handle = displayServicesHandle
+        let coreDisplay = coreDisplayHandle
 
         return DiagnosticsProbes(
             osVersion: {
@@ -76,6 +90,22 @@ extension DiagnosticsProbes {
                     return false
                 }
                 return unsafeBitCast(symbol, to: DisplayServicesSlider.CanChangeBrightness.self)(display)
+            },
+            coreDisplayLoaded: { coreDisplay != nil },
+            coreDisplayHasSymbol: { name in
+                guard let coreDisplay else { return false }
+                return dlsym(coreDisplay, name) != nil
+            },
+            callGetPresetCount: {
+                // 읽기 함수만 부른다. setter(`SetActivePresetIndex`)는 이름도 여기서 찾지 않는다.
+                guard let coreDisplay, let display = builtInDisplayID(),
+                      let symbol = dlsym(coreDisplay, CoreDisplayPresetAccess.countSymbol) else { return nil }
+                return unsafeBitCast(symbol, to: CoreDisplayPresetAccess.GetPresetCount.self)(display)
+            },
+            callGetActivePresetIndex: {
+                guard let coreDisplay, let display = builtInDisplayID(),
+                      let symbol = dlsym(coreDisplay, CoreDisplayPresetAccess.activeIndexSymbol) else { return nil }
+                return unsafeBitCast(symbol, to: CoreDisplayPresetAccess.GetActivePresetIndex.self)(display)
             },
             panelMethodEncoding: { name in
                 // `class_getInstanceMethod`: 클래스에서 이름(셀렉터)으로 메서드를 찾는다. 부모 클래스까지 올라가며 찾는다.
