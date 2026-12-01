@@ -327,13 +327,12 @@ struct CoreDisplayPresetAccessFakeTests {
         #expect(fake.setCalls.isEmpty)
     }
 
-    @Test("함수 이름 다섯 개는 알려진 값과 같다")
+    @Test("함수 이름 네 개는 알려진 값과 같다")
     func symbolNames() {
         #expect(CoreDisplayPresetAccess.countSymbol == "CoreDisplay_Display_GetPresetCount")
         #expect(CoreDisplayPresetAccess.activeIndexSymbol == "CoreDisplay_Display_GetActivePresetIndex")
         #expect(CoreDisplayPresetAccess.copySymbol == "CoreDisplay_Display_CopyPreset")
         #expect(CoreDisplayPresetAccess.setSymbol == "CoreDisplay_Display_SetActivePresetIndex")
-        #expect(CoreDisplayPresetAccess.factoryDefaultSymbol == "CoreDisplay_Display_GetFactoryDefaultPresetIndex")
     }
 }
 

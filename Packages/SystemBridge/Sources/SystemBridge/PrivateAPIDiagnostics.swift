@@ -3,7 +3,7 @@ import Foundation
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 // PrivateAPIDiagnostics: 앱이 쓰는 비공개 이름이 이 macOS에 아직 있는지 확인한다 (NFR-5 S1, #101)
 //
-// 확인하는 것 22개(순서는 `text`와 화면이 같다): 심볼 11, `NSPanel` 메서드 5, 프레임버퍼 키 2, CoreBrightness 키 4.
+// 확인하는 것 21개(순서는 `text`와 화면이 같다): 심볼 10, `NSPanel` 메서드 5, 프레임버퍼 키 2, CoreBrightness 키 4.
 // 읽기만 한다. 화면 밝기와 프리셋을 바꾸지 않는다: `SetBrightness`·`SetBrightnessSmooth`·CGS 흐림 함수·`SetActivePresetIndex`는 이름만 찾고 부르지 않는다.
 // 이름은 앱 코드가 쓰는 상수를 그대로 가져온다. 그래서 앱이 쓰는 이름과 진단이 보는 이름이 어긋나지 않는다.
 // 항목마다 따로 끝까지 확인하고, 하나가 실패해도 던지지 않는다(D7).
@@ -162,7 +162,7 @@ extension DiagnosticResult {
 // MARK: - 실행
 
 public enum PrivateAPIDiagnostics {
-    /// 이 Mac에서 22개를 확인한다. 화면을 바꾸지 않는다. 던지지 않는다.
+    /// 이 Mac에서 21개를 확인한다. 화면을 바꾸지 않는다. 던지지 않는다.
     /// CoreBrightness 읽기(`corebrightnessdiag` 실행 시간만큼, 이 Mac에서 약 0.1초)는 다른 큐에서 하고, 기다리는 동안 메인 스레드는 막히지 않는다.
     /// `NSPanel` 메서드 확인은 메인 스레드에서 한다.
     @MainActor
@@ -208,7 +208,7 @@ public enum PrivateAPIDiagnostics {
         }
         let smooth = symbolOnly(smoothName)
 
-        // CoreDisplay 프리셋 (18–22). DisplayServices와 같은 규칙: 이름을 찾고, 읽기 함수는 내장 디스플레이가 있으면 부른다.
+        // CoreDisplay 프리셋 (18–21). DisplayServices와 같은 규칙: 이름을 찾고, 읽기 함수는 내장 디스플레이가 있으면 부른다.
         let presetFrameworkLoaded = probes.coreDisplayLoaded()
         func presetSymbolOnly(_ name: String) -> DiagnosticResult {
             guard presetFrameworkLoaded else { return noFramework }
@@ -301,8 +301,6 @@ public enum PrivateAPIDiagnostics {
         items.append(item(.symbol, CoreDisplayPresetAccess.activeIndexSymbol, .presetSwitch, presetActive))
         items.append(item(.symbol, CoreDisplayPresetAccess.copySymbol, .presetSwitch, presetSymbolOnly(CoreDisplayPresetAccess.copySymbol)))
         items.append(item(.symbol, CoreDisplayPresetAccess.setSymbol, .presetSwitch, presetSymbolOnly(CoreDisplayPresetAccess.setSymbol)))
-        items.append(item(.symbol, CoreDisplayPresetAccess.factoryDefaultSymbol, .presetSwitch,
-                          presetSymbolOnly(CoreDisplayPresetAccess.factoryDefaultSymbol)))
 
         let build = probes.osBuild()
         let version = probes.osVersion()

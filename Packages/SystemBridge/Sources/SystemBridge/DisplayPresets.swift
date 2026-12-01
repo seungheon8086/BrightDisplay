@@ -192,7 +192,6 @@ enum PresetSelection: Equatable {
 ///
 /// 쓰는 함수는 셋(`GetPresetCount`, `GetActivePresetIndex`, `CopyPreset`)에 setter(`SetActivePresetIndex`)다.
 /// 읽기 셋 가운데 하나라도 없으면 `init`이 던진다. setter만 없으면 `init`은 되고 `select`가 던진다.
-/// `GetFactoryDefaultPresetIndex`는 앱이 부르지 않는다. 진단(`PrivateAPIDiagnostics`)이 이름만 찾는다.
 @MainActor
 public final class CoreDisplayPresetAccess: DisplayPresetAccess {
     // 추정 선언. CGDirectDisplayID는 UInt32.
@@ -208,8 +207,6 @@ public final class CoreDisplayPresetAccess: DisplayPresetAccess {
     public static let activeIndexSymbol = "CoreDisplay_Display_GetActivePresetIndex"
     public static let copySymbol = "CoreDisplay_Display_CopyPreset"
     public static let setSymbol = "CoreDisplay_Display_SetActivePresetIndex"
-    /// 앱은 부르지 않는다. 진단이 이름만 찾는다.
-    public static let factoryDefaultSymbol = "CoreDisplay_Display_GetFactoryDefaultPresetIndex"
 
     /// 칸 수 상한. 넘으면 읽지 않고 `tooManySlots`로 끝낸다.
     public static let maximumSlotCount = 4096
