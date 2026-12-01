@@ -240,9 +240,10 @@ app_open() {
 }
 
 # 스크립트가 앱을 직접 끄지 않는다(앱은 종료할 때 밝기를 되돌린다, P5). 사용자가 메뉴에서 종료한다.
+# 꺼졌으면 0, 사용자가 Enter로 건너뛰면 1. 1이면 부르는 쪽이 그 단계를 건너뛴다(앱과 도구가 동시에 밝기를 쓰지 않게).
 ensure_app_off() { # step
   if [ "$DRY" = 1 ]; then
-    say "  앱 끄기 확인: 켜져 있으면 \"메뉴에서 종료하세요\"를 보이고 pgrep -x <실행 파일>이 없어질 때까지 1초마다 본다(Enter로 건너뜀)"
+    say "  앱 끄기 확인: 켜져 있으면 \"메뉴에서 종료하세요\"를 보이고 pgrep -x <실행 파일>이 없어질 때까지 1초마다 본다(Enter로 건너뛰면 그 단계를 건너뜀, S3 제외)"
     return 0
   fi
   app_running || return 0
@@ -286,12 +287,17 @@ wait_start() { # events.csv
 }
 
 # 엔진 명령 한 줄을 표준 출력(=도구의 표준 입력)에 넣고 기다린다
+# 빈 명령은 빈 줄만 넣는다(도구가 자동 종료 시계를 처음부터 다시 잰다). 화면에는 "지금 …"을 보이지 않는다.
 send_cmd() { # command wait
   if [ "$DRY" = 1 ]; then
-    say "  엔진에 넣음: $1 (뒤 $2초)"
+    if [ -z "$1" ]; then
+      say "  엔진에 넣음: (빈 줄: 자동 종료 시계 연장) (뒤 $2초)"
+    else
+      say "  엔진에 넣음: $1 (뒤 $2초)"
+    fi
     return 0
   fi
-  say "지금 $1"
+  [ -n "$1" ] && say "지금 $1"
   printf '%s\n' "$1"
   sleep "$2"
 }
@@ -300,9 +306,9 @@ send_cmd() { # command wait
 walk_spec() { # events.csv spec
   local events=$1 spec=$2 kind a b c
   if [ "$DRY" = 1 ]; then
-    say "  (시작 대기) ${events}에 start 줄이 생길 때까지 0.2초마다 본다(최대 15초, 넘으면 quit만 넣고 끝냄)"
+    say "  (시작 대기) ${events}에 start 줄이 생길 때까지 0.2초마다 본다(최대 15초, 넘으면 quit만 넣고 끝냄. 도구가 이미 끝났을 수도 있음)"
   elif ! wait_start "$events"; then
-    say "도구가 15초 안에 시작하지 않았다. quit만 넣고 끝낸다"
+    say "도구가 15초 안에 시작하지 않았거나 이미 끝났다(종료 코드는 steps.csv). quit만 넣고 끝낸다"
     printf 'quit\n'
     return 0
   fi
@@ -338,6 +344,7 @@ cmd|status|$WAIT_STATUS
 cmd|nits 600|$WAIT_NITS
 cmd|nits 800|$WAIT_NITS
 cmd|nits 1000|$WAIT_NITS
+cmd||0
 ask|S2|eye|600 → 800 → 1000에서 차례로 밝아졌나? (도구는 마지막 명령 뒤 120초에 스스로 끈다)
 cmd|status|$WAIT_STATUS
 cmd|off|$WAIT_OFF_ENGINE
@@ -354,7 +361,8 @@ cmd|off|$WAIT_OFF_OVERLAY
 cmd|nits 800|$WAIT_NITS
 cmd|off|$WAIT_OFF_OVERLAY
 cmd|nits 1000|$WAIT_NITS
-ask|S6|eye|nits마다 왼쪽 절반이 밝아지거나 하얗게 바뀌었나? 지금 무엇이 보이나(메모)
+cmd||0
+ask|S6|eye|nits마다 왼쪽 절반이 밝아지거나 하얗게 바뀌었나? 지금 무엇이 보이나(메모) (도구는 마지막 명령 뒤 120초에 스스로 끈다)
 cmd|off|$WAIT_OFF_OVERLAY
 cmd|quit|0
 EOF
@@ -544,7 +552,11 @@ step_s2() {
   say ""
   say "── S2. 엔진 쓰기 (화면 밝아짐)"
   confirm_start S2 엔진-쓰기 || return 0
-  ensure_app_off S2
+  if ! ensure_app_off S2; then
+    step_skip S2 엔진-쓰기
+    say "  앱이 켜져 있어 S2를 건너뜀"
+    return 0
+  fi
   drive_tool S2 direct-engine-lab "$ROOT/Packages/BoostEngines" "$RUN/engine/events.csv" "$(spec_engine)" \
     swift run --skip-build direct-engine-lab --native-max "$NATIVE_MAX" --out "$RUN/engine"
 }
@@ -554,7 +566,7 @@ step_s3() {
   say ""
   say "── S3. release-check (화면 잠깐 밝아짐)"
   confirm_start S3 release-check || return 0
-  ensure_app_off S3
+  say "  release-check가 메뉴바 앱을 끄고 다시 켭니다"
   run_tool S3 release-check "release-check" "$ROOT/Packages/BoostEngines" \
     swift run --skip-build direct-lab release-check --out "$RUN/release-check"
   if [ "$DRY" = 1 ]; then
@@ -573,12 +585,16 @@ step_s4() {
   say ""
   say "── S4. 램프 (약 10분)"
   confirm_start S4 램프 || return 0
+  if ! ensure_app_off S4; then
+    step_skip S4 램프
+    say "  앱이 켜져 있어 S4를 건너뜀 (ramp-smooth, ramp-suite 모두)"
+    return 0
+  fi
   if [ "$DRY" = 1 ]; then
     say "  실행 전 $RAMP_ROOT 목록을 저장"
   else
     RAMP_BEFORE=$(ls -1 "$RAMP_ROOT" 2> /dev/null | sort)
   fi
-  ensure_app_off S4
   run_tool S4 ramp-smooth "$RAMP_ROOT" "$ROOT/Tools/probe" swift run --skip-build probe ramp-smooth
   say "  키보드·트랙패드를 건드리지 마세요. (ramp-suite가 앱을 끄고 켭니다)"
   run_tool S4 ramp-suite "$RAMP_ROOT" "$ROOT/Tools/probe" swift run --skip-build probe ramp-suite --app "$APP"
@@ -646,7 +662,11 @@ step_s6() {
   say "  터미널이 화면 오른쪽 절반에 있나? 왼쪽 절반이 하얗게 덮일 수 있다(알려진 문제)."
   say "  안 보이면 ⌃⌥⌘B (긴급 해제)"
   confirm_start S6 B-엔진 || return 0
-  ensure_app_off S6
+  if ! ensure_app_off S6; then
+    step_skip S6 B-엔진
+    say "  앱이 켜져 있어 S6을 건너뜀"
+    return 0
+  fi
   drive_tool S6 overlay-lab "$ROOT/Packages/BoostEngines" "$RUN/overlay/events.csv" "$(spec_overlay)" \
     swift run --skip-build overlay-lab --area left --out "$RUN/overlay"
   ask S6 restore "화면이 원래대로 돌아왔나?"
