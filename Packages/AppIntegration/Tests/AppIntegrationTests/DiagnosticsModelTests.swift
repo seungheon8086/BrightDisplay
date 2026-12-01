@@ -26,6 +26,7 @@ private func makeReport(
 
 private let allPresent = makeReport()
 private let boostMissing = makeReport([(.boost, .missing), (.osdLook, .ok(detail: nil))])
+private let boostFailedOnly = makeReport([(.boost, .failed("내장 디스플레이 없음")), (.boost, .failed("AppleCLCD2 없음")), (.osdLook, .ok(detail: nil))])
 private let boostOKButMissing = makeReport([(.boost, .ok(detail: nil)), (.smoothnessHDRAuto, .missing)])
 
 /// 진단 실행을 손으로 끝내는 가짜. `run`은 `release`를 부를 때까지 기다린다.
@@ -123,7 +124,7 @@ struct DiagnosticsModelTests {
     }
 
     // 13
-    @Test("결론이 boostMissing이면 startupBoostProblem이 true, 다음 결과가 allPresent면 false")
+    @Test("suggestsOSChange가 true면 startupBoostProblem이 true, 다음 결과가 allPresent면 false")
     func startupBoostProblemFollowsReport() async {
         let stub = StubRun(boostMissing)
         let model = makeModel(stub)
@@ -134,6 +135,7 @@ struct DiagnosticsModelTests {
         let first = model.runningTask
         stub.release()
         await first?.value
+        #expect(model.report?.suggestsOSChange == true)
         #expect(model.startupBoostProblem)
 
         stub.nextReport = allPresent
@@ -156,6 +158,20 @@ struct DiagnosticsModelTests {
         stub.release()
         await task?.value
         #expect(model.report?.conclusion == .boostOKButMissing([.smoothnessHDRAuto]))
+        #expect(!model.startupBoostProblem)
+    }
+
+    @Test("boostMissing이지만 failed만 있으면 startupBoostProblem은 false다(탭에만 보인다)")
+    func failedOnlyIsNotAStartupProblem() async {
+        let stub = StubRun(boostFailedOnly)
+        let model = makeModel(stub)
+        model.refresh()
+        await stub.waitUntilStarted()
+        let task = model.runningTask
+        stub.release()
+        await task?.value
+        #expect(model.report?.conclusion == .boostMissing)
+        #expect(model.report?.suggestsOSChange == false)
         #expect(!model.startupBoostProblem)
     }
 

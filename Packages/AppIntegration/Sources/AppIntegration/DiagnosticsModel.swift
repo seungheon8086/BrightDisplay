@@ -28,10 +28,11 @@ public final class DiagnosticsModel {
     /// 확인이 돌고 있는가
     public private(set) var isRunning = false
 
-    /// 마지막 결과(시작 때 돌린 것, 또는 그 뒤 "다시 확인")의 결론이 `.boostMissing`인가. 메뉴가 본다.
-    /// 다시 확인해서 통과하면 false로 돌아간다.
+    /// 마지막 결과(시작 때 돌린 것, 또는 그 뒤 "다시 확인")가 macOS 변화 신호인가(`DiagnosticsReport.suggestsOSChange`). 메뉴가 본다.
+    /// 부스트 항목의 이름이 없거나 다를 때(또는 DisplayServices 프레임워크가 없을 때)만 true다.
+    /// 확인을 못 한 경우(실패)는 false이고 탭에만 보인다. 다시 확인해서 통과하면 false로 돌아간다.
     public var startupBoostProblem: Bool {
-        report?.conclusion == .boostMissing
+        report?.suggestsOSChange ?? false
     }
 
     @ObservationIgnored private let run: () async -> DiagnosticsReport
