@@ -6,7 +6,9 @@ import SystemBridge
 
 /// D 엔진(`DirectEngine`) 실측 도구. 화면과 밝기를 바꾸므로 사용자가 화면을 보며 직접 실행한다. (#46)
 ///
-///     swift run direct-engine-lab --native-max <nit> [--follow-auto-brightness] [--out <폴더>]
+///     swift run direct-engine-lab --native-max <nit> [--follow-auto-brightness] [--hdr-policy <back-off|stay>] [--out <폴더>]
+///
+/// `--hdr-policy stay`는 HDR이 보여도 물러나지 않는 시험용 정책이다(#102). 앱 동작과 다르다. 기본은 back-off(앱과 같음).
 ///
 /// 엔진의 public API(`probe`, `apply`, `reset`, `onEvent`, `modelSupport`)만 쓴다. 실행 방법과 안전 수칙: docs/research/d-engine-lab.md §6
 @main
@@ -50,12 +52,13 @@ struct DirectEngineLab {
         let system = RecordingDirectSystem(base: live)
         let engine = DirectEngine(
             configuration: DirectEngineConfiguration(
-                nativeMaxNits: options.nativeMaxNits, followsSystemAutoBrightness: options.followsAutoBrightness
+                nativeMaxNits: options.nativeMaxNits, followsSystemAutoBrightness: options.followsAutoBrightness,
+                makeHDRPolicy: { options.hdrPolicy.makePolicy() }
             ),
             system: system
         )
         let session = EngineLabSession(
-            engine: engine, system: system, screen: BuiltInScreenHeadroom(), sink: FileSink(file: file),
+            engine: engine, system: system, screen: BuiltInScreenHeadroom(), sink: FileSink(file: file), hdrPolicy: options.hdrPolicy,
             // 도구 타이머는 엔진 예약 수에 섞이지 않게 감싸지 않은 시스템으로 건다(메인 런 루프의 Timer).
             schedule: { live.schedule(after: $0, $1) },
             say: { Console.line($0) }, sayError: { Console.error($0) }, onExit: { exit($0) }

@@ -87,6 +87,8 @@ final class EngineLabSession {
     private let system: RecordingDirectSystem
     private let screen: any ScreenHeadroomReading
     private let sink: any EngineLabSink
+    /// 엔진에 넣은 HDR 정책. 엔진 설정은 정책을 만드는 클로저뿐이라 어떤 것을 골랐는지 기록하려고 따로 받는다.
+    private let hdrPolicy: HDRPolicyChoice
     /// 도구 자신의 타이머(자동 종료, 꺼진 동안 sample, 종료 대기 상한). 엔진 예약과 섞이지 않게 감싼 시스템이 아닌 쪽으로 받는다.
     private let schedule: @MainActor (Duration, @escaping @MainActor () -> Void) -> any ScheduledWork
     private let date: () -> Date
@@ -113,6 +115,7 @@ final class EngineLabSession {
 
     init(
         engine: DirectEngine, system: RecordingDirectSystem, screen: any ScreenHeadroomReading, sink: any EngineLabSink,
+        hdrPolicy: HDRPolicyChoice,
         schedule: @escaping @MainActor (Duration, @escaping @MainActor () -> Void) -> any ScheduledWork,
         date: @escaping () -> Date = Date.init,
         say: @escaping (String) -> Void, sayError: @escaping (String) -> Void, onExit: @escaping (Int32) -> Void
@@ -121,6 +124,7 @@ final class EngineLabSession {
         self.system = system
         self.screen = screen
         self.sink = sink
+        self.hdrPolicy = hdrPolicy
         self.schedule = schedule
         self.date = date
         self.say = say
@@ -150,12 +154,13 @@ final class EngineLabSession {
         let follows = engine.configuration.followsSystemAutoBrightness
         isStarted = true
         record(.start, detail: "pid=\(pid) probe=available support=\(support) native_max=\(EngineLabRow.number(nativeMax)) "
-            + "follow_auto_brightness=\(follows ? 1 : 0) out=\(outputPath)")
+            + "follow_auto_brightness=\(follows ? 1 : 0) out=\(outputPath) hdr_policy=\(hdrPolicy.rawValue)")
         say("""
             direct-engine-lab 시작 (pid \(pid))
             기록: \(outputPath)
             probe: available, 기종 지원 \(support)\(support == "experimental" ? " (시험하지 않은 기종)" : "")
             설정: N100 \(EngineLabRow.number(nativeMax))nit, 자동 밝기 따름 \(follows ? "켬" : "끔")
+            HDR 정책: \(hdrPolicy.startupText)
             명령: nits <n> | off | status | note <글> | extend(빈 줄) | quit
             안전: 마지막 명령 뒤 \(Self.autoExit.components.seconds)초에 자동 종료, ⌃⌥⌘B, Ctrl+C
             """)
@@ -422,6 +427,7 @@ final class EngineLabSession {
         } else {
             text += " | 직접 읽음(CoreBrightness 없음)"
         }
+        text += " | HDR 정책 \(hdrPolicy.rawValue)"
         return text
     }
 
