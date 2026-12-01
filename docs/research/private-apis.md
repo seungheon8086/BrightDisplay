@@ -112,6 +112,47 @@ smoothing brightness transition 1.000000 -> 1.500000    (1.0 + 0.5)
 - 선택자 모양: "외장 모니터 밝기 앱들이 쓴다"는 공개 토론에서 들은 것이다. 인용할 URL은 찾지 못했다(`native-osd.md`).
 - 같은 클래스의 다른 메서드(`showImage:…msecUntilFade:`, `…withText:`, `showFullScreenImage:…`, `fadeClassicImageOnDisplay:`, `remoteObjectProxyForGraphicType:`)는 쓰지 않는다. 메서드 목록 원문은 저장소 밖(`~/bright-data/probe/`)에 있다.
 
+### CoreDisplay 디스플레이 프리셋 함수 다섯 개
+
+macOS의 "프리셋"(레퍼런스 모드)을 코드로 읽고 바꾸는 함수들이다(#102). **조사용이다.** Tools/probe 안에서만 쓰고(`CoreDisplayPresets.swift` 한 파일에서만 부른다), 앱·SystemBridge는 아직 쓰지 않는다. 그래서 설정 > 진단(`PrivateAPIDiagnostics`)에는 더하지 않았다. 앱이 쓰기로 정하면 SystemBridge로 옮기고 진단 항목도 더한다.
+
+공통 항목은 다섯 함수에 모두 같다.
+
+| 항목 | 내용 |
+|---|---|
+| 프레임워크 | `/System/Library/Frameworks/CoreDisplay.framework/CoreDisplay` (공개 프레임워크 안의 비공개 함수) |
+| 불러오는 방법 | `dlopen`(RTLD_LAZY \| RTLD_LOCAL) 다음 `dlsym`. 링크하지 않는다. 프레임워크나 심볼이 없으면 죽지 않고 이유를 출력하고 끝낸다 |
+| 쓰는 곳 | Tools/probe `preset list`(읽기), `preset set`(프리셋을 바꿈, 사용자가 직접 실행) (#102) |
+| 확인한 macOS | 27.2.1 (26B131), MacBookPro18,1, 2026-12-01 |
+| 찾은 방법(공통) | 선언은 refmode 설계 문서([spec.md](https://github.com/totocaster/refmode/blob/main/Docs/spec.md))에 적힌 **추정**이다. 그 문서의 이름과 선언만 썼고 refmode·XDRSwitcher의 코드는 열지 않았다. 이 Mac에서 `dyld_info -exports /System/Library/Frameworks/CoreDisplay.framework/CoreDisplay`로 다섯 이름이 모두 export돼 있음을 확인했다 |
+
+#### CoreDisplay_Display_GetPresetCount
+
+- 추정 선언: `uint32_t CoreDisplay_Display_GetPresetCount(CGDirectDisplayID display)`. 프리셋 칸 수(빈 칸 포함).
+- 호출 확인: 내장 디스플레이로 부르면 **51**을 돌려줬고, 그중 `PresetValid`가 true인 칸은 11개였다.
+
+#### CoreDisplay_Display_GetActivePresetIndex
+
+- 추정 선언: `int32_t CoreDisplay_Display_GetActivePresetIndex(CGDirectDisplayID display)`. 지금 프리셋 번호. 음수는 "없음"으로 본다.
+- 호출 확인: 호출됨. **1**을 돌려줬고, 그 칸의 이름은 `Apple Display (P3-500 nits)`였다. 시스템 설정 화면의 표시와 맞는지는 대조하지 않았다.
+
+#### CoreDisplay_Display_CopyPreset
+
+- 추정 선언: `CFDictionaryRef CoreDisplay_Display_CopyPreset(CGDirectDisplayID display, uint32_t index)`. Copy이므로 돌려받은 사전은 우리가 놓는다(+1).
+- 호출 확인: 51칸 모두 사전을 받았다. **`PresetUniqueID`는 문자열이 아니라 16바이트 `CFData`다**(설계 문서의 "문자열" 가정과 다름). probe는 이것을 소문자 16진수 32글자로 바꿔 ID로 쓴다. 이름(`PresetName`)은 문자열, `PresetValid`는 `CFBoolean`이다. 키 전체(밝기 상한 `PresetMaxSDRLuminance`·`PresetMaxHDRLuminance`, `PresetHostMaxSliderBrightness`, `PresetHostMaxPotentialEDRHeadroom` 등)는 `probe preset list --keys`로 본다.
+- 참고: 같은 프레임워크에 `kCDDisplayPresetUniqueIDKey`·`kCDDisplayPresetNameKey`·`kCDDisplayPresetValidKey` 같은 키 이름 상수가 export돼 있다. probe는 쓰지 않고 키 글자를 그대로 쓴다.
+
+#### CoreDisplay_Display_SetActivePresetIndex
+
+- 추정 선언: `bool CoreDisplay_Display_SetActivePresetIndex(CGDirectDisplayID display, uint32_t index)`. 프리셋을 바꾼다.
+- 호출 확인: **아직 안 했다.** export 목록에 있음만 확인했다. 호출은 사용자가 `probe preset set <ID>`로 직접 한다(화면이 바뀜). 반환값 true는 성공의 증거가 아니라고 보고, 번호와 ID를 다시 읽어 확인한다. setter를 두 번 부르지 않고, 되돌리기도 자동으로 하지 않는다.
+- 이름이 비슷한 `CoreDisplay_Display_FactoryResetPreset`, `…ResetPreset`, `…SetPresetData`, `…SetPreset`은 export돼 있지만 부르지 않는다(보정값을 지울 수 있음).
+
+#### CoreDisplay_Display_GetFactoryDefaultPresetIndex
+
+- 추정 선언: `int32_t CoreDisplay_Display_GetFactoryDefaultPresetIndex(CGDirectDisplayID display)`. 공장 기본 프리셋 번호. 음수는 "없음"으로 본다.
+- 호출 확인: **0**을 돌려줬다(`Apple XDR Display (P3-1600 nits)`).
+
 ### AppKit 비공개 메서드 덮어쓰기: `_hasActiveAppearance` 외 3개
 
 | 항목 | 내용 |
