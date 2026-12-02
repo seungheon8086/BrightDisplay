@@ -457,7 +457,13 @@ final class EngineLabSession {
         }
         // 기본(켬)일 때는 줄 모양이 그대로이고, 시험용으로 끈 때만 보인다.
         if !engine.configuration.checksHeadroomAgreement { text += " | headroom 확인 끔" }
-        text += " | HDR 정책 \(hdrPolicy.rawValue)"
+        // SDR 프리셋과 그 밖의 프리셋은 늘 stay다. `--hdr-policy`는 XDR 프리셋(과 프리셋을 모를 때)의 정책이다.
+        let policyText: String
+        switch engine.presetKind() {
+        case .sdr, .other: policyText = "stay(SDR 프리셋)"
+        case .xdr, nil: policyText = hdrPolicy.rawValue
+        }
+        text += " | HDR 정책 \(policyText)"
         return text
     }
 

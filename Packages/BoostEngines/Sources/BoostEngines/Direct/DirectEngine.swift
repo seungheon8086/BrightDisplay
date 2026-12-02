@@ -29,6 +29,8 @@ import SystemBridge
 /// ## 되돌리기 (Q3, D4, P5)
 /// - `reset()`은 원래 값을 직접 쓰지 않고 슬라이더를 살짝 흔들어 macOS가 자기 값을 다시 쓰게 한다(direct-lab `restore`와 같음).
 /// - 흔든 뒤 관계식 `BLNitsCap` ≈ max(레벨, N100)을 1% 오차로 확인한다. 틀리면 한 번 더 흔들고, 그래도 틀리면 사건만 알린다.
+///   예외: SDR 프리셋(P3-500)에서는 흔들어도 cap 1200이 지워지지 않고 레벨만 N100으로 돌아온다(step3 S4, d2-p3500-2).
+///   레벨이 N100(±1nit)이고 cap이 그보다 크면 엔진이 cap을 N100으로 직접 쓰고 다시 읽어 확인한다. 맞으면 두 번째 흔들기 없이 끝낸다.
 /// - 흔들기는 0.5초씩 두 단계라 약 1초 걸린다. 그동안 들어온 `apply`는 흔들기가 끝난 뒤 쓴다.
 /// - 흔드는 동안 사용자가 슬라이더를 움직였으면(메뉴로 크게 끌어 내림, 아래 키를 누르고 있음) 슬라이더를 되돌리지 않고 끝낸다.
 ///   되돌리면 사용자가 정한 값이 흔들기 전 위치로 튄다. 슬라이더가 움직였다는 것은 macOS가 이미 자기 값을 다시 썼다는 뜻이라
@@ -43,7 +45,7 @@ import SystemBridge
 /// ## 프리셋 자동 전환 (#104)
 /// 설정 `switchesPresetWhileBoosting`이 true이고 저장소(`presetRestoreStore`)가 있으면, 켤 때 XDR 프리셋을 SDR 프리셋(P3-500)으로 바꾸고
 /// 끌 때 되돌린다(결정 9: 지휘는 이 엔진이 한다). 바꾸기는 `PresetSwitcher`가 한다: `select` 한 번 → 50ms마다 다시 읽어 최대 3초 확인.
-/// - **켤 때**: 저장소에 원래 ID를 먼저 적고(결정 4) 바꾼다. 확인되는 동안과 확인 뒤 1초(macOS가 500/500을 쓰는 시간)는 레벨·cap을 쓰지 않는다.
+/// - **켤 때**: 저장소에 원래 ID를 먼저 적고(결정 4) 바꾼다. 확인되는 동안과 확인 뒤 2.5초(macOS가 500/500을 쓰고 약 2.0초에 레벨을 한 번 더 쓰는 시간)는 레벨·cap을 쓰지 않는다.
 ///   확인이 안 되면 다시 시도하지 않고 부스트하지 않는다(`presetSwitchFailed`, 결정 7).
 /// - **끌 때**: `release()`는 램프가 끝난 뒤, `reset()`은 흔들기보다 먼저 되돌린다(확인 뒤 2.5초 기다렸다가 흔든다. XDR로 바꾸면 macOS가
 ///   cap을 지우고 약 2초 램프를 하기 때문이다). 확인이 안 되면 한 번 더 하고, 그래도 안 되면 `presetSwitchUnconfirmed`(결정 6)이고 저장소는 그대로다.
@@ -87,9 +89,12 @@ public final class DirectEngine: BoostEngine {
     nonisolated static let wiggleStep: Duration = .milliseconds(500)
     /// 슬라이더가 1 − 이 값보다 작으면 맨 위가 아니다
     nonisolated static let sliderTopTolerance: Float = 1.0 / 128
-    /// 프리셋을 바꾼 뒤 레벨·cap을 쓰기 전에 기다리는 시간. 측정(#102 preset-set-results-1, 2)을 바탕으로 Claude가 정했다.
-    /// SDR로: 확인 뒤 0.5초 안에 macOS가 500/500을 썼다. XDR로: macOS가 level과 headroom을 함께 약 2.05초 램프했다.
-    nonisolated static let settleToSDR: Duration = .seconds(1)
+    /// 프리셋을 바꾼 뒤 레벨·cap을 쓰기 전에 기다리는 시간. 측정(#102 preset-set-results-1, 2, #104 step3)을 바탕으로 Claude가 정했다.
+    /// SDR로: 확인 뒤 0.5초 안에 macOS가 500/500을 쓰고, SDR로 바꿔도 확인 뒤 약 2.0초에 macOS가 레벨을 한 번 더 쓴다
+    /// (step3 S1·S3·S5·S7, +2.01–2.06초). XDR 쪽 램프(약 2.05초)와 같은 길이다.
+    /// XDR로: macOS가 level과 headroom을 함께 약 2.05초 램프했다.
+    /// 두 상수가 같아졌지만 나중에 따로 바뀔 수 있어 이름을 둘 다 남긴다.
+    nonisolated static let settleToSDR: Duration = .milliseconds(2500)
     nonisolated static let settleToXDR: Duration = .milliseconds(2500)
     /// `release()`가 목표(N100 × headroom)를 계산할 때 쓰는 스냅숏이 이보다 오래되면 흔들기로 물러난다(Q14 "오래됐으면").
     /// 부스트 중 스냅숏은 0.25초마다 온다.
@@ -782,12 +787,45 @@ public final class DirectEngine: BoostEngine {
         let cap = try? hardware?.framebuffer.read(.cap)
         if let level, let cap, relationHolds(level: level, cap: cap) {
             finishWiggle(verified: true, level: level, cap: cap)
+        } else if let level, let cap, isSDRCapLeftover(level: level, cap: cap) {
+            // SDR 프리셋: 흔들어도 cap이 지워지지 않는다(step3 S4, d2-p3500-2). 두 번째 흔들기는 소용없으므로 cap을 직접 N100으로 쓴다.
+            let goal = configuration.nativeMaxNits
+            let reread = writeCapAfterWiggle(goal)
+            Self.logger.info("SDR 프리셋: 흔들기로 cap이 지워지지 않아 cap을 N100으로 씀 (레벨 \(level), cap \(cap) → \(reread.map { "\($0)" } ?? "쓰기 실패"))")
+            if let reread, !Self.differs(reread, goal), relationHolds(level: level, cap: reread) {
+                finishWiggle(verified: true, level: level, cap: reread)
+            } else {
+                finishWiggle(verified: false, level: level, cap: reread ?? cap)
+            }
         } else if wiggle.attempt == 1 {
             self.wiggle = nil
             startWiggle(attempt: 2)
         } else {
             finishWiggle(verified: false, level: level, cap: cap)
         }
+    }
+
+    /// 흔들기 뒤 SDR 프리셋에 cap만 남은 상태인가: 프리셋이 SDR이고, 레벨이 N100(±1nit)이고, cap이 레벨보다 크다.
+    private func isSDRCapLeftover(level: Double, cap: Double) -> Bool {
+        presetKind() == .sdr
+            && !Self.differs(level, configuration.nativeMaxNits)
+            && cap > level + Self.toleranceNits
+    }
+
+    /// 흔들기 끝에서 cap을 쓰고 다시 읽은 값을 돌려준다. 쓰지 못했거나 다시 읽지 못하면 nil이다.
+    ///
+    /// `write(_:_:)`와 달리 실패해도 `turnOff`(→ `reset()`)를 부르지 않는다. 흔들기 끝에서 부르면 되돌리기가 다시 시작되기 때문이다(P5).
+    /// P6 검사는 같다. `touched`는 건드리지 않는다(`finishWiggle`이 내린다).
+    private func writeCapAfterWiggle(_ nits: Double) -> Double? {
+        guard let framebuffer = hardware?.framebuffer else { return nil }
+        guard nits.isFinite, nits > 0, nits <= Self.levelLimitNits else { return nil }
+        do {
+            try framebuffer.write(.cap, nits: nits)
+        } catch {
+            Self.logger.error("흔들기 끝 cap 쓰기 실패: \(String(describing: error))")
+            return nil
+        }
+        return try? framebuffer.read(.cap)
     }
 
     private func finishWiggle(verified: Bool, level: Double?, cap: Double?) {
@@ -821,7 +859,7 @@ public final class DirectEngine: BoostEngine {
     ///
     /// - `presetKind()`가 nil이거나 `.other`면 false(아무것도 하지 않는다). 이미 원하는 쪽이면 true(아무것도 하지 않고 사건도 없다).
     /// - 시작하면 저장소를 지운다(N6): 메뉴로 고른 것은 사용자의 선택이라 부스트를 끌 때 되돌리지 않는다.
-    /// - 부스트 중이면 부스트는 유지한다(C). 확인과 안정 대기(XDR로 갈 때 2.5초, SDR로 갈 때 1초) 동안 쓰지 않고, 끝나면 덮어쓰기 추적을 비우고
+    /// - 부스트 중이면 부스트는 유지한다(C). 확인과 안정 대기(XDR로 갈 때도 SDR로 갈 때도 2.5초) 동안 쓰지 않고, 끝나면 덮어쓰기 추적을 비우고
     ///   HDR 정책을 새로 만든 뒤 다시 쓴다.
     @discardableResult
     public func setXDR(enabled: Bool) -> Bool {

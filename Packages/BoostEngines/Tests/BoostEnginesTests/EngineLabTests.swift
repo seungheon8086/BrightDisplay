@@ -370,6 +370,20 @@ struct EngineLabHDRPolicyTests {
         #expect(on.rows("command").last?.detail.contains("headroom 확인") == false)
     }
 
+    @Test("status 줄: SDR 프리셋이면 `stay(SDR 프리셋)`, XDR이면 옵션 값")
+    func statusPolicyFollowsPreset() async {
+        let rig = EngineLabRig(hdrPolicy: .backOff)
+        await rig.start()
+        rig.session.handle(line: "status")
+        #expect(rig.rows("command").last?.detail.hasSuffix(" | HDR 정책 back-off") == true)
+        rig.fake.presets.active = FakePresetAccess.sdr
+        rig.session.handle(line: "status")
+        #expect(rig.rows("command").last?.detail.hasSuffix(" | HDR 정책 stay(SDR 프리셋)") == true)
+        rig.fake.presets.active = FakePresetAccess.adobe
+        rig.session.handle(line: "status")
+        #expect(rig.rows("command").last?.detail.hasSuffix(" | HDR 정책 stay(SDR 프리셋)") == true)
+    }
+
     @Test("확인을 끄면 NSScreen 1.0·CoreBrightness 1.2 스냅숏에서도 엔진이 꺼지지 않는다(lab 경유)")
     func engineStaysOnWithoutCheck() async {
         for checks in [true, false] {
