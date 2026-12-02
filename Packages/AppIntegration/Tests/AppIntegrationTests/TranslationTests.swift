@@ -199,6 +199,23 @@ struct EngineEventFlowTests {
         #expect(!h.engine.applied.isEmpty)
     }
 
+    @Test("R1: unsupportedPreset 알림은 위 키를 0.5초 간격으로 세 번 눌러도 한 번만 띄운다 (blockerNoticeInterval)")
+    func unsupportedPresetNoticeShownOnceWhileKeyRepeats() async {
+        let h = Harness(slider: 1.0)
+        await h.start()
+        h.engine.applyError = .unavailable(.unsupportedPreset)
+        for _ in 0..<3 {
+            #expect(h.press(.up) == .swallow)
+            h.flush()
+            #expect(h.controller.latestNotice == .brightness(.unsupportedPreset))
+            h.advance(.milliseconds(500))
+        }
+        // 알림 아이콘은 처음 띄운 때(0초)부터 3초 동안만 깜빡인다. 반복 알림이 시계를 다시 맞췄다면 이때 아직 켜져 있다.
+        h.advance(.milliseconds(1500))
+        #expect(!h.controller.isNoticeFlashing)
+        #expect(h.engine.count(.reset) == 3)  // 알림만 거르고 엔진은 늘 되돌린다(P5)
+    }
+
     @Test("엔진을 쓸 수 없다는 오류의 이유가 메뉴에 보인다")
     func unavailableReasonShown() async {
         let h = Harness(slider: 1.0)

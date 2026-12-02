@@ -433,16 +433,16 @@ public final class BrightnessController {
 
     // MARK: - 알림 (Q15)
 
-    /// 상태 머신이 낸 `notify`를 처리하는 길. 막는 이유 알림(자동 밝기 켬, 엔진 사용 불가)은 같은 이유를
+    /// 상태 머신이 낸 `notify`를 처리하는 길. 막는 이유 알림(자동 밝기 켬, 엔진 사용 불가, 지원하지 않는 프리셋)은 같은 이유를
     /// `blockerNoticeInterval` 안에 다시 띄우지 않는다. 막는 이유가 있는 채 위 키를 누르고 있어도 아이콘이 깜빡이지 않게 한다 (C2 Q5-5).
     /// 엔진 오류와 긴급 해제는 늘 띄운다.
     func noticeFromMachine(_ notice: BrightnessNotice) {
         switch notice {
-        case .autoBrightnessOn, .engineUnavailable:
+        case .autoBrightnessOn, .engineUnavailable, .unsupportedPreset:
             let now = scheduler.now()
             if latestNotice == .brightness(notice), let last = lastBlockerNoticeAt, now - last < Self.blockerNoticeInterval { return }
             lastBlockerNoticeAt = now
-        case .engineFailed, .emergencyReleased, .presetSwitchFailed, .presetChangedOutside, .unsupportedPreset:
+        case .engineFailed, .emergencyReleased, .presetSwitchFailed, .presetChangedOutside:
             break
         }
         showNotice(.brightness(notice))
