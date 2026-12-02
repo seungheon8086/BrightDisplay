@@ -33,9 +33,10 @@ struct SafetyTests {
         await h.start()
         h.boost(to: 1.5)
         h.controller.handle(.willSleep)
+        #expect(h.engine.count(.suspend) == 1)  // 잠자기는 프리셋을 두는 끄기다(G2). 긴급 해제는 늘 reset이다.
         h.controller.emergencyRelease()
         #expect(h.controller.state == .normal(position: 1.0))
-        #expect(h.engine.count(.reset) == 2)
+        #expect(h.engine.count(.reset) == 1)
     }
 
     @Test("엔진이 probe되기 전이거나 사용 불가여도 긴급 해제는 reset을 부른다")
@@ -167,10 +168,10 @@ struct SafetyTests {
 
         h.controller.handle(.screensDidSleep)
         #expect(h.controller.state == .paused(resumePosition: 1.5))
-        #expect(h.engine.count(.reset) == 1)
+        #expect(h.engine.count(.suspend) == 1)
         h.controller.handle(.screenLocked)
         h.controller.handle(.willSleep)
-        #expect(h.engine.count(.reset) == 1)  // 또 부르지 않았다
+        #expect(h.engine.count(.suspend) == 1)  // 또 부르지 않았다
 
         h.controller.handle(.didWake)
         h.controller.handle(.screensDidWake)
@@ -183,7 +184,8 @@ struct SafetyTests {
         #expect(h.controller.state == .boosting(position: 1.5, hdrYielding: false))
         #expect(h.engine.applied.count == 2)
         #expect(h.engine.applied.last == h.nits(at: 1.5))
-        #expect(h.engine.count(.reset) == 1)
+        #expect(h.engine.count(.suspend) == 1)
+        #expect(h.engine.count(.reset) == 0)  // 깨어나 부스트를 다시 켰으니 프리셋을 되돌리지 않는다
     }
 
     @Test("깨어날 때 먼저 probe한다")
@@ -262,7 +264,7 @@ struct SafetyTests {
         await h.controller.wakeTask?.value
         #expect(h.controller.state == .normal(position: 0.5))
         #expect(h.engine.applied.count == applies)
-        #expect(h.engine.count(.reset) == resetsBeforeWake)
+        #expect(h.engine.count(.reset) == resetsBeforeWake + 1)  // 깨어나 부스트를 되살리지 않으면 reset으로 프리셋을 되돌린다(G3)
     }
 
     // MARK: 깨어날 때 슬라이더를 다시 읽어 넣는다 (#82)
@@ -274,7 +276,7 @@ struct SafetyTests {
         h.controller.handle(.willSleep)
     }
 
-    @Test("부스트 중 잠든 사이 슬라이더를 내렸다면, 깨어날 때 읽은 값의 일반이 된다. apply·reset·OSD는 없다 (#82)")
+    @Test("부스트 중 잠든 사이 슬라이더를 내렸다면, 깨어날 때 읽은 값의 일반이 된다. apply·OSD는 없고 reset으로 프리셋을 되돌린다 (#82, G3)")
     func wakeRereadsLoweredSlider() async {
         let h = Harness(slider: 1.0)
         await boostedAndAsleep(h)
@@ -287,7 +289,7 @@ struct SafetyTests {
         h.advance(.milliseconds(300))
         #expect(h.controller.state == .normal(position: Double(Float(0.6))))
         #expect(h.engine.applied.count == applies)
-        #expect(h.engine.count(.reset) == resets)
+        #expect(h.engine.count(.reset) == resets + 1)  // 잠들 때 프리셋을 두었으므로, 깨어나 일반이 되면 reset으로 되돌린다(G3)
         #expect(h.osd.shown.count == shown)
     }
 

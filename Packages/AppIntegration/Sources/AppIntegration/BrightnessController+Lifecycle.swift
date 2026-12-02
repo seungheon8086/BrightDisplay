@@ -93,7 +93,7 @@ extension BrightnessController {
 
     /// 종료 준비. 엔진을 reset하고, 키 탭과 긴급 키를 풀고, 엔진의 되돌리기 예약이 0이 될 때까지(최대 3초) 기다린 뒤 `completion`을 부른다.
     ///
-    /// 순서: `willTerminate` 사건 처리(→ `resetBoost`) → 미뤄 둔 apply 취소 → 키 탭 `stop()` → `cleanup`(긴급 키 해제) → 예약 0 대기.
+    /// 순서: 메뉴로 끈 XDR을 되돌리기 시작(결정 A) → `willTerminate` 사건 처리(→ `resetBoost`) → 미뤄 둔 apply 취소 → 키 탭 `stop()` → `cleanup`(긴급 키 해제) → 예약 0 대기.
     /// 엔진의 reset 흔들기는 약 1초 걸리고 타이머로 돈다. 앱이 바로 끝나면 슬라이더를 되돌리는 단계가 사라진다.
     /// 이미 종료 중이면 `completion`만 더해 두고 같은 대기가 끝날 때 함께 부른다.
     public func shutDown(cleanup: @escaping @MainActor () -> Void = {}, completion: @escaping @MainActor () -> Void) {
@@ -114,6 +114,11 @@ extension BrightnessController {
 
         probeTask?.cancel()
         wakeTask?.cancel()
+        cancelRetiredWait()
+        xdrPollWork?.cancel()
+        xdrPollWork = nil
+        // 메뉴로 끈 XDR은 `willTerminate`보다 먼저 되돌리기 시작한다. 그 뒤의 `reset()`이 흔들기를 전환 뒤로 미룬다.
+        restoreXDRForShutdown()
         eventQueue.append(.willTerminate)
         // `send`는 종료 중에 다른 사건을 버리므로 같은 규칙으로 직접 처리한다.
         if !isProcessing { drainForShutdown() }

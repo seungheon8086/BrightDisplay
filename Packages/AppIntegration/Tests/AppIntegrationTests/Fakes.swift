@@ -64,6 +64,9 @@ final class FakeEngine: BoostEngineDriver {
         /// 보통 끄기(#97)
         case release
         case restore
+        /// 잠자기용 끄기(#104 G1). `reset`이 아니다.
+        case suspend
+        case setXDR(Bool)
     }
 
     private(set) var calls: [Call] = []
@@ -74,6 +77,14 @@ final class FakeEngine: BoostEngineDriver {
     var onApply: (@MainActor (Double) -> Void)?
     var pendingWorkCount = 0
     var onEvent: (@MainActor (DirectEngineEvent) -> Void)?
+    /// `presetKind()`가 돌려줄 값(#104). 기본은 모름(nil)이라 XDR 토글이 숨는다. 테스트가 정한다.
+    var presetKindValue: DisplayPresetKind?
+    /// `isSwitchingPreset`이 돌려줄 값. 테스트가 정한다.
+    var isSwitchingPreset = false
+    /// `setXDR`가 돌려줄 값(전환을 시작했는가)
+    var setXDRResult = true
+    /// `setXDR` 안에서 부른다(엔진이 전환을 시작한 것을 흉내 낼 때)
+    var onSetXDR: (@MainActor (Bool) -> Void)?
     /// true면 `probe()`가 `releaseProbe()`가 불릴 때까지 기다린다.
     var holdsProbe = false
     private var heldProbe: CheckedContinuation<Void, Never>?
@@ -126,6 +137,20 @@ final class FakeEngine: BoostEngineDriver {
         calls.append(.restore)
         log?.add("engine.restore")
     }
+
+    func resetKeepingPreset() {
+        calls.append(.suspend)
+        log?.add("engine.suspend")
+    }
+
+    func presetKind() -> DisplayPresetKind? { presetKindValue }
+
+    func setXDR(enabled: Bool) -> Bool {
+        calls.append(.setXDR(enabled))
+        log?.add("engine.setXDR(\(enabled))")
+        onSetXDR?(enabled)
+        return setXDRResult
+    }
 }
 
 /// 만든 엔진을 모아 둔다. 설정을 바꾸면 새 엔진이 만들어지는지 본다 (Q14-4).
@@ -133,6 +158,8 @@ final class FakeEngine: BoostEngineDriver {
 final class EngineBin {
     private(set) var engines: [FakeEngine] = []
     var availability: EngineAvailability = .available
+    /// 새로 만드는 엔진의 `presetKind()` 값(#104)
+    var presetKind: DisplayPresetKind?
     let log: CallLog
 
     init(log: CallLog) {
@@ -142,6 +169,7 @@ final class EngineBin {
     func make() -> FakeEngine {
         let engine = FakeEngine(log: log)
         engine.availability = availability
+        engine.presetKindValue = presetKind
         engines.append(engine)
         return engine
     }
@@ -282,6 +310,22 @@ final class FakeCrashMarker: CrashMarkerStore {
     func set(_ isSet: Bool) {
         self.isSet = isSet
         writes.append(isSet)
+    }
+}
+
+/// 가짜 메뉴 XDR 선택 저장소(#104). 저장한 값을 차례로 남긴다.
+@MainActor
+final class FakeXDRChoiceStore: XDRChoiceStore {
+    private(set) var choice: Bool?
+    private(set) var saves: [Bool?] = []
+
+    init(choice: Bool? = nil) {
+        self.choice = choice
+    }
+
+    func save(_ enabled: Bool?) {
+        choice = enabled
+        saves.append(enabled)
     }
 }
 

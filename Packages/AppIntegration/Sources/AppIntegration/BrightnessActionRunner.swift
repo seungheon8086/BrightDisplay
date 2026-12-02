@@ -109,6 +109,10 @@ final class BrightnessActionRunner {
                 // 기다리는 apply가 있으면 취소한다. 엔진 reset은 늘 부른다(P5).
                 cancelPending()
                 engine.reset()
+            case .suspendBoost:
+                // 잠자기(G2). 기다리는 apply는 취소하고, 엔진은 레벨·cap만 되돌린다. 프리셋은 둔다(F4).
+                cancelPending()
+                engine.resetKeepingPreset()
             case .releaseBoost:
                 // 보통 끄기(#97). 기다리는 apply는 취소하고, 엔진이 곡선으로 내려오게 한다.
                 cancelPending()
@@ -147,10 +151,10 @@ final class BrightnessActionRunner {
         return result
     }
 
-    /// 부스트를 끝내는 할 일(`resetBoost`, `releaseBoost`)
+    /// 부스트를 끝내는 할 일(`resetBoost`, `releaseBoost`, `suspendBoost`)
     private static func isBoostExit(_ action: BrightnessAction) -> Bool {
         switch action {
-        case .resetBoost, .releaseBoost: true
+        case .resetBoost, .releaseBoost, .suspendBoost: true
         default: false
         }
     }

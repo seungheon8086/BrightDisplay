@@ -66,7 +66,7 @@ struct CrashMarkerTests {
         #expect(h.engine.count(.restore) == 1)
         #expect(!h.marker.isSet)
         #expect(h.marker.writes == [false])
-        #expect(h.controller.latestNotice == .crashRecovered)
+        #expect(h.controller.latestNotice == .crashRecovered(presetRestored: false))
         // 되돌리기는 probe 뒤다
         #expect(h.engine.calls == [.probe, .restore])
     }
@@ -94,7 +94,7 @@ struct CrashMarkerTests {
         await h.settle()
         #expect(h.engine.count(.restore) == 1)
         #expect(!h.marker.isSet)
-        #expect(h.controller.latestNotice == .crashRecovered)
+        #expect(h.controller.latestNotice == .crashRecovered(presetRestored: false))
     }
 
     @Test("되돌리기는 한 번만 한다")

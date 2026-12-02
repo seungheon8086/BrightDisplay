@@ -16,6 +16,8 @@ struct TranslationTableTests {
         (.turnedOff(.headroomMismatch), .engineStopped(.failure)),
         (.turnedOff(.readbackMismatch(key: "level", wrote: 720, read: nil)), .engineStopped(.failure)),
         (.turnedOff(.writeFailed("가짜")), .engineStopped(.failure)),
+        (.turnedOff(.presetSwitchFailed), .engineStopped(.presetSwitchFailed)),
+        (.turnedOff(.presetChangedOutside), .engineStopped(.presetChangedOutside)),
         (.backedOffForHDR, .engineYieldedToHDR),
         (.resumedAfterHDR, .engineResumedAfterHDR),
         (.osCapLimited(capNits: 1200), nil),
@@ -23,6 +25,10 @@ struct TranslationTableTests {
         (.reapplied(countInWindow: 1), nil),
         (.autoBrightnessActive, nil),
         (.resetUnverified(level: 600, cap: 650), nil),
+        // 상태 머신 사건이 없는 프리셋·HDR 표시 사건. 컨트롤러가 메뉴 표시로 따로 처리한다(#104)
+        (.presetSwitched(to: .sdr), nil),
+        (.presetSwitchUnconfirmed(target: .xdr), nil),
+        (.hdrVisibilityChanged(visible: true), nil),
     ]
 
     @Test("엔진 사건 줄마다", arguments: engineRows)
@@ -110,7 +116,7 @@ struct EngineEventFlowTests {
 
     @Test("쓰기 실패 같은 실패는 안전 복귀하고 알린다", arguments: [
         DirectTurnOffReason.reapplyLimit, .headroomMismatch, .writeFailed("가짜"),
-        .readbackMismatch(key: "level", wrote: 720, read: 700), .presetSwitchFailed, .presetChangedOutside,
+        .readbackMismatch(key: "level", wrote: 720, read: 700),
     ])
     func failures(reason: DirectTurnOffReason) async {
         let h = await boosting()
