@@ -272,16 +272,16 @@ struct PresetBoostStartTests {
         #expect(h.engine.isSwitchingPreset)
     }
 
-    @Test("확인과 안정 대기(확인 뒤 1초)가 끝나기 전에는 레벨·cap을 쓰지 않고, 끝난 뒤 쓴다")
+    @Test("확인과 안정 대기(확인 뒤 2.5초)가 끝나기 전에는 레벨·cap을 쓰지 않고, 끝난 뒤 쓴다")
     func waitsBeforeWriting() async throws {
         let h = PresetHarness()
         try await h.boost()
         h.run(.milliseconds(250))  // 200ms에 바뀌고 같은 때 확인된다
         #expect(h.events == [.presetSwitched(to: .sdr)])
-        h.run(.milliseconds(900))  // 확인(200ms) + 1초(1200ms)가 되기 전: t = 1150ms
+        h.run(.milliseconds(2400))  // 확인(200ms) + 2.5초(2700ms)가 되기 전: t = 2650ms
         #expect(h.framebuffer.writes.isEmpty)
         #expect(h.engine.isSwitchingPreset)
-        h.run(.milliseconds(250))  // t = 1400ms
+        h.run(.milliseconds(250))  // t = 2900ms
         #expect(!h.engine.isSwitchingPreset)
         #expect(!h.framebuffer.writes.isEmpty)
         h.run(.milliseconds(500))
@@ -289,6 +289,26 @@ struct PresetBoostStartTests {
         #expect(h.framebuffer.cap == 1200)
         // macOS가 500/500을 쓴 것은 "덮어쓰기"가 아니다
         #expect(!h.events.contains { if case .overwritten = $0 { true } else { false } })
+        #expect(h.events == [.presetSwitched(to: .sdr)])
+    }
+
+    @Test("확인 뒤 약 2.0초에 macOS가 레벨 500을 한 번 더 써도 덮어쓰기가 아니고, 2.5초 뒤 목표 레벨을 쓴다 (step3 S1·S3·S5·S7)")
+    func macOSWritesAgainAfterTwoSeconds() async throws {
+        let h = PresetHarness()
+        try await h.boost()
+        h.run(.milliseconds(2250))  // 확인(200ms) + 2.0초가 지난 때
+        #expect(h.framebuffer.writes.isEmpty)
+        h.framebuffer.level = 500  // macOS가 레벨을 한 번 더 쓴다
+        h.framebuffer.cap = 500
+        h.run(.milliseconds(250))  // t = 2500ms: 아직 안정 대기 중
+        #expect(h.engine.isSwitchingPreset)
+        #expect(h.framebuffer.writes.isEmpty)
+        h.run(.seconds(2))
+        #expect(!h.engine.isSwitchingPreset)
+        #expect(h.framebuffer.level == 1000)
+        #expect(h.framebuffer.cap == 1200)
+        #expect(!h.events.contains { if case .overwritten = $0 { true } else { false } })
+        #expect(!h.events.contains { if case .reapplied = $0 { true } else { false } })
         #expect(h.events == [.presetSwitched(to: .sdr)])
     }
 
@@ -736,14 +756,17 @@ struct PresetWatchAndMenuTests {
         #expect(!h.events.contains(.turnedOff(.reapplyLimit)))
     }
 
-    @Test("부스트 중 setXDR(false): 안정 대기는 1초이고 SDR 정책(stay)으로 바뀐다")
+    @Test("부스트 중 setXDR(false): 안정 대기는 2.5초이고 SDR 정책(stay)으로 바뀐다")
     func setXDRFalseWhileBoosting() async throws {
         let h = PresetHarness(switches: false, active: xdr)
         try await h.boost()
         h.run(.seconds(3))
         #expect(h.policies.made.last == "xdr")
         #expect(h.engine.setXDR(enabled: false))
-        h.run(.milliseconds(1250 + 500))
+        h.run(.milliseconds(1250 + 500))  // 확인 + 1초는 지났지만 2.5초는 아니다
+        #expect(h.engine.isSwitchingPreset)
+        #expect(h.policies.made.last == "xdr")
+        h.run(.milliseconds(1500))  // t = 3250ms: 확인(약 250ms) + 2.5초가 지났다
         #expect(!h.engine.isSwitchingPreset)
         #expect(h.policies.made.last == "sdr")
         h.run(.seconds(1))
@@ -776,6 +799,114 @@ struct PresetWatchAndMenuTests {
         h.system.advance(.seconds(1))
         #expect(h.selects == ["xdr", "sdr"])
         #expect(h.events.last == .presetSwitched(to: .sdr))
+    }
+}
+
+// MARK: - SDR 프리셋 흔들기 끝의 cap 정리 (#104 step3 S4, d2-p3500-2)
+
+@MainActor
+@Suite("SDR 프리셋: 흔들기 뒤 cap 정리")
+struct SDRCapCleanupTests {
+    /// 부스트(레벨 1000, cap 1200)를 3초 한 SDR 프리셋. 슬라이더를 쓰면 macOS가 레벨만 `levelAfterWiggle`로 돌리고 cap은 그대로다
+    /// (P3-500에서 본 모습). 자동 전환은 끈다.
+    private func boosted(active: DisplayPresetID = sdr, levelAfterWiggle: Double = 500) async throws -> PresetHarness {
+        let h = PresetHarness(switches: false, active: active)
+        try await h.boost()
+        h.run(.seconds(3))
+        #expect(h.framebuffer.level == (active == xdr ? 1200 : 1000))
+        let framebuffer = h.framebuffer
+        h.slider.onSet = { _ in framebuffer.level = levelAfterWiggle }
+        return h
+    }
+
+    private func capWrites(_ h: PresetHarness) -> [Double] {
+        h.framebuffer.writes.filter { $0.key == .cap }.map(\.nits)
+    }
+
+    private func unverified(_ h: PresetHarness) -> [DirectEngineEvent] {
+        h.events.filter { if case .resetUnverified = $0 { true } else { false } }
+    }
+
+    @Test("SDR, 쓴 적 있음, reset → 레벨 500·cap 1200이면 cap 500을 쓰고 확인된다. 두 번째 흔들기도 resetUnverified도 없다")
+    func clearsCap() async throws {
+        let h = try await boosted()
+        let before = capWrites(h).count
+        h.engine.reset()
+        h.system.advance(.seconds(3))
+        #expect(Array(capWrites(h).dropFirst(before)) == [500])
+        #expect(h.framebuffer.level == 500)
+        #expect(h.framebuffer.cap == 500)
+        #expect(h.slider.sets.count == 2)  // 흔들기 한 번(흔들고 되돌림)
+        #expect(unverified(h).isEmpty)
+        #expect(!h.events.contains { if case .turnedOff = $0 { true } else { false } })
+        #expect(h.presets.selects.isEmpty)
+    }
+
+    @Test("XDR 프리셋에서 관계식이 맞지 않으면 지금처럼 두 번째 흔들기를 하고 cap을 쓰지 않는다")
+    func xdrUnchanged() async throws {
+        let h = try await boosted(active: xdr)
+        let before = capWrites(h).count
+        h.engine.reset()
+        h.system.advance(.seconds(3))
+        #expect(capWrites(h).count == before)
+        #expect(h.slider.sets.count == 4)  // 흔들기 두 번
+        #expect(unverified(h) == [.resetUnverified(level: 500, cap: 1200)])
+    }
+
+    @Test("SDR인데 레벨이 N100이 아니면(480) cap을 쓰지 않고 지금 동작")
+    func levelNotN100() async throws {
+        let h = try await boosted(levelAfterWiggle: 480)
+        let before = capWrites(h).count
+        h.engine.reset()
+        h.system.advance(.seconds(3))
+        #expect(capWrites(h).count == before)
+        #expect(h.slider.sets.count == 4)
+        #expect(unverified(h) == [.resetUnverified(level: 480, cap: 1200)])
+    }
+
+    @Test("프리셋을 모르면(presetKind nil) cap을 쓰지 않고 지금 동작")
+    func presetUnknown() async throws {
+        let h = try await boosted()
+        h.presets.activeFails = true
+        #expect(h.engine.presetKind() == nil)
+        let before = capWrites(h).count
+        h.engine.reset()
+        h.system.advance(.seconds(3))
+        #expect(capWrites(h).count == before)
+        #expect(h.slider.sets.count == 4)
+        #expect(unverified(h) == [.resetUnverified(level: 500, cap: 1200)])
+    }
+
+    @Test("cap 쓰기가 던지거나 다시 읽은 값이 다르면 resetUnverified만 나고, 꺼짐도 되돌리기 재시작도 없다", arguments: ["던짐", "다시 읽은 값이 다름"])
+    func writeFails(how: String) async throws {
+        let h = try await boosted()
+        let framebuffer = h.framebuffer
+        let first = h.slider.onSet
+        h.slider.onSet = { value in
+            first?(value)
+            if how == "던짐" { framebuffer.rejectStatus = 1 } else { framebuffer.applyWrites = false }
+        }
+        h.engine.reset()
+        h.system.advance(.seconds(3))
+        #expect(unverified(h) == [.resetUnverified(level: 500, cap: 1200)])
+        #expect(!h.events.contains { if case .turnedOff = $0 { true } else { false } })
+        #expect(h.slider.sets.count == 2)  // 두 번째 흔들기 없음
+        #expect(h.presets.selects.isEmpty)  // 되돌리기도 다시 시작하지 않는다
+        #expect(!h.engine.isSwitchingPreset)
+    }
+
+    @Test("restoreSystemValues()도 같은 정리를 한다 (SDR, 레벨 500·cap 1200)")
+    func restoreSystemValuesClearsCap() async {
+        let h = PresetHarness(switches: false, active: sdr)
+        await h.probe()
+        h.framebuffer.cap = 1200  // 앞 실행이 남긴 cap
+        h.engine.restoreSystemValues()
+        h.system.advance(.seconds(3))
+        #expect(capWrites(h) == [500])
+        #expect(h.framebuffer.level == 500)
+        #expect(h.framebuffer.cap == 500)
+        #expect(h.slider.sets.count == 2)
+        #expect(h.events.isEmpty)
     }
 }
 
