@@ -108,11 +108,14 @@ extension BrightnessController {
     /// 저장소에 원래 프리셋 ID가 있으면(자동 전환으로 부스트 중) 따로 하지 않는다. `reset()`이 되돌린다.
     /// `willTerminate`를 넣기 **전**에 불러야 한다: 먼저 전환을 시작해 두어야 그 뒤의 `reset()`이 흔들기를 전환 뒤로 미룬다.
     /// 그래야 흔들기와 macOS의 XDR 램프가 겹치지 않는다. (Claude가 정한 것)
-    func restoreXDRForShutdown() {
-        guard xdrChoice?.choice == false, presetRestoreStore?.savedPresetID == nil, engine.presetKind() == .sdr else { return }
+    ///
+    /// 전환을 시작했으면 true. 종료가 기다리는 시간을 정하는 데 쓴다(R2).
+    func restoreXDRForShutdown() -> Bool {
+        guard xdrChoice?.choice == false, presetRestoreStore?.savedPresetID == nil, engine.presetKind() == .sdr else { return false }
         let started = engine.setXDR(enabled: true)
         if started { requestedXDR = true }  // 종료 중이라 화면에는 안 보이지만, 목표를 아는 곳은 늘 적어 둔다.
         AppLog.shutdown.notice("메뉴로 끈 XDR을 종료 때 되돌림: \(started ? "전환 시작" : "아무것도 하지 않음", privacy: .public)")
+        return started
     }
 
     // MARK: - 옛 엔진 기다리기 (F8, H3)

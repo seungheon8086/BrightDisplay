@@ -177,6 +177,8 @@ public final class BrightnessController {
     static let warmUpMinInterval: Duration = .seconds(1)
     /// 종료 때 엔진 예약이 끝나기를 기다리는 최대 시간과 확인 간격 (Q12-2)
     static let shutdownWaitLimit: Duration = .seconds(3)
+    /// 프리셋 되돌리기가 있는 종료의 대기 상한(R2). 보통 약 3.7초(확인 + 안정 대기 2.5초 + 흔들기 약 1초)에 끝난다.
+    static let shutdownPresetWaitLimit: Duration = .seconds(10)
     static let shutdownPollInterval: Duration = .milliseconds(50)
     /// 전환 중 XDR 토글을 다시 읽는 간격 (Claude가 정함)
     static let xdrPollInterval: Duration = .milliseconds(250)
@@ -440,7 +442,7 @@ public final class BrightnessController {
             let now = scheduler.now()
             if latestNotice == .brightness(notice), let last = lastBlockerNoticeAt, now - last < Self.blockerNoticeInterval { return }
             lastBlockerNoticeAt = now
-        case .engineFailed, .emergencyReleased, .presetSwitchFailed, .presetChangedOutside:
+        case .engineFailed, .emergencyReleased, .presetSwitchFailed, .presetChangedOutside, .unsupportedPreset:
             break
         }
         showNotice(.brightness(notice))

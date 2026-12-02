@@ -287,6 +287,85 @@ struct PresetShutdownTests {
     }
 }
 
+// MARK: - 종료 대기 상한 (R2)
+
+@Suite("프리셋: 종료 대기 상한 (R2)")
+@MainActor
+struct PresetShutdownLimitTests {
+    @Test("저장된 ID가 있고 예약이 5초 남으면 3초에 끝나지 않고, 예약이 0이 된 때 끝난다")
+    func waitsPastThreeSecondsUntilIdle() {
+        let store = InMemoryPresetRestoreStore()
+        store.save(xdrID)
+        let h = Harness(presetRestoreStore: store)
+        h.controller.start()
+        h.engine.pendingWorkCount = 1
+        var completed = false
+        h.controller.shutDown { completed = true }
+        h.advance(.seconds(4))
+        #expect(!completed)
+        h.advance(.seconds(1))
+        #expect(!completed)  // 아직 예약이 남아 있다
+        h.engine.pendingWorkCount = 0
+        h.advance(.milliseconds(100))
+        #expect(completed)
+    }
+
+    @Test("저장된 ID도 전환도 없으면 예약이 남아 있어도 3초에 끝난다")
+    func keepsThreeSecondsWithoutPresetRestore() {
+        let h = Harness(presetRestoreStore: InMemoryPresetRestoreStore())
+        h.controller.start()
+        h.engine.pendingWorkCount = 1
+        var completed = false
+        h.controller.shutDown { completed = true }
+        h.advance(.milliseconds(2900))
+        #expect(!completed)
+        h.advance(.milliseconds(200))
+        #expect(completed)
+    }
+
+    @Test("저장된 ID가 있고 예약이 끝나지 않으면 10초에 끝난다")
+    func endsAtTenSeconds() {
+        let store = InMemoryPresetRestoreStore()
+        store.save(xdrID)
+        let h = Harness(presetRestoreStore: store)
+        h.controller.start()
+        h.engine.pendingWorkCount = 1
+        var completed = false
+        h.controller.shutDown { completed = true }
+        h.advance(.milliseconds(9900))
+        #expect(!completed)
+        h.advance(.milliseconds(200))
+        #expect(completed)
+    }
+
+    @Test("저장된 ID는 없지만 종료 처리 뒤 엔진이 전환 중이면 10초 상한을 쓴다")
+    func usesTenSecondsWhenEngineSwitchesDuringShutdown() {
+        let h = Harness(presetRestoreStore: InMemoryPresetRestoreStore())
+        h.controller.start()
+        h.engine.pendingWorkCount = 1
+        h.engine.onReset = { [unowned h] in h.engine.isSwitchingPreset = true }
+        var completed = false
+        h.controller.shutDown { completed = true }
+        h.advance(.seconds(4))
+        #expect(!completed)
+        h.advance(.seconds(6))
+        #expect(completed)
+    }
+
+    @Test("메뉴로 XDR을 끈 상태(선택 false, .sdr, ID 없음)의 종료는 10초 상한을 쓴다")
+    func usesTenSecondsWhenRestoringMenuXDR() {
+        let h = Harness(presetRestoreStore: InMemoryPresetRestoreStore(), xdrChoice: FakeXDRChoiceStore(choice: false), presetKind: .sdr)
+        h.controller.start()
+        h.engine.onSetXDR = { [unowned h] _ in h.engine.pendingWorkCount = 1 }
+        var completed = false
+        h.controller.shutDown { completed = true }
+        h.advance(.seconds(4))
+        #expect(!completed)
+        h.advance(.seconds(6))
+        #expect(completed)
+    }
+}
+
 // MARK: - 잠자기
 
 @Suite("프리셋: 잠자기와 깨어남")
