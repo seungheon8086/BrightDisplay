@@ -1,7 +1,7 @@
 import AppIntegration
 import SwiftUI
 
-/// 설정 창 "일반" 탭: N100과 "macOS 자동 밝기를 따름". 메뉴의 "설정" 접힘에 있던 것을 옮겼다. (#63 C2)
+/// 설정 창 "일반" 탭: N100, "macOS 자동 밝기를 따름", "부스트할 때 XDR 끄기"(#104). 메뉴의 "설정" 접힘에 있던 것을 옮겼다. (#63 C2)
 /// 컨트롤러의 `setNativeMaxNits`, `setFollowsSystemAutoBrightness`를 그대로 쓴다. 입력 검사와 오류 문구도 같다.
 /// 아래의 "시작" 상자에는 시작할 때 밝기와 로그인 시 자동 실행이 있다(#84). 시작할 때 밝기는 컨트롤러의 `setStartBrightness`가 저장한다.
 /// 그 아래 "HDR" 상자에는 HDR 표시 범위가 있다(#84). `setHDRIndicator`가 저장하고 바로 적용한다.
@@ -51,8 +51,18 @@ struct GeneralSettingsView: View {
                     .labelsHidden()
                     .toggleStyle(.switch)
                 }
+                Divider()
+                SettingsRow(title: MenuTexts.switchesPresetTitle, caption: MenuTexts.switchesPresetNote) {
+                    // 바꾸면 엔진을 새로 만든다(E3). 옛 엔진이 프리셋을 되돌리는 동안 새 엔진 확인이 잠시 늦을 수 있다(F8).
+                    Toggle(MenuTexts.switchesPresetTitle, isOn: Binding(
+                        get: { controller.settings.switchesPresetWhileBoosting },
+                        set: { controller.setSwitchesPresetWhileBoosting($0) }
+                    ))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                }
             }
-            SettingsNote(text: "이 둘을 바꾸면 부스트가 꺼지고 엔진을 다시 확인합니다.")
+            SettingsNote(text: "이 셋을 바꾸면 부스트가 꺼지고 엔진을 다시 확인합니다.")
 
             SettingsSectionTitle(title: "시작")
                 .padding(.top, 8)
