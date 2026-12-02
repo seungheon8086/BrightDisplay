@@ -122,7 +122,7 @@ macOS의 "프리셋"(레퍼런스 모드)을 코드로 읽고 바꾸는 함수�
 |---|---|
 | 프레임워크 | `/System/Library/Frameworks/CoreDisplay.framework/CoreDisplay` (공개 프레임워크 안의 비공개 함수) |
 | 불러오는 방법 | `dlopen`(RTLD_LAZY \| RTLD_LOCAL) 다음 `dlsym`. 링크하지 않는다. 프레임워크나 심볼이 없으면 죽지 않고 이유를 출력하고 끝낸다 |
-| 쓰는 곳 | Tools/probe `preset list`(읽기), `preset set`(프리셋을 바꿈, 사용자가 직접 실행) (#102). SystemBridge `CoreDisplayPresetAccess`(#104)와 설정 > 진단은 읽기 셋과 setter 넷만 쓴다. `GetFactoryDefaultPresetIndex`는 probe에서만 쓴다 |
+| 쓰는 곳 | Tools/probe `preset list`(읽기), `preset set`(프리셋을 바꿈, 사용자가 직접 실행) (#102). SystemBridge `CoreDisplayPresetAccess`(#104)와 설정 > 진단은 읽기 셋과 setter 넷만 쓴다. BoostEngines `DirectEngine`이 `CoreDisplayPresetAccess`를 거쳐 쓴다(`DirectSystem.makePresetAccess`): 켤 때 XDR → SDR 프리셋 전환, 끌 때 되돌리기, 부스트 중 감시, 메뉴 토글(`setXDR`). 설정 `switchesPresetWhileBoosting`이 false(기본)면 엔진은 스스로 프리셋을 바꾸지 않는다(`setXDR` 호출과 저장소에 남은 ID의 복원은 예외). direct-engine-lab `--switch-preset`도 같은 경로를 쓴다. `GetFactoryDefaultPresetIndex`는 probe에서만 쓴다 |
 | 확인한 macOS | 27.2.1 (26B131), MacBookPro18,1, 2026-12-01 |
 | 찾은 방법(공통) | 선언은 refmode 설계 문서([spec.md](https://github.com/totocaster/refmode/blob/main/Docs/spec.md))에 적힌 **추정**이다. 그 문서의 이름과 선언만 썼고 refmode·XDRSwitcher의 코드는 열지 않았다. 이 Mac에서 `dyld_info -exports /System/Library/Frameworks/CoreDisplay.framework/CoreDisplay`로 다섯 이름이 모두 export돼 있음을 확인했다 |
 
@@ -213,7 +213,8 @@ macOS의 "프리셋"(레퍼런스 모드)을 코드로 읽고 바꾸는 함수�
 
 - 도구: `/usr/libexec/corebrightnessdiag`. 인자는 `status-info` 하나만 쓴다. 출력은 XML plist다.
 - 내장 디스플레이 항목: 최상위 `CBDisplayInfo` 배열에서 `builtIn`이 true인 원소의 `UUID`를 찾고, `CBDisplays.<UUID>` 아래를 읽는다. 열 이름에는 UUID를 넣지 않는다.
-- 앱(SystemBridge `CoreBrightnessStatus`, R5 #41)이 읽는 키는 넷뿐이다: `Display.DisplayBrightnessCap`, `Display.EDRState.Headroom`, `Display.EDRState.RequestedHeadroom`, `AutoBrightness.CBAutoBrightnessEnabled`. 확인한 macOS 27.2.1 (26B131). SystemBridge `PrivateAPIDiagnostics`(이름 확인, NFR-5)가 이 넷을 읽어 있는지 확인한다. 키 경로는 `StatusInfoKey` 한 곳에 있고 읽기와 진단이 같이 쓴다.
+- 앱(SystemBridge `CoreBrightnessStatus`, R5 #41)이 읽는 키는 다섯뿐이다: `Display.DisplayBrightnessCap`, `Display.EDRState.Headroom`, `Display.EDRState.RequestedHeadroom`, `Display.EDRState.AvailableHeadroom`(#104), `AutoBrightness.CBAutoBrightnessEnabled`. 확인한 macOS 27.2.1 (26B131). SystemBridge `PrivateAPIDiagnostics`(이름 확인, NFR-5)가 이 다섯을 읽어 있는지 확인한다. `AvailableHeadroom`의 진단 영향은 `프리셋 전환`이다. 키 경로는 `StatusInfoKey` 한 곳에 있고 읽기와 진단이 같이 쓴다.
+- `AvailableHeadroom`과 D2 새 규칙(#104, `d2-p3500` 측정 2026-12-02): P3-500 프리셋에서는 `Headroom`이 1.2로 남는데 NSScreen은 1.0을 주고 `AvailableHeadroom`이 1.0이다(XDR에서는 7.09). 그래서 엔진의 headroom 교차 확인(D2)은 `min(Headroom, AvailableHeadroom)`을 NSScreen 값과 비교한다(허용 오차 1%, 연속 3번 한도 그대로). SystemBridge가 이 값을 계산해 `DisplaySnapshot.cbdEffectiveHeadroom`으로 준다. `AvailableHeadroom`이 없거나 유한한 양수가 아니면 `Headroom` 그대로(옛 규칙)다. 측정: P3-500은 948/950, XDR은 555/559가 맞았고, `Headroom`만 쓰면 P3-500에서 147/950, `AvailableHeadroom`만 쓰면 XDR에서 168/559만 맞았다.
 - 출력을 파이프로 받으면 `</plist>` 뒤에 군더더기가 붙을 때가 있다(2026-11-18). Swift `PropertyListSerialization`은 받아 주지만 Python `plistlib`은 거부하므로, 다른 도구로 읽을 때는 `</plist>`까지만 잘라 읽는다.
 
 바뀌는 값 (watch, snapshot)

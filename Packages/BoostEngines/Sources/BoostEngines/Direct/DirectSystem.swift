@@ -16,6 +16,8 @@ public protocol DirectSystem: AnyObject {
     func makeFramebuffer() throws(FramebufferError) -> any FramebufferAccess
     func makeSlider(display: CGDirectDisplayID) throws(SliderError) -> any SliderAccess
     func makeSnapshotSource(framebuffer: any FramebufferAccess, slider: any SliderAccess) -> any SnapshotSource
+    /// 프리셋 읽기·바꾸기. probe()가 하드웨어를 잡을 때 한 번 만든다. 던져도 probe() 결과는 바뀌지 않고 자동 전환만 못 쓴다(#104 S4).
+    func makePresetAccess(display: CGDirectDisplayID) throws(DisplayPresetError) -> any DisplayPresetAccess
     /// probe()가 한 번 읽는다
     var coreBrightness: any CoreBrightnessStatusReading { get }
     /// `delay` 뒤 메인 액터에서 `work`를 한 번 부른다
@@ -39,6 +41,10 @@ public final class LiveDirectSystem: DirectSystem {
 
     public func makeSnapshotSource(framebuffer: any FramebufferAccess, slider: any SliderAccess) -> any SnapshotSource {
         PeriodicSnapshotSource(framebuffer: framebuffer, slider: slider, screen: BuiltInScreenHeadroom(), coreBrightness: CoreBrightnessStatusReader())
+    }
+
+    public func makePresetAccess(display: CGDirectDisplayID) throws(DisplayPresetError) -> any DisplayPresetAccess {
+        try CoreDisplayPresetAccess(display: display)
     }
 
     public func schedule(after delay: Duration, _ work: @escaping @MainActor () -> Void) -> any ScheduledWork {

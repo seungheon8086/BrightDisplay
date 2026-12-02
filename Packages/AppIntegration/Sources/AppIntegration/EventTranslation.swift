@@ -33,10 +33,15 @@ enum EventTranslation {
             case .sliderBelowTop: sliderMoved(sliderValue())
             case .autoBrightnessOn: .engineStopped(.autoBrightnessOn)
             case .reapplyLimit, .headroomMismatch, .readbackMismatch, .writeFailed: .engineStopped(.failure)
+            // 프리셋 자동 전환(#104)이 끈 경우. 앱 연결(4단계)에서 알림과 상태를 다시 정한다. 그때까지는 `switchesPresetWhileBoosting`이
+            // 켜질 길이 없어 나오지 않고, 나오더라도 가장 안전한 쪽(안전 복귀 + 알림)으로 둔다.
+            case .presetSwitchFailed, .presetChangedOutside: .engineStopped(.failure)
             }
         case .backedOffForHDR: .engineYieldedToHDR
         case .resumedAfterHDR: .engineResumedAfterHDR
         case .osCapLimited, .overwritten, .reapplied, .autoBrightnessActive, .resetUnverified: nil
+        // 프리셋 바꾸기 확인·경고(#104). 4단계에서 메뉴 표시와 경고에 연결한다. 지금은 기록만 한다.
+        case .presetSwitched, .presetSwitchUnconfirmed: nil
         }
     }
 

@@ -63,3 +63,19 @@ public struct BackOffWhileHDR: HDRResponsePolicy {
         return .resume
     }
 }
+
+/// 늘 `.stay`. HDR이 보여도 물러나지 않는다. (#102 Q1, #104 d2-p3500 측정)
+///
+/// P3-500 같은 SDR 프리셋은 HDR이 보일 때 백라이트를 더 올리지 않아서, 부스트한 SDR과 HDR 하이라이트의 관계가 틀어지지 않는다.
+/// 그래서 물러날 이유가 없다. 측정에서 HDR 재생 내내 레벨 1000, cap 1200을 유지했고 덮어쓰기를 한 번도 당하지 않았다.
+/// `DirectEngineConfiguration.makeSDRPresetHDRPolicy`의 기본값이다.
+///
+/// `hdrVisible`을 받는 감지(스냅숏의 `hdr_visible`)는 그대로 돈다. 엔진이 물러나지 않을 뿐이다.
+/// 상태가 없어서 엔진이 새로 만들어도 달라지는 것이 없다.
+public struct StayWhileHDR: HDRResponsePolicy {
+    public init() {}
+
+    public mutating func update(hdrVisible: Bool, at now: ContinuousClock.Instant) -> HDRAction {
+        .stay
+    }
+}

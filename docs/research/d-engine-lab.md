@@ -188,6 +188,7 @@ swift run direct-engine-lab --native-max 500
 swift run direct-engine-lab --native-max 500 --out ~/bright-data/direct-engine-lab/M1; echo "종료 코드 $?"
 swift run direct-engine-lab --native-max 500 --hdr-policy stay   # #102 시험: HDR이 보여도 물러나지 않음
 swift run direct-engine-lab --native-max 500 --hdr-policy stay --skip-headroom-check   # #102 SDR 프리셋 시험: headroom 일치 확인도 끔
+swift run direct-engine-lab --native-max 500 --switch-preset   # #104: 켤 때 XDR → P3-500, 끌 때 되돌림(원래 프리셋 ID는 메모리에만 적음)
 ```
 
 | 인자 | 값 | 기본값 | 뜻 |
@@ -195,10 +196,11 @@ swift run direct-engine-lab --native-max 500 --hdr-policy stay --skip-headroom-c
 | `--native-max` | nit | (필수) | `DirectEngineConfiguration.nativeMaxNits`(N100). 범위 검사(0 < N100 < 1000)는 엔진 `probe()`가 한다 |
 | `--follow-auto-brightness` | 없음(플래그) | 끔 | `followsSystemAutoBrightness = true` |
 | `--skip-headroom-check` | 없음(플래그) | 주지 않음(= 일치 확인함) | `checksHeadroomAgreement = false`. **#102 SDR 프리셋 시험용이고 앱은 쓰지 않는다.** 켜면 NSScreen·CoreBrightness headroom 일치 확인(D2) 없이 NSScreen 값만 쓴다(불일치를 세지 않고 `headroomMismatch`로 끄지 않는다). NSScreen 값이 틀려도 막을 장치가 레벨 절대 상한 1200뿐이다. `--hdr-policy`·`--follow-auto-brightness`와 따로 쓴다 |
-| `--hdr-policy` | `back-off` 또는 `stay`(소문자 그대로) | `back-off` | HDR 대응. `back-off`는 앱과 같다(HDR이 보이면 물러나고 3초 안 보이면 다시 올림). `stay`는 HDR이 보여도 물러나지 않는다. **`stay`는 #102 시험용이고 앱 동작과 다르다.** `--follow-auto-brightness`와 따로 쓴다. 고른 값은 `start` 줄 `detail` 끝에 `hdr_policy=…`로 남는다 |
+| `--hdr-policy` | `back-off` 또는 `stay`(소문자 그대로) | `back-off` | HDR 대응. `back-off`는 앱과 같다(HDR이 보이면 물러나고 3초 안 보이면 다시 올림). `stay`는 HDR이 보여도 물러나지 않는다. **`stay`는 #102 시험용이고 앱 동작과 다르다.** **XDR 프리셋(와 프리셋을 모를 때)의 정책(`makeHDRPolicy`)만 바꾼다.** SDR·그 밖의 프리셋의 정책(`makeSDRPresetHDRPolicy`)은 늘 기본(`StayWhileHDR`)이다(#104). `--follow-auto-brightness`와 따로 쓴다. 고른 값은 `start` 줄 `detail` 끝에 `hdr_policy=…`로 남는다 |
+| `--switch-preset` | 없음(플래그) | 주지 않음 | `switchesPresetWhileBoosting = true`, 저장소는 `InMemoryPresetRestoreStore`(#104). 부스트를 켤 때 XDR 프리셋을 SDR 프리셋(P3-500)으로 바꾸고 끌 때 되돌린다. **저장소가 메모리뿐이라 lab이 죽으면 되돌리지 않는다.** 시작할 때 이 경고와 되돌리는 명령(`swift run probe preset set 58627742a50b43f0bfbab725628fcbc7`)을 터미널에 보여 준다. `start` 줄 `detail`에 `switch_preset=0\|1 preset=xdr\|sdr\|other`가 남는다 |
 | `--out` | 폴더 | `~/bright-data/direct-engine-lab/<YYYYMMDD-HHMMSS>/` | `events.csv`를 쓸 폴더. 이미 있으면 덮어쓰지 않고 종료 |
 
-모르는 인자, 틀린 값(`--hdr-policy`는 `back-off`·`stay` 밖의 값이나 대문자 포함, `--skip-headroom-check`에 값을 붙인 것), 값 빠짐, 같은 인자 두 번, `--native-max` 없음은 거부한다(코드 64).
+모르는 인자, 틀린 값(`--hdr-policy`는 `back-off`·`stay` 밖의 값이나 대문자 포함, `--skip-headroom-check`·`--switch-preset`에 값을 붙인 것), 값 빠짐, 같은 인자 두 번, `--native-max` 없음은 거부한다(코드 64).
 
 시작: `events.csv` 만들기 → ⌃⌥⌘B·신호 등록 → `probe()`(읽기만, `DisplayBrightnessCap` 읽기에 약 1초). available이 아니면 이유(케이스 이름과 한국어 문장)를 보여 주고 `error` 한 줄을 쓴 뒤 아무것도 쓰지 않고 종료한다(코드 1). available이면 기종 지원 수준(`supported`/`experimental`)을 보여 주고 명령을 받는다.
 
@@ -208,13 +210,16 @@ swift run direct-engine-lab --native-max 500 --hdr-policy stay --skip-headroom-c
 | 명령 | 하는 일 | 사건 |
 |---|---|---|
 | `nits <n>` | `apply(targetNits: n)`. N100 ≤ n ≤ 1000만 받고, N100은 끔이다. 거부되면 오류 케이스 이름(예: `targetOutOfRange(1200.0)`, `unavailable.sliderNotAtTop`)과 한국어 문장을 보여 준다 | `command` 또는 `reject` |
-| `off` | `reset()`. 쓴 적이 있으면 약 1초 흔든다 | `command` |
-| `status` | 엔진 상태(켜짐·목표, HDR로 물러남, 흔드는 중)와 마지막 스냅숏 값을 한 줄로. 끝에 ` \| HDR 정책 back-off`/`stay`(`--skip-headroom-check`를 줬으면 그 앞에 ` \| headroom 확인 끔`) | `command` |
+| `off` | `reset()`. 쓴 적이 있으면 약 1초 흔든다. 저장소에 원래 프리셋이 있으면 되돌리기가 먼저라 몇 초 더 걸린다 | `command` |
+| `release` | `release()`. 앱의 보통 끄기와 같다(#97): 램프로 macOS 100% 값까지 내려오고, 확인되면 흔들지 않는다. 저장소에 원래 프리셋이 있으면 램프가 끝난 뒤에 되돌린다(#104). `off`는 비상 경로 `reset()`이라 둘을 따로 잴 수 있다 | `command` |
+| `status` | 엔진 상태(켜짐·목표, HDR로 물러남, 되돌리기·흔드는 중)와 마지막 스냅숏 값을 한 줄로. 값 뒤에 ` \| 프리셋 XDR 프리셋`(전환 중이면 `(전환 대기 중)`)이 있고, 끝에 ` \| HDR 정책 back-off`/`stay`(`--skip-headroom-check`를 줬으면 그 앞에 ` \| headroom 확인 끔`) | `command` |
+| `xdr on`, `xdr off` | `setXDR(enabled:)`. 메뉴의 XDR 토글과 같다(#104). 프리셋을 모르거나 그 밖의 프리셋이면 아무것도 하지 않고 알린다. 결과는 엔진 사건(`presetSwitched`, `presetSwitchUnconfirmed`)으로 나온다 | `command` |
+| `preset` | `presetKind()`(`xdr`·`sdr`·`other`·모름)를 보여 준다 | `command` |
 | `note <글>` | 기록에 메모 | `note` |
 | `extend`, 빈 줄 | 자동 종료 시계를 처음부터 | `command` |
 | `quit` | reset 후 종료 | `quit` |
 
-종료를 기다리는 동안에는 명령을 받지 않는다.
+종료를 기다리는 동안에는 명령을 받지 않는다. 종료(`quit`, Ctrl-C, 긴급 해제)는 `reset()`을 부르므로, 저장소에 원래 프리셋이 있으면 프리셋 되돌리기와 흔들기가 끝날 때까지 기다렸다가 끝낸다(최대 12초: 3초 × 2 + 안정 대기 2.5초 + 흔들기 약 1초). 기다리는 동안 무엇을 기다리는지 한 줄 보여 준다.
 
 ### 6.4 종료 코드
 direct-lab(§2)과 같은 표다: 0 `quit`·EOF·도움말, 1 시작 실패(기록 파일, 긴급 키, probe 사용 불가)·기록 쓰기 실패, 2 자동 종료, 3 ⌃⌥⌘B, 64 시작 인자 오류, 130·143 SIGINT·SIGTERM. 기다리는 중 두 번째 신호·긴급 키로 끝나면 두 번째 것의 코드다.
@@ -225,7 +230,7 @@ direct-lab(§2)과 같은 표다: 0 `quit`·EOF·도움말, 1 시작 실패(기�
 | 열 | 내용 |
 |---|---|
 | `time` | ISO 8601, 밀리초, 지역 시간대 |
-| `event` | `start`, `command`, `reject`, `sample`(1초마다), `note`, 엔진 사건(`DirectEngineEvent` 케이스 이름 그대로: `backedOffForHDR`, `resumedAfterHDR`, `osCapLimited`, `overwritten`, `reapplied`, `autoBrightnessActive`, `turnedOff`, `resetUnverified`), 종료 사건(`quit`, `timeout`, `hotkey`, `signal`, `error`) |
+| `event` | `start`, `command`, `reject`, `sample`(1초마다), `note`, 엔진 사건(`DirectEngineEvent` 케이스 이름 그대로: `backedOffForHDR`, `resumedAfterHDR`, `osCapLimited`, `overwritten`, `reapplied`, `autoBrightnessActive`, `turnedOff`, `resetUnverified`, `presetSwitched`, `presetSwitchUnconfirmed`), 종료 사건(`quit`, `timeout`, `hotkey`, `signal`, `error`) |
 | `target_nits` | 명령이 요청한 값(`command`·`reject`), 또는 켜져 있을 때의 목표 |
 | `level_nits`, `cap_nits` | `IOMFBBrightnessLevel`, `BLNitsCap` |
 | `screen_headroom` | NSScreen `maximumExtendedDynamicRangeColorComponentValue` |
@@ -234,7 +239,9 @@ direct-lab(§2)과 같은 표다: 0 `quit`·EOF·도움말, 1 시작 실패(기�
 | `slider` | 슬라이더 위치(0–1) |
 | `hdr_visible` | 스냅숏의 HDR 판단(`HeadroomThresholdDetector`) |
 | `auto_brightness` | macOS 자동 밝기 |
-| `detail` | 자유 글. `start`는 `pid=… probe=… support=… native_max=… follow_auto_brightness=… out=… headroom_check=1\|0 hdr_policy=back-off\|stay`(`hdr_policy`는 항상 끝, `headroom_check=0`이 `--skip-headroom-check`). 엔진 사건은 연관값(예: `capNits=1200.0`, `sliderBelowTop`, `level=600.0 cap=600.0`), `sample`은 `source=engine`/`source=direct`, 종료 사건은 이유와 흔들기 기다림 결과 |
+| `detail` | 자유 글. `start`는 `pid=… probe=… support=… native_max=… follow_auto_brightness=… switch_preset=0\|1 preset=xdr\|sdr\|other out=… headroom_check=1\|0 hdr_policy=back-off\|stay`(`hdr_policy`는 항상 끝, `headroom_check=0`이 `--skip-headroom-check`). 엔진 사건은 연관값(예: `capNits=1200.0`, `sliderBelowTop`, `level=600.0 cap=600.0`, `to=sdr`, `target=xdr`, 끈 이유 `presetSwitchFailed`·`presetChangedOutside`), `sample`은 `source=engine`/`source=direct`, 종료 사건은 이유와 되돌리기·흔들기 기다림 결과 |
+| `cbd_effective_headroom` | (#104, 맨 뒤 열) `min(Headroom, AvailableHeadroom)`. D2가 NSScreen 값과 비교하는 값(위 "D2 새 규칙"). 꺼져 있을 때는 빈 칸 |
+| `preset` | (#104, 맨 뒤 열) 줄을 쓰는 순간의 프리셋 종류 `xdr`·`sdr`·`other`. 읽지 못하면 빈 칸 |
 
 - 엔진이 켜져 있으면(스냅숏 소스가 돌면) 엔진이 받는 스냅숏을 그대로 쓴다. 도구용 `DirectSystem`(`RecordingDirectSystem`)이 엔진의 스냅숏 소스를 감싸 같은 스냅숏을 도구에 먼저, 그다음 엔진에 넘긴다. 주기 읽기를 하나 더 돌리지 않는다. 0.25초 스냅숏 중 1초에 하나를 `sample`로 쓰고, 다른 사건 줄에는 마지막 스냅숏 값을 쓴다. CoreBrightness 값은 1초마다 읽은 값이라 최대 약 1초 늦다.
 - 꺼져 있으면 도구가 1초마다 레벨·cap·슬라이더·NSScreen headroom만 직접 읽는다(CoreBrightness는 읽지 않는다). 나머지 열은 빈 칸이다. 흔드는 동안의 값도 이렇게 남는다.
@@ -267,6 +274,9 @@ direct-lab(§2)과 같은 표다: 0 `quit`·EOF·도움말, 1 시작 실패(기�
 | 엔진 사건 | 네 실행 모두 없음 |
 
 사용자가 눈으로 본 것: `nits 600`, `800`, `1000` 모두 눈으로 확인할 수 있을 만큼 충분히 밝아졌다. #46 완료 기준 2를 채운다.
+
+### D2 새 규칙: `AvailableHeadroom` (#104, 2026-12-02)
+`RequestedHeadroom`처럼 CoreBrightness `EDRState`에 있는 `AvailableHeadroom`을 더해, D2는 `min(Headroom, AvailableHeadroom)`을 NSScreen headroom과 비교한다(`DirectEngine.headroomAgrees`, 값은 `DisplaySnapshot.cbdEffectiveHeadroom`). 근거는 `d2-p3500` 측정이다: P3-500에서 NSScreen 1.0, `Headroom` 1.2, `Available` 1.0이라 옛 규칙은 147/950만 맞았고 새 규칙은 948/950이 맞았다. XDR(NSScreen 1.2, `Headroom` 1.2, `Available` 7.09)은 555/559로 옛 규칙과 같다. `Available`이 없거나 0 이하면 `Headroom`만 쓴다(옛 규칙). 허용 오차 1%와 연속 3번 한도는 그대로다. 이 열의 위치는 아래 CSV 열 표에 있다.
 
 ### 7.3 알게 된 것
 1. **첫 쓰기가 CoreBrightness 읽기를 기다린다.** `nits` 뒤 첫 쓰기까지 B-hotkey에서 약 0.3초였다(명령 20:35:02.587, 첫 레벨 변화 02.880). probe()에서 읽은 `DisplayBrightnessCap`이 3초보다 오래돼, 엔진이 주기 읽기의 첫 CoreBrightness 결과를 기다렸다(`DirectEngine.maxCapAge`). 앱은 probe를 시작할 때 한 번만 하므로, 처음 켤 때마다 이만큼 늦는다. NFR-6(100ms)과 맞지 않아 앱 연결 때 정한다.

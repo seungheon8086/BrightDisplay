@@ -2,7 +2,7 @@ import LabSupport
 
 /// direct-engine-lab 시작 인자 (#46)
 ///
-///     direct-engine-lab --native-max <nit> [--follow-auto-brightness] [--hdr-policy <back-off|stay>] [--skip-headroom-check] [--out <폴더>]
+///     direct-engine-lab --native-max <nit> [--follow-auto-brightness] [--hdr-policy <back-off|stay>] [--skip-headroom-check] [--switch-preset] [--out <폴더>]
 enum EngineLabInvocation: Equatable {
     case run(EngineLabOptions)
     case help
@@ -15,8 +15,10 @@ struct EngineLabOptions: Equatable {
     var followsAutoBrightness = false
     /// `--skip-headroom-check`를 주면 false. `DirectEngineConfiguration.checksHeadroomAgreement`. 시험용(#102 SDR 프리셋)이다.
     var checksHeadroomAgreement = true
-    /// `--hdr-policy`. 기본은 지금 앱 동작(back-off)이다. stay는 #102 시험용이다.
+    /// `--hdr-policy`. 기본은 지금 앱 동작(back-off)이다. stay는 #102 시험용이다. XDR 프리셋의 정책만 바꾼다(SDR 프리셋은 늘 stay).
     var hdrPolicy: HDRPolicyChoice = .backOff
+    /// `--switch-preset`를 주면 true. `DirectEngineConfiguration.switchesPresetWhileBoosting`(#104). 저장소는 메모리뿐이다.
+    var switchesPreset = false
     /// nil이면 ~/bright-data/direct-engine-lab/<YYYYMMDD-HHMMSS>/
     var outputFolder: String?
 }
@@ -24,11 +26,14 @@ struct EngineLabOptions: Equatable {
 extension EngineLabInvocation {
     static let usage = """
         사용법:
-          swift run direct-engine-lab --native-max <nit> [--follow-auto-brightness] [--hdr-policy <back-off|stay>] [--skip-headroom-check] [--out <폴더>]
+          swift run direct-engine-lab --native-max <nit> [--follow-auto-brightness] [--hdr-policy <back-off|stay>] [--skip-headroom-check] [--switch-preset] [--out <폴더>]
         --native-max: N100(슬라이더 맨 위의 SDR 흰색 nit). 필수. 범위 검사는 엔진 probe()가 한다
         --follow-auto-brightness: macOS 자동 밝기가 켜져 있어도 부스트한다(기본: 끔)
         --skip-headroom-check: NSScreen·CoreBrightness headroom 일치 확인(D2)을 끄고 NSScreen 값만 쓴다(#102 SDR 프리셋 시험용, 앱은 쓰지 않음)
-        --hdr-policy: back-off(기본, HDR이 보이면 물러남) 또는 stay(HDR이 보여도 물러나지 않음, #102 시험용이고 앱 동작과 다름)
+        --hdr-policy: back-off(기본, HDR이 보이면 물러남) 또는 stay(HDR이 보여도 물러나지 않음, #102 시험용이고 앱 동작과 다름).
+          XDR 프리셋(와 프리셋을 모를 때)의 정책만 바꾼다. SDR 프리셋(P3-500)과 그 밖의 프리셋은 늘 stay다
+        --switch-preset: 부스트를 켤 때 XDR 프리셋을 SDR 프리셋(P3-500)으로 바꾸고 끌 때 되돌린다(#104). 원래 프리셋 ID는 메모리에만 적어 둔다.
+          lab이 죽으면 되돌리지 않으니, 그때는 `swift run probe preset set 58627742a50b43f0bfbab725628fcbc7`로 직접 되돌린다
         --out 기본값: ~/bright-data/direct-engine-lab/<YYYYMMDD-HHMMSS>/
         """
 
@@ -44,18 +49,23 @@ extension EngineLabInvocation {
         var outputFolder: String?
         var hdrPolicy = HDRPolicyChoice.backOff
         var checksHeadroom = true
+        var switchesPreset = false
         var seen: Set<String> = []
         var index = 0
         while index < arguments.count {
             let name = arguments[index]
-            guard ["--native-max", "--follow-auto-brightness", "--skip-headroom-check", "--hdr-policy", "--out"].contains(name) else {
+            guard ["--native-max", "--follow-auto-brightness", "--skip-headroom-check", "--switch-preset", "--hdr-policy", "--out"].contains(name) else {
                 return .failure(UsageError(description: "모르는 인자: \(name)"))
             }
             guard seen.insert(name).inserted else {
                 return .failure(UsageError(description: "같은 인자를 두 번 줬다: \(name)"))
             }
-            if name == "--follow-auto-brightness" || name == "--skip-headroom-check" {
-                if name == "--skip-headroom-check" { checksHeadroom = false } else { follows = true }
+            if name == "--follow-auto-brightness" || name == "--skip-headroom-check" || name == "--switch-preset" {
+                switch name {
+                case "--skip-headroom-check": checksHeadroom = false
+                case "--switch-preset": switchesPreset = true
+                default: follows = true
+                }
                 index += 1
                 continue
             }
@@ -82,7 +92,7 @@ extension EngineLabInvocation {
         guard let nativeMax else { return .failure(UsageError(description: "--native-max <nit>가 필요하다")) }
         return .success(.run(EngineLabOptions(
             nativeMaxNits: nativeMax, followsAutoBrightness: follows, checksHeadroomAgreement: checksHeadroom, hdrPolicy: hdrPolicy,
-            outputFolder: outputFolder
+            switchesPreset: switchesPreset, outputFolder: outputFolder
         )))
     }
 }

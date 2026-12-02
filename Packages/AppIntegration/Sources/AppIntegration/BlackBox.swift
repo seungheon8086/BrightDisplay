@@ -123,7 +123,7 @@ public final class BlackBoxRecorder {
         switch event {
         case .overwritten, .resetUnverified: true
         case .turnedOff: true
-        case .backedOffForHDR, .resumedAfterHDR, .osCapLimited, .reapplied, .autoBrightnessActive: false
+        case .backedOffForHDR, .resumedAfterHDR, .osCapLimited, .reapplied, .autoBrightnessActive, .presetSwitched, .presetSwitchUnconfirmed: false
         }
     }
 

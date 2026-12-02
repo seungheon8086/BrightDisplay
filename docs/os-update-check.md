@@ -10,7 +10,7 @@ macOS 업데이트 전후에 앱이 OS에 기대는 것이 그대로인지 확�
 |---|---|---|---|---|
 | A1 | DisplayServices 심볼 4개(`GetBrightness`, `SetBrightness`, `SetBrightnessSmooth`(선택), `CanChangeBrightness`)가 있고 읽기 함수는 0을 돌려준다 | 슬라이더를 못 읽고 못 씀 → 엔진·0–100% "사용 불가". `Smooth`만 없으면 계단으로 물러남 | `research/private-apis.md` | S1, S2 |
 | A2 | `disp0`/`AppleCLCD2`에 `IOMFBBrightnessLevel`·`BLNitsCap`이 있고, 써서 다시 읽으면 같은 값이며 실제 빛이 바뀐다 | D 엔진 "사용 불가" 또는 쓰기 거부 | `research/private-apis.md`, `research/d-engine-lab.md` §5 | S1, S2 |
-| A3 | `corebrightnessdiag status-info`에 키 4개(`DisplayBrightnessCap`, `EDRState.Headroom`, `RequestedHeadroom`, `CBAutoBrightnessEnabled`)가 있다 | probe 실패, HDR 물러남·자동 밝기 판단 못 함 | `research/private-apis.md` "읽는 키" | S1 |
+| A3 | `corebrightnessdiag status-info`에 키 5개(`DisplayBrightnessCap`, `EDRState.Headroom`, `RequestedHeadroom`, `CBAutoBrightnessEnabled`, `EDRState.AvailableHeadroom`)가 있다 | probe 실패, HDR 물러남·자동 밝기 판단 못 함. `AvailableHeadroom`이 없으면 P3-500 프리셋 부스트가 D2(headroom 불일치)로 꺼짐 | `research/private-apis.md` "읽는 키" | S1 |
 | A4 | 레벨 = SDR 목표 × headroom (macOS 관계식) | 200%가 1000nit가 아님(밝기가 틀림) | `research/d-engine-lab.md` §7.2 | S2 |
 | A5 | reset 흔들기 뒤 macOS가 자기 값을 다시 쓴다(`BLNitsCap` ≈ max(레벨, N100)) | 끈 뒤 원래 밝기로 안 돌아옴(P5) | `research/d-engine-lab.md` §7.2 | S2 |
 | A6 | 엔진이 macOS 100% 값을 써 두면 macOS는 그 값을 덮지 않고, 다음 슬라이더 변화도 흔들기 뒤와 똑같이 시작한다(`release()`의 전제) | 보통 끄기 뒤 밝기가 틀리거나 다음 키에서 튐 | `research/d-engine-lab.md` §10 | S3 |
@@ -56,8 +56,8 @@ Tools/os-check/run.sh --dry-run  # 할 일만 보여 준다(화면 안 바뀜, �
 ### S1. 읽기 (필수, 1분, 화면 안 바뀜)
 - `sw_vers > <기록 폴더>/os.txt`
 - 앱을 빌드해 켜고 설정 > 진단에서 결과를 본다. "파일로 저장"(기록 폴더에 `diagnostics-<시각>.txt`), "복사"해서 판정 README에 붙인다
-- `cd Packages/SystemBridge && swift test`: 실제 Mac 진단 테스트(이름 15개, 키 6개)가 통과하는지. 실패하면 메시지에 빌드와 빠진 이름이 나온다
-- 통과: 진단 결론 "모두 있음"(21개). 아니면 항목의 영향(부스트 / 부드러움·HDR·자동 밝기 / OSD 모양 / 프리셋 전환)을 보고 §5로
+- `cd Packages/SystemBridge && swift test`: 실제 Mac 진단 테스트(이름 15개, 키 7개)가 통과하는지. 실패하면 메시지에 빌드와 빠진 이름이 나온다
+- 통과: 진단 결론 "모두 있음"(22개). 아니면 항목의 영향(부스트 / 부드러움·HDR·자동 밝기 / OSD 모양 / 프리셋 전환)을 보고 §5로
 
 ### S2. 엔진 쓰기 (필수, 3분, 화면 밝아짐)
 메뉴바 앱은 끈다.

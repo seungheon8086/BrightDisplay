@@ -58,6 +58,31 @@ struct SnapshotSourceTests {
         source.stop()
     }
 
+    @Test("cbdEffectiveHeadroom은 부스트 중에만, cbdHeadroom과 같은 읽은 시각으로 채운다 (#104)")
+    func effectiveHeadroomSnapshot() {
+        let p3500 = CoreBrightnessStatus(
+            displayBrightnessCap: 1000, headroom: 1.2, requestedHeadroom: 1.2, autoBrightnessEnabled: true, availableHeadroom: 1.0)
+        let source = makeSource()
+        var got: [DisplaySnapshot] = []
+        source.start(mode: .boosting) { got.append($0) }
+        #expect(got[0].cbdEffectiveHeadroom == nil)   // 첫 틱에는 CoreBrightness 값이 아직 없다
+        let readAt = clock.now
+        coreBrightness.finish(.success(p3500))
+        source.tick()
+        #expect(got[1].cbdHeadroom == Timed(1.2, readAt: readAt))
+        #expect(got[1].cbdEffectiveHeadroom == Timed(1.0, readAt: readAt))
+        #expect(got[1].cbdEffectiveHeadroom?.readAt == got[1].cbdHeadroom?.readAt)
+        source.stop()
+
+        // hdrOnly에서는 채우지 않는다.
+        let idle = makeSource()
+        idle.start(mode: .hdrOnly) { got.append($0) }
+        coreBrightness.finish(.success(p3500))
+        idle.tick()
+        #expect(got.last?.cbdEffectiveHeadroom == nil)
+        idle.stop()
+    }
+
     @Test("앞 CoreBrightness 읽기가 안 끝났으면 다음 차례는 건너뛴다")
     func skipWhileInFlight() {
         let source = makeSource()

@@ -5,7 +5,7 @@ import Testing
 
 // NFR-5 S1 진단 (#101). 위쪽은 가짜 probes로 판정을, 아래쪽(실제 Mac)은 이 Mac에 이름이 정말 있는지를 본다.
 
-/// 표의 21개. 순서도 `text`와 화면이 같다.
+/// 표의 22개. 순서도 `text`와 화면이 같다.
 private let expectedItems: [(kind: DiagnosticKind, name: String, impact: DiagnosticImpact)] = [
     (.symbol, "DisplayServicesGetBrightness", .boost),
     (.symbol, "DisplayServicesSetBrightness", .boost),
@@ -28,6 +28,7 @@ private let expectedItems: [(kind: DiagnosticKind, name: String, impact: Diagnos
     (.symbol, "CoreDisplay_Display_GetActivePresetIndex", .presetSwitch),
     (.symbol, "CoreDisplay_Display_CopyPreset", .presetSwitch),
     (.symbol, "CoreDisplay_Display_SetActivePresetIndex", .presetSwitch),
+    (.coreBrightnessKey, "Display.EDRState.AvailableHeadroom", .presetSwitch),
 ]
 
 /// 항목 번호(1부터). 지시서의 표와 같은 번호다.
@@ -58,7 +59,7 @@ private func fakeProbes(date: Date = fixedDate) -> DiagnosticsProbes {
         hasGlobalSymbol: { _ in true },
         openFramebuffer: { .success(FakeFramebuffer(level: 600, cap: 1600)) },
         readCoreBrightness: {
-            .success(CoreBrightnessStatus(displayBrightnessCap: 1600, headroom: 1.2, requestedHeadroom: 1.2, autoBrightnessEnabled: false))
+            .success(CoreBrightnessStatus(displayBrightnessCap: 1600, headroom: 1.2, requestedHeadroom: 1.2, autoBrightnessEnabled: false, availableHeadroom: 7.09))
         }
     )
 }
@@ -67,11 +68,11 @@ private func fakeProbes(date: Date = fixedDate) -> DiagnosticsProbes {
 @MainActor
 struct PrivateAPIDiagnosticsFakeTests {
     // 1
-    @Test("모두 있음: 결론 allPresent, 21개 모두 ok, 순서는 표와 같다")
+    @Test("모두 있음: 결론 allPresent, 22개 모두 ok, 순서는 표와 같다")
     func allPresent() async {
         let report = await PrivateAPIDiagnostics.run(probes: fakeProbes())
         #expect(report.conclusion == .allPresent)
-        #expect(report.items.count == 21)
+        #expect(report.items.count == 22)
         #expect(report.items.allSatisfy { $0.result.isOK })
         #expect(report.items.map(\.name) == expectedItems.map(\.name))
         #expect(report.items.map(\.kind) == expectedItems.map(\.kind))
@@ -96,6 +97,7 @@ struct PrivateAPIDiagnosticsFakeTests {
         #expect(result(report, 18) == .ok(detail: "51칸"))
         #expect(result(report, 19) == .ok(detail: "1번"))
         #expect(result(report, 20) == .ok(detail: nil))
+        #expect(result(report, 22) == .ok(detail: "7.09"))
     }
 
     // 2
@@ -175,6 +177,20 @@ struct PrivateAPIDiagnosticsFakeTests {
         #expect(!report.suggestsOSChange)
     }
 
+    @Test("AvailableHeadroom만 없음: 22번 missing, 영향은 presetSwitch, 결론 boostOKButMissing([presetSwitch]) (#104 N2)")
+    func availableHeadroomMissing() async {
+        var probes = fakeProbes()
+        probes.readCoreBrightness = {
+            .success(CoreBrightnessStatus(displayBrightnessCap: 1600, headroom: 1.2, requestedHeadroom: 1.2, autoBrightnessEnabled: false))
+        }
+        let report = await PrivateAPIDiagnostics.run(probes: probes)
+        #expect(result(report, 22) == .missing)
+        #expect(report.items[21].impact == .presetSwitch)
+        #expect(report.items.filter { !$0.result.isOK }.count == 1)
+        #expect(report.conclusion == .boostOKButMissing([.presetSwitch]))
+        #expect(!report.suggestsOSChange)
+    }
+
     @Test("프리셋 영향과 OSD 영향이 함께 없으면 영향 선언 순서(osdLook, presetSwitch)대로")
     func presetSwitchConclusionOrder() async {
         var probes = fakeProbes()
@@ -195,7 +211,7 @@ struct PrivateAPIDiagnosticsFakeTests {
         #expect(report.conclusion == .boostMissing)
     }
 
-    @Test("CoreDisplay 프레임워크 없음: 18–21이 failed, 다른 항목은 그대로, 메뉴 경고(suggestsOSChange)는 false")
+    @Test("CoreDisplay 프레임워크 없음: 18–21이 failed, 다른 항목(22 포함)은 그대로, 메뉴 경고(suggestsOSChange)는 false")
     func noCoreDisplay() async {
         var probes = fakeProbes()
         probes.coreDisplayLoaded = { false }
@@ -203,7 +219,7 @@ struct PrivateAPIDiagnosticsFakeTests {
         for number in 18...21 {
             #expect(result(report, number) == .failed("프레임워크 없음"))
         }
-        for number in 1...17 {
+        for number in [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 22] {
             #expect(result(report, number).isOK)
         }
         #expect(report.conclusion == .boostOKButMissing([.presetSwitch]))
@@ -254,19 +270,19 @@ struct PrivateAPIDiagnosticsFakeTests {
         for number in [1, 2, 3, 7] {
             #expect(result(report, number) == .failed("프레임워크 없음"))
         }
-        for number in [4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21] {
+        for number in [4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22] {
             #expect(result(report, number).isOK)
         }
         #expect(report.conclusion == .boostMissing)
     }
 
     // 6
-    @Test("CoreBrightness 읽기 실패: 6·8·9·10이 failed, 다른 항목은 그대로")
+    @Test("CoreBrightness 읽기 실패: 6·8·9·10·22가 failed, 다른 항목은 그대로")
     func coreBrightnessFails() async {
         var probes = fakeProbes()
         probes.readCoreBrightness = { .failure(.toolFailed("실행할 수 없음")) }
         let report = await PrivateAPIDiagnostics.run(probes: probes)
-        for number in [6, 8, 9, 10] {
+        for number in [6, 8, 9, 10, 22] {
             #expect(result(report, number) == .failed("실행할 수 없음"))
         }
         for number in [1, 2, 3, 4, 5, 7, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21] {
@@ -287,7 +303,7 @@ struct PrivateAPIDiagnosticsFakeTests {
     func capNil() async {
         var probes = fakeProbes()
         probes.readCoreBrightness = {
-            .success(CoreBrightnessStatus(displayBrightnessCap: nil, headroom: 1.2, requestedHeadroom: 1.2, autoBrightnessEnabled: false))
+            .success(CoreBrightnessStatus(displayBrightnessCap: nil, headroom: 1.2, requestedHeadroom: 1.2, autoBrightnessEnabled: false, availableHeadroom: 7.09))
         }
         let report = await PrivateAPIDiagnostics.run(probes: probes)
         #expect(result(report, 6) == .missing)
@@ -426,11 +442,11 @@ struct PrivateAPIDiagnosticsFakeTests {
     }
 
     // 8
-    @Test("text: 시각 줄, macOS·기종 줄, 결론 줄, 항목 21줄이 표 순서")
+    @Test("text: 시각 줄, macOS·기종 줄, 결론 줄, 항목 22줄이 표 순서")
     func textShape() async {
         let report = await PrivateAPIDiagnostics.run(probes: fakeProbes())
         let lines = report.text.components(separatedBy: "\n")
-        #expect(lines.count == 24)
+        #expect(lines.count == 25)
         #expect(lines[0].hasPrefix("AlwaysBrightDisplay 진단 20"))
         #expect(lines[1] == "macOS 27.2.1 (26B131) · MacBookPro18,1")
         #expect(lines[2] == "결론: 모두 있음")
@@ -444,6 +460,7 @@ struct PrivateAPIDiagnosticsFakeTests {
         #expect(lines[20] == "[프리셋 전환] 심볼 CoreDisplay_Display_GetPresetCount: 있음 (51칸)")
         #expect(lines[21] == "[프리셋 전환] 심볼 CoreDisplay_Display_GetActivePresetIndex: 있음 (1번)")
         #expect(lines[23] == "[프리셋 전환] 심볼 CoreDisplay_Display_SetActivePresetIndex: 있음")
+        #expect(lines[24] == "[프리셋 전환] CoreBrightness 키 Display.EDRState.AvailableHeadroom: 있음 (7.09)")
         // 항목 줄의 이름 순서가 표와 같다
         for (index, expected) in expectedItems.enumerated() {
             #expect(lines[3 + index].contains(" \(expected.name):"))
@@ -508,13 +525,15 @@ struct PrivateAPIDiagnosticsFakeTests {
         #expect(names[18] == CoreDisplayPresetAccess.activeIndexSymbol)
         #expect(names[19] == CoreDisplayPresetAccess.copySymbol)
         #expect(names[20] == CoreDisplayPresetAccess.setSymbol)
+        // CoreBrightness 키(22번): `StatusInfo`가 읽는 경로 상수
+        #expect(names[21] == StatusInfoKey.name(StatusInfoKey.availableHeadroom))
         // 상수 값 자체도 알려진 이름과 같다. 누가 상수를 바꾸면 여기서 알아챈다.
         #expect(names == expectedItems.map(\.name))
     }
 
     @Test("CoreBrightness 키 상수가 실제 해석(StatusInfo)이 읽는 경로와 같다")
     func statusInfoKeysDriveParsing() throws {
-        // 상수 경로대로 중첩한 plist를 만들어 `StatusInfo.status`로 읽으면 네 값이 모두 나와야 한다.
+        // 상수 경로대로 중첩한 plist를 만들어 `StatusInfo.status`로 읽으면 다섯 값이 모두 나와야 한다.
         func nested(_ path: [String], _ value: Any) -> [String: Any] {
             path.reversed().reduce(into: [String: Any]()) { partial, key in
                 partial = [key: partial.isEmpty ? value : partial]
@@ -531,6 +550,7 @@ struct PrivateAPIDiagnosticsFakeTests {
             nested(StatusInfoKey.headroom, 1.5),
             nested(StatusInfoKey.requestedHeadroom, 16.0),
             nested(StatusInfoKey.autoBrightnessEnabled, true),
+            nested(StatusInfoKey.availableHeadroom, 7.09),
         ].reduce([:], merge)
         let root: [String: Any] = [
             "CBDisplayInfo": [["UUID": "BUILTIN", "builtIn": true]],
@@ -538,12 +558,13 @@ struct PrivateAPIDiagnosticsFakeTests {
         ]
         let data = try PropertyListSerialization.data(fromPropertyList: root, format: .xml, options: 0)
         let status = try StatusInfo.status(from: data)
-        #expect(status == CoreBrightnessStatus(displayBrightnessCap: 1600, headroom: 1.5, requestedHeadroom: 16, autoBrightnessEnabled: true))
+        #expect(status == CoreBrightnessStatus(displayBrightnessCap: 1600, headroom: 1.5, requestedHeadroom: 16, autoBrightnessEnabled: true, availableHeadroom: 7.09))
 
         #expect(StatusInfoKey.name(StatusInfoKey.displayBrightnessCap) == "Display.DisplayBrightnessCap")
         #expect(StatusInfoKey.name(StatusInfoKey.headroom) == "Display.EDRState.Headroom")
         #expect(StatusInfoKey.name(StatusInfoKey.requestedHeadroom) == "Display.EDRState.RequestedHeadroom")
         #expect(StatusInfoKey.name(StatusInfoKey.autoBrightnessEnabled) == "AutoBrightness.CBAutoBrightnessEnabled")
+        #expect(StatusInfoKey.name(StatusInfoKey.availableHeadroom) == "Display.EDRState.AvailableHeadroom")
     }
 }
 
@@ -582,14 +603,14 @@ struct PrivateAPIDiagnosticsLiveTests {
     }
 
     // 11
-    @Test("키 6개(프레임버퍼 2, CoreBrightness 4)가 모두 ok", .enabled(if: builtInDisplayID() != nil))
+    @Test("키 7개(프레임버퍼 2, CoreBrightness 5)가 모두 ok", .enabled(if: builtInDisplayID() != nil))
     func keysReadable() async {
         let report = await PrivateAPIDiagnostics.run()
-        let bad = notOK(report, numbers: [4, 5, 6, 8, 9, 10])
+        let bad = notOK(report, numbers: [4, 5, 6, 8, 9, 10, 22])
         #expect(bad.isEmpty, "macOS \(report.osVersion)에서 ok가 아닌 키: \(bad)")
     }
 
-    @Test("21개를 표 순서대로 돌려주고, 이 Mac의 빌드와 기종이 들어 있다")
+    @Test("22개를 표 순서대로 돌려주고, 이 Mac의 빌드와 기종이 들어 있다")
     func reportShape() async {
         let report = await PrivateAPIDiagnostics.run()
         #expect(report.items.map(\.name) == expectedItems.map(\.name))

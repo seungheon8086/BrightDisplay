@@ -39,11 +39,16 @@ final class EngineLabRig {
     /// `push`가 스냅숏에 넣는 HDR 판단
     var hdrVisible = false
 
-    init(nativeMax: Double = 500, hdrPolicy: HDRPolicyChoice = .backOff, checksHeadroom: Bool = true) {
+    /// `switchesPreset`가 true면 `--switch-preset`처럼 메모리 저장소로 자동 전환을 켠다(#104).
+    let store: InMemoryPresetRestoreStore?
+
+    init(nativeMax: Double = 500, hdrPolicy: HDRPolicyChoice = .backOff, checksHeadroom: Bool = true, switchesPreset: Bool = false) {
         system = RecordingDirectSystem(base: fake)
+        store = switchesPreset ? InMemoryPresetRestoreStore() : nil
         engine = DirectEngine(
             configuration: DirectEngineConfiguration(
-                nativeMaxNits: nativeMax, checksHeadroomAgreement: checksHeadroom, makeHDRPolicy: { hdrPolicy.makePolicy() }),
+                nativeMaxNits: nativeMax, checksHeadroomAgreement: checksHeadroom, makeHDRPolicy: { hdrPolicy.makePolicy() },
+                switchesPresetWhileBoosting: switchesPreset, presetRestoreStore: store),
             system: system
         )
         let fake = fake
@@ -68,7 +73,8 @@ final class EngineLabRig {
             takenAt: now, level: fake.framebuffer.level, nitsCap: fake.framebuffer.cap, screenHeadroom: 1.2,
             sliderPosition: slider ?? fake.slider.value, hdrVisible: hdrVisible,
             brightnessCap: Timed(1600, readAt: now), cbdHeadroom: Timed(1.2, readAt: now),
-            cbdRequestedHeadroom: Timed(1.2, readAt: now), autoBrightness: Timed(false, readAt: now)
+            cbdRequestedHeadroom: Timed(1.2, readAt: now), autoBrightness: Timed(false, readAt: now),
+            cbdEffectiveHeadroom: Timed(1.2, readAt: now)
         ))
     }
 
@@ -119,6 +125,34 @@ struct EngineLabOptionsTests {
         #expect(EngineLabInvocation.parse(["--native-max", "500", "--follow-auto-brightness", "--hdr-policy", "back-off"])
             == .success(.run(EngineLabOptions(nativeMaxNits: 500, followsAutoBrightness: true, hdrPolicy: .backOff))))
         #expect(EngineLabInvocation.parse(["--native-max", "500", "--hdr-policy", "stay", "-h"]) == .success(.help))
+    }
+
+    @Test("--switch-preset: 없으면 끔, 있으면 켬, 다른 인자와 순서를 섞어도 독립이고 값을 붙이면 거부")
+    func switchPreset() {
+        func switches(_ arguments: [String]) -> Bool? {
+            if case .success(.run(let options)) = EngineLabInvocation.parse(arguments) { return options.switchesPreset }
+            return nil
+        }
+        #expect(switches(["--native-max", "500"]) == false)
+        #expect(switches(["--native-max", "500", "--switch-preset"]) == true)
+        #expect(switches(["--switch-preset", "--hdr-policy", "stay", "--native-max", "500", "--skip-headroom-check"]) == true)
+        #expect(EngineLabInvocation.parse(["--native-max", "500", "--switch-preset", "--out", "~/a"])
+            == .success(.run(EngineLabOptions(nativeMaxNits: 500, switchesPreset: true, outputFolder: "~/a"))))
+        #expect(EngineLabInvocation.parse(["--native-max", "500", "--switch-preset", "-h"]) == .success(.help))
+        for bad in [["--native-max", "500", "--switch-preset", "--switch-preset"], ["--native-max", "500", "--switch-preset", "true"]] {
+            guard case .failure = EngineLabInvocation.parse(bad) else {
+                Issue.record("거부해야 한다: \(bad)")
+                continue
+            }
+        }
+    }
+
+    @Test("도움말: --switch-preset, 메모리 저장소 경고, 되돌리는 명령, --hdr-policy가 XDR 정책만 바꾼다는 설명")
+    func usageMentionsPreset() {
+        let usage = EngineLabInvocation.usage
+        #expect(usage.contains("--switch-preset"))
+        #expect(usage.contains("swift run probe preset set 58627742a50b43f0bfbab725628fcbc7"))
+        #expect(usage.contains("XDR 프리셋"))
     }
 
     @Test("--skip-headroom-check: 없으면 확인 켬, 있으면 끔, --hdr-policy와 순서를 섞어도 독립")
@@ -172,6 +206,8 @@ struct EngineLabCommandTests {
         #expect(EngineLabCommand.parse("nits 1000") == .success(.nits(1000)))
         #expect(EngineLabCommand.parse("  NITS   750.5 ") == .success(.nits(750.5)))
         #expect(EngineLabCommand.parse("off") == .success(.off))
+        #expect(EngineLabCommand.parse("release") == .success(.release))
+        #expect(EngineLabCommand.parse("  RELEASE ") == .success(.release))
         #expect(EngineLabCommand.parse("Status") == .success(.status))
         #expect(EngineLabCommand.parse("EXTEND") == .success(.extend))
         #expect(EngineLabCommand.parse("") == .success(.extend))
@@ -179,6 +215,10 @@ struct EngineLabCommandTests {
         #expect(EngineLabCommand.parse("quit") == .success(.quit))
         #expect(EngineLabCommand.parse("note  사진 3장, 200%  ") == .success(.note("사진 3장, 200%")))
         #expect(EngineLabCommand.parse("Note A b") == .success(.note("A b")))
+        #expect(EngineLabCommand.parse("xdr on") == .success(.xdr(true)))
+        #expect(EngineLabCommand.parse("  XDR   Off ") == .success(.xdr(false)))
+        #expect(EngineLabCommand.parse("preset") == .success(.preset))
+        #expect(EngineLabCommand.parse("PRESET") == .success(.preset))
     }
 
     @Test("거부하는 명령")
@@ -187,8 +227,13 @@ struct EngineLabCommandTests {
         #expect(EngineLabCommand.parse("nits x") == .failure(.notANumber(command: "nits", text: "x")))
         #expect(EngineLabCommand.parse("nits 1 2") == .failure(.extraArguments(command: "nits")))
         #expect(EngineLabCommand.parse("off now") == .failure(.extraArguments(command: "off")))
+        #expect(EngineLabCommand.parse("release x") == .failure(.extraArguments(command: "release")))
         #expect(EngineLabCommand.parse("note") == .failure(.missingText(command: "note")))
         #expect(EngineLabCommand.parse("level 600") == .failure(.unknownCommand("level")))
+        #expect(EngineLabCommand.parse("xdr") == .failure(.missingOnOff(command: "xdr")))
+        #expect(EngineLabCommand.parse("xdr maybe") == .failure(.notOnOff(command: "xdr", text: "maybe")))
+        #expect(EngineLabCommand.parse("xdr on now") == .failure(.extraArguments(command: "xdr")))
+        #expect(EngineLabCommand.parse("preset on") == .failure(.extraArguments(command: "preset")))
     }
 }
 
@@ -205,13 +250,17 @@ struct EngineLabRowTests {
         let snapshot = DisplaySnapshot(
             takenAt: now, level: 1200, nitsCap: 1200, screenHeadroom: 1.2, sliderPosition: 0.984375, hdrVisible: false,
             brightnessCap: Timed(1600, readAt: now), cbdHeadroom: Timed(1.2, readAt: now),
-            cbdRequestedHeadroom: Timed(16, readAt: now), autoBrightness: Timed(true, readAt: now)
+            cbdRequestedHeadroom: Timed(16, readAt: now), autoBrightness: Timed(true, readAt: now),
+            cbdEffectiveHeadroom: Timed(1.2, readAt: now)
         )
-        let row = EngineLabRow(time: time, event: .sample, targetNits: 1000, snapshot: snapshot, detail: "source=engine")
+        let row = EngineLabRow(time: time, event: .sample, targetNits: 1000, snapshot: snapshot, detail: "source=engine", preset: .sdr)
         #expect(row.line(formatter: formatter)
-            == "2026-11-18T20:06:40.123+09:00,sample,1000.0,1200.0,1200.0,1.2,1.2,16.0,1600.0,0.984375,0,1,source=engine")
-        #expect(EngineLabRow.columns.count == 13)
-        #expect(row.line(formatter: formatter).split(separator: ",", omittingEmptySubsequences: false).count == 13)
+            == "2026-11-18T20:06:40.123+09:00,sample,1000.0,1200.0,1200.0,1.2,1.2,16.0,1600.0,0.984375,0,1,source=engine,1.2,sdr")
+        #expect(EngineLabRow.columns.count == 15)
+        #expect(row.line(formatter: formatter).split(separator: ",", omittingEmptySubsequences: false).count == 15)
+        // #104: 새 열 둘은 맨 뒤다. 앞 열의 위치는 그대로다.
+        #expect(EngineLabRow.columns.suffix(2) == ["cbd_effective_headroom", "preset"])
+        #expect(EngineLabRow.columns[12] == "detail")
     }
 
     @Test("직접 읽은 줄: CoreBrightness 열은 빈 칸, 쉼표가 든 detail은 따옴표")
@@ -220,9 +269,9 @@ struct EngineLabRowTests {
         let row = EngineLabRow(time: time, event: .engine(.turnedOff(.sliderBelowTop)), targetNits: nil, snapshot: snapshot,
                                detail: "a, \"b\"")
         #expect(row.line(formatter: formatter)
-            == "2026-11-18T20:06:40.123+09:00,turnedOff,,600.0,600.0,1.2,,,,1.0,,,\"a, \"\"b\"\"\"")
+            == "2026-11-18T20:06:40.123+09:00,turnedOff,,600.0,600.0,1.2,,,,1.0,,,\"a, \"\"b\"\"\",,")
         let empty = EngineLabRow(time: time, event: .start, targetNits: .infinity, snapshot: nil)
-        #expect(empty.line(formatter: formatter) == "2026-11-18T20:06:40.123+09:00,start,inf,,,,,,,,,,")
+        #expect(empty.line(formatter: formatter) == "2026-11-18T20:06:40.123+09:00,start,inf,,,,,,,,,,,,")
     }
 
     @Test("사건 이름: 도구 사건과 DirectEngineEvent 케이스 이름 그대로")
@@ -230,10 +279,12 @@ struct EngineLabRowTests {
         let engineEvents: [DirectEngineEvent] = [
             .backedOffForHDR, .resumedAfterHDR, .osCapLimited(capNits: 900), .overwritten(level: 600, cap: nil),
             .reapplied(countInWindow: 2), .autoBrightnessActive, .turnedOff(.reapplyLimit), .resetUnverified(level: nil, cap: 600),
+            .presetSwitched(to: .sdr), .presetSwitchUnconfirmed(target: .xdr),
         ]
         #expect(engineEvents.map { EngineLabEvent.engine($0).name } == [
             "backedOffForHDR", "resumedAfterHDR", "osCapLimited", "overwritten",
             "reapplied", "autoBrightnessActive", "turnedOff", "resetUnverified",
+            "presetSwitched", "presetSwitchUnconfirmed",
         ])
         let toolEvents: [EngineLabEvent] = [.start, .command, .reject, .sample, .note, .quit, .timeout, .hotkey, .signal, .error]
         #expect(toolEvents.map(\.name) == EngineLabEvent.toolNames)
@@ -249,6 +300,10 @@ struct EngineLabRowTests {
             == "readbackMismatch key=BLNitsCap wrote=1200.0 read=")
         #expect(DirectEngineEvent.turnedOff(.sliderBelowTop).valuesText == "sliderBelowTop")
         #expect(DirectEngineEvent.backedOffForHDR.valuesText == "")
+        #expect(DirectEngineEvent.presetSwitched(to: .sdr).valuesText == "to=sdr")
+        #expect(DirectEngineEvent.presetSwitchUnconfirmed(target: .xdr).valuesText == "target=xdr")
+        #expect(DirectEngineEvent.turnedOff(.presetSwitchFailed).valuesText == "presetSwitchFailed")
+        #expect(DirectEngineEvent.turnedOff(.presetChangedOutside).valuesText == "presetChangedOutside")
         #expect(BoostEngineError.unavailable(.sliderNotAtTop).caseText == "unavailable.sliderNotAtTop")
         #expect(BoostEngineError.unavailable(.unsupportedModel("Mac15,7")).caseText == "unavailable.unsupportedModel(Mac15,7)")
         #expect(BoostEngineError.targetOutOfRange(1200).caseText == "targetOutOfRange(1200.0)")
@@ -327,7 +382,8 @@ struct EngineLabHDRPolicyTests {
                     takenAt: now, level: rig.fake.framebuffer.level, nitsCap: rig.fake.framebuffer.cap, screenHeadroom: 1.0,
                     sliderPosition: rig.fake.slider.value, hdrVisible: false,
                     brightnessCap: Timed(1600, readAt: now), cbdHeadroom: Timed(1.2, readAt: now),
-                    cbdRequestedHeadroom: Timed(1.2, readAt: now), autoBrightness: Timed(false, readAt: now)
+                    cbdRequestedHeadroom: Timed(1.2, readAt: now), autoBrightness: Timed(false, readAt: now),
+                    cbdEffectiveHeadroom: Timed(1.2, readAt: now)
                 ))
                 rig.fake.advance(.milliseconds(250))
             }
@@ -519,6 +575,121 @@ struct EngineLabSessionTests {
         #expect(sample?.line(formatter: TimestampFormatter()).split(separator: ",", omittingEmptySubsequences: false)[2] == "")
     }
 
+    // MARK: 프리셋 (#104)
+
+    /// 실제 소스처럼 250ms마다 스냅숏을 넣으며 시계를 흘린다.
+    private func run(_ rig: EngineLabRig, _ duration: Duration) {
+        var left = duration
+        while left > .zero {
+            let step = min(left, .milliseconds(250))
+            rig.fake.advance(step)
+            rig.push()
+            left -= step
+        }
+    }
+
+    @Test("start 줄에 switch_preset=…과 preset=…이 있고, 새 열 preset은 줄을 쓰는 순간의 프리셋이다")
+    func presetInStartAndColumn() async {
+        let rig = EngineLabRig(switchesPreset: true)
+        await rig.start()
+        let detail = rig.rows("start").first?.detail ?? ""
+        #expect(detail.contains(" switch_preset=1 preset=xdr "))
+        #expect(detail.hasSuffix(" hdr_policy=back-off"))
+        #expect(rig.rows("start").first?.preset == .xdr)
+
+        let off = EngineLabRig()
+        await off.start()
+        #expect(off.rows("start").first?.detail.contains(" switch_preset=0 preset=xdr ") == true)
+    }
+
+    @Test("xdr off / xdr on / preset 명령: 엔진의 setXDR와 presetKind를 부르고 기록한다")
+    func xdrAndPresetCommands() async {
+        let rig = EngineLabRig(switchesPreset: true)
+        await rig.start()
+        rig.session.handle(line: "preset")
+        #expect(rig.rows("command").last?.detail == "preset; xdr")
+        rig.session.handle(line: "xdr off")
+        #expect(rig.rows("command").last?.detail.hasPrefix("xdr off; 전환 시작") == true)
+        #expect(rig.fake.presets.selects == [FakePresetAccess.sdr])
+        rig.fake.advance(.seconds(1))
+        #expect(rig.rows("presetSwitched").count == 1)
+        #expect(rig.rows("presetSwitched").first?.detail == "to=sdr")
+        #expect(rig.rows("presetSwitched").first?.preset == .sdr)
+        rig.session.handle(line: "preset")
+        #expect(rig.rows("command").last?.detail == "preset; sdr")
+        rig.session.handle(line: "xdr on")
+        rig.fake.advance(.seconds(1))
+        #expect(rig.rows("presetSwitched").last?.detail == "to=xdr")
+    }
+
+    @Test("프리셋을 모르거나 그 밖의 프리셋이면 xdr 명령은 아무것도 하지 않고 알린다")
+    func xdrCommandRejected() async {
+        let rig = EngineLabRig(switchesPreset: true)
+        rig.fake.presets.active = FakePresetAccess.adobe
+        await rig.start()
+        rig.session.handle(line: "xdr on")
+        #expect(rig.rows("command").last?.detail.contains("아무것도 하지 않음") == true)
+        #expect(rig.fake.presets.selects.isEmpty)
+    }
+
+    @Test("status 줄: 프리셋 종류와 전환 대기 여부(HDR 정책은 그대로 끝)")
+    func statusShowsPreset() async {
+        let rig = EngineLabRig(switchesPreset: true)
+        await rig.start()
+        rig.session.handle(line: "status")
+        let idle = rig.rows("command").last?.detail
+        #expect(idle?.contains(" | 프리셋 XDR 프리셋 | ") == true)
+        #expect(idle?.contains("전환 대기 중") == false)
+        #expect(idle?.hasSuffix(" | HDR 정책 back-off") == true)
+
+        rig.session.handle(line: "nits 1000")
+        rig.push()
+        rig.session.handle(line: "status")
+        let switching = rig.rows("command").last?.detail
+        #expect(switching?.contains("프리셋 XDR 프리셋(전환 대기 중)") == true)  // select는 했고 아직 바뀌기 전
+        #expect(switching?.contains("effective") == true)
+    }
+
+    @Test("종료: 저장소에 원래 프리셋이 있으면 되돌리기와 흔들기가 끝날 때까지 기다렸다가 끝낸다")
+    func exitWaitsForRestore() async {
+        let rig = EngineLabRig(switchesPreset: true)
+        await rig.start()
+        rig.session.handle(line: "nits 1000")
+        rig.push()
+        run(rig, .seconds(3))
+        #expect(rig.fake.presets.active == FakePresetAccess.sdr)
+        #expect(rig.store?.savedPresetID == FakePresetAccess.xdr)
+
+        rig.session.handle(line: "quit")
+        run(rig, .seconds(1))
+        #expect(rig.exits.isEmpty)  // 아직 되돌리는 중(확인 + 2.5초 안정 대기)
+        run(rig, .seconds(5))
+        #expect(rig.exits == [LabExitCode.normal])
+        #expect(rig.fake.presets.active == FakePresetAccess.xdr)
+        #expect(rig.store?.savedPresetID == nil)
+        #expect(rig.sink.rows.last?.detail.contains("되돌리기·흔들기 끝남") == true)
+    }
+
+    @Test("release 명령은 reset()이 아니라 release()를 부른다: 흔들지 않고 램프로 내려온다. off는 바로 흔든다")
+    func releaseCommandCallsRelease() async {
+        let released = EngineLabRig()
+        await released.boost()
+        let writesBefore = released.fake.framebuffer.writes.count
+        released.session.handle(line: "release")
+        #expect(released.rows("command").last?.detail == "release")
+        #expect(released.session.target == nil)
+        #expect(released.fake.slider.sets.isEmpty)  // reset()이면 바로 슬라이더를 흔든다
+        #expect(released.fake.framebuffer.writes.count > writesBefore)  // 램프 첫 단계를 바로 쓴다
+        released.fake.advance(.milliseconds(400))
+        #expect(released.fake.framebuffer.level == 600)  // N100 500 × headroom 1.2
+        #expect(released.fake.slider.sets.isEmpty)  // 확인되면 흔들지 않는다
+
+        let off = EngineLabRig()
+        await off.boost()
+        off.session.handle(line: "off")
+        #expect(!off.fake.slider.sets.isEmpty)  // 비교: off는 reset()이라 바로 흔든다
+    }
+
     @Test("거부되면 reject 한 줄만 남고 command는 없다")
     func rejectOnly() async {
         let rig = EngineLabRig()
@@ -576,7 +747,7 @@ struct EngineLabSessionTests {
         #expect(rig.exits.count == 1)
     }
 
-    @Test("흔들기가 3초 안에 끝나지 않으면 3초에 끝낸다")
+    @Test("되돌리기·흔들기가 12초 안에 끝나지 않으면 12초에 끝낸다")
     func exitWaitLimit() async {
         let rig = EngineLabRig()
         await rig.start()
@@ -584,11 +755,11 @@ struct EngineLabSessionTests {
         func loop() { _ = rig.system.schedule(after: .milliseconds(400)) { loop() } }
         loop()
         rig.session.handle(line: "quit")
-        rig.fake.advance(.milliseconds(2900))
+        rig.fake.advance(.milliseconds(11900))
         #expect(rig.exits.isEmpty)
         rig.fake.advance(.milliseconds(200))
         #expect(rig.exits == [LabExitCode.normal])
-        #expect(rig.sink.rows.last?.detail.contains("3초 안에 끝나지 않음") == true)
+        #expect(rig.sink.rows.last?.detail.contains("12초 안에 끝나지 않음") == true)
     }
 
     @Test("자동 종료는 마지막 명령 뒤 120초, 명령이 시계를 처음부터 돌린다")

@@ -6,9 +6,11 @@ import SystemBridge
 
 /// D 엔진(`DirectEngine`) 실측 도구. 화면과 밝기를 바꾸므로 사용자가 화면을 보며 직접 실행한다. (#46)
 ///
-///     swift run direct-engine-lab --native-max <nit> [--follow-auto-brightness] [--hdr-policy <back-off|stay>] [--skip-headroom-check] [--out <폴더>]
+///     swift run direct-engine-lab --native-max <nit> [--follow-auto-brightness] [--hdr-policy <back-off|stay>] [--skip-headroom-check] [--switch-preset] [--out <폴더>]
 ///
 /// `--hdr-policy stay`는 HDR이 보여도 물러나지 않는 시험용 정책이다(#102). 앱 동작과 다르다. 기본은 back-off(앱과 같음).
+/// XDR 프리셋의 정책만 바꾼다. SDR 프리셋(P3-500)과 그 밖의 프리셋의 정책은 늘 기본(`StayWhileHDR`)이다.
+/// `--switch-preset`은 부스트를 켤 때 XDR 프리셋을 SDR 프리셋으로 바꾸고 끌 때 되돌린다(#104). 원래 프리셋 ID는 메모리(`InMemoryPresetRestoreStore`)에만 적어 둔다.
 /// `--skip-headroom-check`는 NSScreen·CoreBrightness headroom 일치 확인(D2)을 끄고 NSScreen 값만 쓰는 시험용이다(#102 SDR 프리셋). 앱은 쓰지 않는다.
 ///
 /// 엔진의 public API(`probe`, `apply`, `reset`, `onEvent`, `modelSupport`)만 쓴다. 실행 방법과 안전 수칙: docs/research/d-engine-lab.md §6
@@ -55,7 +57,10 @@ struct DirectEngineLab {
             configuration: DirectEngineConfiguration(
                 nativeMaxNits: options.nativeMaxNits, followsSystemAutoBrightness: options.followsAutoBrightness,
                 checksHeadroomAgreement: options.checksHeadroomAgreement,
-                makeHDRPolicy: { options.hdrPolicy.makePolicy() }
+                makeHDRPolicy: { options.hdrPolicy.makePolicy() },
+                switchesPresetWhileBoosting: options.switchesPreset,
+                // 메모리뿐이라 lab이 죽으면 되돌리지 않는다. 시작할 때 터미널에 알린다(`EngineLabSession.start`).
+                presetRestoreStore: options.switchesPreset ? InMemoryPresetRestoreStore() : nil
             ),
             system: system
         )
