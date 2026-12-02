@@ -59,6 +59,10 @@ public enum BoostStopReason: Equatable, Sendable {
     case unavailable
     /// 그 밖의 실패(쓰기 실패, 다시 읽기 불일치, 다시 적용 한도 등). 안전 복귀로 간다.
     case failure
+    /// 켤 때 프리셋 바꾸기가 확인되지 않아 엔진이 부스트하지 않았다(#104 결정 7).
+    case presetSwitchFailed
+    /// 부스트 중 시스템 설정에서 프리셋이 바뀌어 엔진이 껐다(F5).
+    case presetChangedOutside
 }
 
 /// 앱이 할 일. 배열 순서대로 실행한다. (Q2-2)
@@ -70,6 +74,9 @@ public enum BrightnessAction: Equatable, Sendable {
     /// 엔진 `reset()`. 비상용 되돌리기(슬라이더 흔들기)다. 긴급 해제·엔진 실패·종료·일시 정지·자동 밝기·엔진 사용 불가,
     /// 그리고 macOS 슬라이더가 밖에서 내려가 부스트가 끝날 때 낸다(P5).
     case resetBoost
+    /// 잠자기 때문에 부스트를 잠시 끈다(G2). 엔진은 레벨·cap을 되돌리고 프리셋은 둔다.
+    /// 부스트 중 `willSleep`이 낸다. 깨어나면 다시 켜거나(`applyBoost`) 못 켜면 `resetBoost`로 프리셋을 되돌린다(G3).
+    case suspendBoost
     /// 엔진 `release()`. 사용자가 키·메뉴 슬라이더로 부스트에서 100% 이하로 갈 때만 낸다(#97, Q13).
     /// 엔진은 macOS 100% 값까지 곡선으로 내려오고, 확인되면 흔들지 않는다. 확인이 안 되면 `reset()`과 같이 되돌린다.
     case releaseBoost
@@ -92,4 +99,8 @@ public enum BrightnessNotice: Equatable, Sendable {
     case engineFailed
     /// 긴급 해제로 원래 밝기로 돌아갔다(안전 복귀).
     case emergencyReleased
+    /// 프리셋을 바꾸지 못해 부스트를 켜지 않았다(#104 결정 7).
+    case presetSwitchFailed
+    /// 시스템 설정에서 프리셋이 바뀌어 부스트를 껐다(F5). 사용자가 한 일이라 오류가 아니다.
+    case presetChangedOutside
 }

@@ -51,7 +51,7 @@ struct BrightnessStateMachineTests {
     @Test("③④ 부스트에서 잠자기 → 일시 정지, 깨면 같은 위치로 부스트")
     func sleepAndWake() throws {
         var m = try machine(at: 1.5)
-        #expect(m.handle(.willSleep) == [.resetBoost])
+        #expect(m.handle(.willSleep) == [.suspendBoost])  // 프리셋은 두고 레벨만 되돌린다 (G2)
         #expect(m.state == .paused(resumePosition: 1.5))
         let actions = m.handle(.didWake)
         #expect(m.state == .boosting(position: 1.5, hdrYielding: false))
@@ -115,17 +115,110 @@ struct BrightnessStateMachineTests {
         #expect(!m.handle(.menuSliderMoved(to: 0.3)).contains(.releaseBoost))
     }
 
-    @Test("긴급 해제·엔진 실패·종료·잠자기·자동 밝기·엔진 사용 불가·macOS 슬라이더 내려감은 지금처럼 resetBoost", arguments: [
-        BrightnessEvent.emergencyRelease, .engineStopped(.failure), .willTerminate, .willSleep,
+    @Test("긴급 해제·엔진 실패·종료·자동 밝기·엔진 사용 불가·macOS 슬라이더 내려감은 지금처럼 resetBoost", arguments: [
+        BrightnessEvent.emergencyRelease, .engineStopped(.failure), .willTerminate,
         .autoBrightnessChanged(isOn: true), .engineAvailabilityChanged(isAvailable: false),
         .engineStopped(.autoBrightnessOn), .engineStopped(.unavailable),
         .engineStopped(.systemSliderMoved(to: 0.6)), .systemBrightnessChanged(to: 0.6),
+        .engineStopped(.presetSwitchFailed), .engineStopped(.presetChangedOutside),
     ])
     func otherExitsReset(event: BrightnessEvent) throws {
         var m = try machine(at: 1.5)
         let actions = m.handle(event)
         #expect(actions.contains(.resetBoost), "\(event)")
         #expect(!actions.contains(.releaseBoost), "\(event)")
+    }
+
+    // MARK: - 잠자기·깨어남 (G2, G3)
+
+    @Test("G2: 부스트 중 willSleep → suspendBoost, 일시 정지. resetBoost는 내지 않는다")
+    func sleepSuspendsBoost() throws {
+        var m = try machine(at: 1.5)
+        let actions = m.handle(.willSleep)
+        #expect(actions == [.suspendBoost])
+        #expect(!actions.contains(.resetBoost))
+        #expect(m.state == .paused(resumePosition: 1.5))
+    }
+
+    @Test("G2: 일반에서 willSleep → 할 일 없음")
+    func sleepWhileNormalDoesNothing() throws {
+        var m = try machine(at: 0.5)
+        #expect(m.handle(.willSleep).isEmpty)
+        #expect(m.state == .normal(position: 0.5))
+    }
+
+    @Test("G3: 일시 정지에서 didWake, 슬라이더가 1.0 아래 → resetBoost, 일반(그 값)")
+    func wakeWithLoweredSliderResets() throws {
+        var m = try machine(at: 1.5)
+        _ = m.handle(.willSleep)
+        _ = m.handle(.systemBrightnessChanged(to: 0.6))  // 일시 정지 중에는 값만 기억한다
+        #expect(m.state == .paused(resumePosition: 1.5))
+        #expect(m.handle(.didWake) == [.resetBoost])
+        #expect(m.state == .normal(position: 0.6))
+    }
+
+    @Test("G3: 일시 정지에서 didWake, 막는 이유 있음 → resetBoost 뒤 알림")
+    func wakeWithBlockerResets() throws {
+        var m = try machine(at: 1.5)
+        _ = m.handle(.willSleep)
+        _ = m.handle(.autoBrightnessChanged(isOn: true))
+        #expect(m.handle(.didWake) == [.resetBoost, .notify(.autoBrightnessOn)])
+        #expect(m.state == .normal(position: 1.0))
+
+        var unavailable = try machine(at: 1.5)
+        _ = unavailable.handle(.willSleep)
+        _ = unavailable.handle(.engineAvailabilityChanged(isAvailable: false))
+        #expect(unavailable.handle(.didWake) == [.resetBoost, .notify(.engineUnavailable)])
+    }
+
+    @Test("G3: 일시 정지에서 didWake, 막는 것 없음 → 지금처럼 applyBoost만")
+    func wakeWithoutBlockerStillBoosts() throws {
+        var m = try machine(at: 1.5)
+        _ = m.handle(.willSleep)
+        let actions = m.handle(.didWake)
+        #expect(!actions.contains(.resetBoost))
+        #expect(actions.count == 1)
+        guard case .applyBoost = actions.first else { Issue.record("applyBoost 없음: \(actions)"); return }
+        #expect(m.state == .boosting(position: 1.5, hdrYielding: false))
+    }
+
+    @Test("P5: 일시 정지에서 긴급 해제·종료는 suspendBoost가 아니라 resetBoost")
+    func pausedExitsStillReset() throws {
+        for event in [BrightnessEvent.emergencyRelease, .willTerminate] {
+            var m = try machine(at: 1.5)
+            _ = m.handle(.willSleep)
+            let actions = m.handle(event)
+            #expect(actions.contains(.resetBoost), "\(event)")
+            #expect(!actions.contains(.suspendBoost), "\(event)")
+            #expect(m.state == .normal(position: 1.0))
+        }
+    }
+
+    // MARK: - 프리셋 멈춤 (H1)
+
+    @Test("H1: 부스트 중 프리셋 이유로 멈추면 resetBoost와 같은 이름의 알림, 일반 1.0", arguments: [
+        (BoostStopReason.presetSwitchFailed, BrightnessNotice.presetSwitchFailed),
+        (.presetChangedOutside, .presetChangedOutside),
+    ])
+    func presetStopWhileBoosting(reason: BoostStopReason, notice: BrightnessNotice) throws {
+        var m = try machine(at: 1.5)
+        let actions = m.handle(.engineStopped(reason))
+        #expect(actions == [.resetBoost, .showOSD(position: 1.0), .notify(notice)])
+        #expect(m.state == .normal(position: 1.0))
+    }
+
+    @Test("H1: 부스트 중이 아니면(일반·일시 정지) 프리셋 이유는 아무것도 하지 않는다", arguments: [
+        BoostStopReason.presetSwitchFailed, .presetChangedOutside,
+    ])
+    func presetStopOutsideBoostIsIgnored(reason: BoostStopReason) throws {
+        var normal = try machine(at: 0.5)
+        #expect(normal.handle(.engineStopped(reason)).isEmpty)
+        #expect(normal.state == .normal(position: 0.5))
+
+        var paused = try machine(at: 1.5)
+        _ = paused.handle(.willSleep)
+        #expect(paused.handle(.engineStopped(reason)).isEmpty)
+        #expect(paused.state == .paused(resumePosition: 1.5))
     }
 
     // MARK: - NFR-3
