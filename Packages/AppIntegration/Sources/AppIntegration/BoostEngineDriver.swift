@@ -72,6 +72,10 @@ final class WorkCountingDirectSystem: DirectSystem {
         base.makeSnapshotSource(framebuffer: framebuffer, slider: slider)
     }
 
+    func makePresetAccess(display: CGDirectDisplayID) throws(DisplayPresetError) -> any DisplayPresetAccess {
+        try base.makePresetAccess(display: display)
+    }
+
     func schedule(after delay: Duration, _ work: @escaping @MainActor () -> Void) -> any ScheduledWork {
         let tracked = TrackedWork { [weak self] done in self?.pending.remove(ObjectIdentifier(done)) }
         pending.insert(ObjectIdentifier(tracked))

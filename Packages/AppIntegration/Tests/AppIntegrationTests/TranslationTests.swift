@@ -110,7 +110,7 @@ struct EngineEventFlowTests {
 
     @Test("쓰기 실패 같은 실패는 안전 복귀하고 알린다", arguments: [
         DirectTurnOffReason.reapplyLimit, .headroomMismatch, .writeFailed("가짜"),
-        .readbackMismatch(key: "level", wrote: 720, read: 700),
+        .readbackMismatch(key: "level", wrote: 720, read: 700), .presetSwitchFailed, .presetChangedOutside,
     ])
     func failures(reason: DirectTurnOffReason) async {
         let h = await boosting()
@@ -141,7 +141,7 @@ struct EngineEventFlowTests {
 
     @Test("사건이 없는 엔진 알림은 기록만 한다", arguments: [
         DirectEngineEvent.osCapLimited(capNits: 1000), .overwritten(level: nil, cap: nil), .reapplied(countInWindow: 2),
-        .autoBrightnessActive, .resetUnverified(level: nil, cap: nil),
+        .autoBrightnessActive, .resetUnverified(level: nil, cap: nil), .presetSwitched(to: .sdr), .presetSwitchUnconfirmed(target: .xdr),
     ])
     func logOnly(event: DirectEngineEvent) async {
         let h = await boosting()

@@ -40,6 +40,8 @@ struct EngineLabRow: Equatable {
         "time", "event", "target_nits", "level_nits", "cap_nits", "screen_headroom",
         "cbd_headroom", "cbd_requested_headroom", "display_brightness_cap", "slider", "hdr_visible", "auto_brightness",
         "detail",
+        // #104에서 더한 열. 맨 뒤에 둔다(앞 열의 위치를 바꾸지 않으려고).
+        "cbd_effective_headroom", "preset",
     ]
 
     var time: Date
@@ -48,6 +50,8 @@ struct EngineLabRow: Equatable {
     var targetNits: Double?
     var snapshot: DisplaySnapshot?
     var detail: String = ""
+    /// 줄을 쓰는 순간의 프리셋 종류(`DirectEngine.presetKind()`). 읽지 못하면 nil이고 빈 칸이다. (#104)
+    var preset: DisplayPresetKind?
 
     func line(formatter: TimestampFormatter) -> String {
         csvLine([
@@ -64,12 +68,24 @@ struct EngineLabRow: Equatable {
             Self.flag(snapshot?.hdrVisible),
             Self.flag(snapshot?.autoBrightness?.value),
             detail,
+            Self.number(snapshot?.cbdEffectiveHeadroom?.value),
+            Self.presetName(preset),
         ])
     }
 
     /// Swift 기본 표기(왕복 가능한 가장 짧은 십진수). NaN·∞는 nan, inf, -inf로 쓴다. 없으면 빈 칸
     static func number(_ value: Double?) -> String {
         value.map { "\($0)" } ?? ""
+    }
+
+    /// 프리셋 종류 이름(`xdr`, `sdr`, `other`). 모르면 빈 칸
+    static func presetName(_ kind: DisplayPresetKind?) -> String {
+        switch kind {
+        case .xdr: "xdr"
+        case .sdr: "sdr"
+        case .other: "other"
+        case nil: ""
+        }
     }
 
     /// 참·거짓은 overlay-lab `inset` 열처럼 1, 0. 없으면 빈 칸
@@ -92,6 +108,8 @@ extension DirectEngineEvent {
         case .autoBrightnessActive: "autoBrightnessActive"
         case .turnedOff: "turnedOff"
         case .resetUnverified: "resetUnverified"
+        case .presetSwitched: "presetSwitched"
+        case .presetSwitchUnconfirmed: "presetSwitchUnconfirmed"
         }
     }
 
@@ -104,6 +122,8 @@ extension DirectEngineEvent {
             "level=\(EngineLabRow.number(level)) cap=\(EngineLabRow.number(cap))"
         case .reapplied(let count): "countInWindow=\(count)"
         case .turnedOff(let reason): reason.caseText
+        case .presetSwitched(let kind): "to=\(EngineLabRow.presetName(kind))"
+        case .presetSwitchUnconfirmed(let kind): "target=\(EngineLabRow.presetName(kind))"
         }
     }
 
@@ -118,6 +138,9 @@ extension DirectEngineEvent {
         case .autoBrightnessActive: "자동 밝기가 켜진 채 부스트 중이다"
         case .turnedOff(let reason): "엔진이 꺼졌다: \(reason.korean)"
         case .resetUnverified: "reset 뒤 BLNitsCap ≈ max(레벨, N100)이 맞지 않는다. 밝기 키를 한 번 눌러 주세요"
+        case .presetSwitched(let kind): "프리셋이 \(kind.korean)로 바뀐 것을 확인했다"
+        case .presetSwitchUnconfirmed(let kind):
+            "프리셋을 \(kind.korean)로 바꾸려 두 번 시도했지만 확인되지 않았다. 저장소의 원래 프리셋 ID는 그대로다(되돌리기였다면 다음 실행이 다시 시도)"
         }
     }
 }
@@ -131,6 +154,8 @@ extension DirectTurnOffReason {
         case .writeFailed(let message): "writeFailed \(message)"
         case .sliderBelowTop: "sliderBelowTop"
         case .autoBrightnessOn: "autoBrightnessOn"
+        case .presetSwitchFailed: "presetSwitchFailed"
+        case .presetChangedOutside: "presetChangedOutside"
         }
     }
 
@@ -142,6 +167,8 @@ extension DirectTurnOffReason {
         case .writeFailed: "쓰기 호출이 실패했다"
         case .sliderBelowTop: "슬라이더가 맨 위 아래로 내려갔다"
         case .autoBrightnessOn: "자동 밝기가 켜졌다"
+        case .presetSwitchFailed: "켤 때 SDR 프리셋으로 바꾸는 것이 확인되지 않아 부스트하지 않는다. 원래 프리셋으로 되돌린다"
+        case .presetChangedOutside: "부스트 중 다른 곳에서 프리셋이 바뀌었다. 되돌리지 않고 끈다"
         }
     }
 }
@@ -194,6 +221,17 @@ extension BoostEngineError {
         case .targetOutOfRange: "범위 밖 목표(\(nativeMax)–\(DirectEngine.sdrNitsCap)nit만 받음)"
         case .unavailable(let reason): "사용 불가: \(reason.korean)"
         case .systemFailure(let reason): "시스템 실패: \(reason)"
+        }
+    }
+}
+
+extension DisplayPresetKind {
+    /// 터미널 글에 넣는 이름
+    var korean: String {
+        switch self {
+        case .xdr: "XDR 프리셋"
+        case .sdr: "SDR 프리셋(P3-500)"
+        case .other: "그 밖의 프리셋"
         }
     }
 }

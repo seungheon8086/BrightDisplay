@@ -55,6 +55,9 @@ struct WorkCountingTests {
         func makeFramebuffer() throws(FramebufferError) -> any FramebufferAccess { throw .serviceNotFound }
         func makeSlider(display: CGDirectDisplayID) throws(SliderError) -> any SliderAccess { throw .frameworkUnavailable("스텁") }
         func makeSnapshotSource(framebuffer: any FramebufferAccess, slider: any SliderAccess) -> any SnapshotSource { StubSource() }
+        func makePresetAccess(display: CGDirectDisplayID) throws(DisplayPresetError) -> any DisplayPresetAccess {
+            throw .frameworkUnavailable("스텁")
+        }
         func now() -> ContinuousClock.Instant { scheduler.now() }
         func schedule(after delay: Duration, _ work: @escaping @MainActor () -> Void) -> any ScheduledWork {
             scheduler.schedule(after: delay, work)

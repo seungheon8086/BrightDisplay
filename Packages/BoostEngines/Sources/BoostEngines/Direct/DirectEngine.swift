@@ -1,3 +1,4 @@
+import CoreGraphics
 import os
 import SystemBridge
 
@@ -38,6 +39,18 @@ import SystemBridge
 ///   확인이 안 되면(스냅숏·headroom 없음, 다시 읽기 불일치, 슬라이더를 못 읽음) `reset()`으로 흔든다.
 ///   슬라이더가 맨 위 아래로 움직였으면(바로 다음 키) macOS가 자기 값을 다시 쓰는 중이라 램프를 멈추고 흔들지 않는다(Q16).
 ///   비상 경로(긴급 해제, 오류, 앱 종료, 크래시 다음 실행, HDR 물러남, 엔진 안 `turnOff`)는 지금처럼 `reset()`이다.
+///
+/// ## 프리셋 자동 전환 (#104)
+/// 설정 `switchesPresetWhileBoosting`이 true이고 저장소(`presetRestoreStore`)가 있으면, 켤 때 XDR 프리셋을 SDR 프리셋(P3-500)으로 바꾸고
+/// 끌 때 되돌린다(결정 9: 지휘는 이 엔진이 한다). 바꾸기는 `PresetSwitcher`가 한다: `select` 한 번 → 50ms마다 다시 읽어 최대 3초 확인.
+/// - **켤 때**: 저장소에 원래 ID를 먼저 적고(결정 4) 바꾼다. 확인되는 동안과 확인 뒤 1초(macOS가 500/500을 쓰는 시간)는 레벨·cap을 쓰지 않는다.
+///   확인이 안 되면 다시 시도하지 않고 부스트하지 않는다(`presetSwitchFailed`, 결정 7).
+/// - **끌 때**: `release()`는 램프가 끝난 뒤, `reset()`은 흔들기보다 먼저 되돌린다(확인 뒤 2.5초 기다렸다가 흔든다. XDR로 바꾸면 macOS가
+///   cap을 지우고 약 2초 램프를 하기 때문이다). 확인이 안 되면 한 번 더 하고, 그래도 안 되면 `presetSwitchUnconfirmed`(결정 6)이고 저장소는 그대로다.
+/// - **다음 실행**: `restoreSystemValues()`가 저장소에 남은 ID를 되돌린다.
+/// - **감시**(결정 5): 부스트 중 1초마다 지금 프리셋을 읽어, 엔진이 확인한 것과 다르면 `presetChangedOutside`로 끄고 되돌리지 않는다.
+/// - **메뉴**: `presetKind()`와 `setXDR(enabled:)`. 부스트 중에 바꾸면 부스트는 유지하고, 확인과 안정 대기 뒤 HDR 정책을 새로 만든다(C).
+/// - 프리셋 함수나 대상 ID를 못 찾으면(S4) 전환만 못 쓰고 부스트는 된다.
 @MainActor
 public final class DirectEngine: BoostEngine {
     // MARK: 엔진 자기 상수 (P6, NFR-3). Core의 상수를 쓰지 않는다.
@@ -74,6 +87,10 @@ public final class DirectEngine: BoostEngine {
     nonisolated static let wiggleStep: Duration = .milliseconds(500)
     /// 슬라이더가 1 − 이 값보다 작으면 맨 위가 아니다
     nonisolated static let sliderTopTolerance: Float = 1.0 / 128
+    /// 프리셋을 바꾼 뒤 레벨·cap을 쓰기 전에 기다리는 시간. 측정(#102 preset-set-results-1, 2)을 바탕으로 Claude가 정했다.
+    /// SDR로: 확인 뒤 0.5초 안에 macOS가 500/500을 썼다. XDR로: macOS가 level과 headroom을 함께 약 2.05초 램프했다.
+    nonisolated static let settleToSDR: Duration = .seconds(1)
+    nonisolated static let settleToXDR: Duration = .milliseconds(2500)
     /// `release()`가 목표(N100 × headroom)를 계산할 때 쓰는 스냅숏이 이보다 오래되면 흔들기로 물러난다(Q14 "오래됐으면").
     /// 부스트 중 스냅숏은 0.25초마다 온다.
     nonisolated static let releaseSnapshotMaxAge: Duration = .seconds(1)
@@ -112,6 +129,47 @@ public final class DirectEngine: BoostEngine {
     /// `release()` 램프의 목표(macOS 100% 값). nil이 아니면 지금 `ramp`는 보통 끄기 램프다.
     /// 이 동안 스냅숏은 멈춰 있고(`target`이 없다), `latest`는 `release()` 때의 스냅숏을 들고 있다(램프 중 `apply`가 쓴다).
     private var releaseGoal: Double?
+
+    // MARK: 프리셋 전환 상태 (#104)
+
+    /// probe()가 하드웨어를 잡을 때 만든다. 못 만들면 nil(S4).
+    private var presetAccess: (any DisplayPresetAccess)?
+    private var presetSwitcher: PresetSwitcher?
+    /// probe() 때 한 번 본다: 유효한 프리셋 목록에 `xdrPresetID`와 `sdrPresetID`가 각각 정확히 한 번 있는가.
+    private var presetTargetsFound = false
+    /// 진행 중인 프리셋 전환. 있는 동안은 레벨·cap을 쓰지 않고 감시도 하지 않는다. `reset()`이 비우지 않는다(되돌리기는 끝까지 간다).
+    private var presetTransition: PresetTransition?
+    /// 엔진이 마지막으로 확인한 프리셋. 감시(결정 5)의 기준이다.
+    private var lastConfirmedPreset: DisplayPresetID?
+    /// 감시 주기를 세는 스냅숏 수(4번에 한 번 = 1초)
+    private var snapshotsSinceWatch = 0
+    /// 이번 부스트가 켤 때 프리셋 검사를 아직 지나지 않았다. 전환 중이거나 흔들기 중이면 끝난 뒤에 지난다.
+    private var presetStartPending = false
+    /// 프리셋 전환이 끝난 뒤 흔들기를 시작해야 한다(`reset()`, `restoreSystemValues()`가 되돌리기를 먼저 하는 경우)
+    private var wiggleAfterPreset = false
+    /// 물러나 있는 동안 정책을 새로 만들었다. 다음 스냅숏에서 새 정책의 답으로 다시 올릴지 본다.
+    private var policyReplacedWhileBackedOff = false
+
+    private struct PresetTransition {
+        enum Kind: Equatable {
+            /// 켤 때 자동 전환(SDR로). 시도는 한 번뿐이다(결정 7).
+            case boostStart
+            /// 메뉴 토글(`setXDR`)
+            case menu
+            /// 저장소의 원래 프리셋으로 되돌리기
+            case restore
+        }
+        enum Phase {
+            /// `select`를 했고 확인하는 중
+            case switching
+            /// 확인했고 macOS가 값을 쓰는 동안 기다리는 중
+            case settling
+        }
+        var kind: Kind
+        var phase: Phase
+        var targetID: DisplayPresetID
+        var settle: (any ScheduledWork)?
+    }
 
     // 되돌리기 상태. reset()이 비우지 않는다(흔들기는 끝까지 간다).
     /// 마지막 흔들기 뒤로 쓰기 호출까지 간 적이 있는가
@@ -152,7 +210,7 @@ public final class DirectEngine: BoostEngine {
     public init(configuration: DirectEngineConfiguration, system: any DirectSystem) {
         self.configuration = configuration
         self.system = system
-        hdrPolicy = configuration.makeHDRPolicy()
+        hdrPolicy = configuration.makeHDRPolicy()  // probe 전이라 프리셋을 모른다(XDR 정책). 켤 때 다시 고른다.
     }
 
     // MARK: - BoostEngine
@@ -192,6 +250,7 @@ public final class DirectEngine: BoostEngine {
         probedStatus = (status, system.now())
         modelSupport = support
         if hardware == nil { hardware = (framebuffer, slider) }
+        preparePresets(display: display)
         Self.logger.info("probe: available, model \(model), support \(String(describing: support))")
         return .available
     }
@@ -231,6 +290,13 @@ public final class DirectEngine: BoostEngine {
         let wasReleasing = releaseGoal != nil
         releaseGoal = nil
         target = targetNits
+        if previousTarget == nil {
+            // 꺼져 있다가 켜는 첫 `apply`: 지금 프리셋에 맞는 HDR 정책을 새로 고르고, 켤 때 프리셋 검사(자동 전환)를 예약한다.
+            hdrPolicy = makePolicyForCurrentPreset()
+            policyReplacedWhileBackedOff = false
+            presetStartPending = true
+            snapshotsSinceWatch = 0
+        }
         if snapshots == nil {
             let source = system.makeSnapshotSource(framebuffer: hardware.framebuffer, slider: hardware.slider)
             snapshots = source
@@ -238,13 +304,33 @@ public final class DirectEngine: BoostEngine {
         }
         // 램프 중 새 목표: 다음 스냅숏(250ms)을 기다리지 않고 바로 다시 시작한다. 같은 목표면 지금 램프를 그대로 둔다.
         let changedDuringRamp = ramp != nil && (wasReleasing || previousTarget.map { Self.differs($0, targetNits) } == true)
-        reconcile(restartingRamp: changedDuringRamp)
+        continueBoost(restartingRamp: changedDuringRamp)
     }
 
     /// 원래 밝기로 돌아간다. 어떤 상태에서 불러도 안전하고 던지지 않는다(P5).
+    ///
+    /// 저장소에 원래 프리셋 ID가 있고 지금이 SDR 프리셋이면, **프리셋 되돌리기를 먼저** 하고 흔들기는 그 뒤에 한다.
+    /// 이유: P3-500에서는 흔들기로 `BLNitsCap` 1200이 지워지지 않았고 XDR로 바꾸면 macOS가 cap을 지웠다(d2-p3500-2 15:59:10, 15:59:35).
+    /// macOS 램프(약 2초) 중에 흔들기 관계식을 보면 헛된 `resetUnverified`가 난다. 프리셋 쪽 실패는 사건으로만 알리고 흔들기를 막지 않는다.
     public func reset() {
+        reset(forceRestore: false)
+    }
+
+    /// - Parameter forceRestore: true면 지금 프리셋을 읽은 값과 관계없이 저장소의 ID로 되돌린다(켤 때 전환이 확인되지 않은 채 끝난 경우).
+    private func reset(forceRestore: Bool) {
+        // 켤 때 전환이 아직 확인되지 않았다면 하드웨어가 이미 바뀌는 중일 수 있다. 읽은 값만 믿지 않고 `select`로 덮어쓴다.
+        let interruptedSwitch = presetTransition.map { $0.kind == .boostStart && $0.phase == .switching } ?? false
         clearBoostState()
-        if touched, wiggle == nil { startWiggle(attempt: 1) }
+        let wantsWiggle = touched && wiggle == nil
+        if presetTransition != nil {
+            // 되돌리기나 메뉴 전환이 돌고 있다. 흔들기는 그것이 끝난 뒤에 한다.
+            if wantsWiggle { wiggleAfterPreset = true }
+            return
+        }
+        if wantsWiggle { wiggleAfterPreset = true }
+        if beginRestoreIfNeeded(force: forceRestore || interruptedSwitch) { return }  // 흔들기는 되돌리기가 끝난 뒤(`finishTransition`)
+        wiggleAfterPreset = false
+        if wantsWiggle { startWiggle(attempt: 1) }
     }
 
     /// 켜져 있는 동안의 상태를 모두 비운다. 되돌리기 상태(`touched`, `wiggle`)는 그대로다. `reset()`과 `release()`가 함께 쓴다.
@@ -263,15 +349,26 @@ public final class DirectEngine: BoostEngine {
         reapplyTimes = []
         lastOSCapLimited = nil
         reportedAutoBrightness = false
-        hdrPolicy = configuration.makeHDRPolicy()
         releaseGoal = nil
+        // 프리셋 쪽: 켤 때 전환은 버린다(확인을 멈춘다). 되돌리기와 메뉴 전환은 하던 대로 간다.
+        if presetTransition?.kind == .boostStart {
+            presetTransition?.settle?.cancel()
+            presetSwitcher?.cancel()
+            presetTransition = nil
+        }
+        presetStartPending = false
+        lastConfirmedPreset = nil
+        snapshotsSinceWatch = 0
+        policyReplacedWhileBackedOff = false
+        hdrPolicy = makePolicyForCurrentPreset()
     }
 
     /// 사용자가 부스트를 보통으로 끌 때(#97, Q12–Q16). macOS 100% 값까지 곡선으로 내려오고, 확인되면 흔들지 않는다.
     /// 확인이 안 되면 `reset()`과 같은 되돌리기를 한다. 어떤 상태에서 불러도 안전하고 던지지 않는다.
     public func release() {
         // 쓴 적이 없거나(흔들 것 없음) 이미 흔드는 중이면(끝까지 가게 둔다) reset()과 같다.
-        guard touched, wiggle == nil, let hardware else {
+        // 프리셋 전환이 돌고 있으면 램프와 macOS의 값 쓰기가 겹친다. 램프를 하지 않고 `reset()`으로 간다(흔들기는 전환 뒤).
+        guard touched, wiggle == nil, presetTransition == nil, let hardware else {
             reset()
             return
         }
@@ -340,6 +437,8 @@ public final class DirectEngine: BoostEngine {
     private func letGo() {
         clearBoostState()
         touched = false
+        // 램프가 끝났거나 macOS가 값을 쓰는 중이다. 저장소에 원래 프리셋이 있으면 이제 되돌린다(흔들기는 없다).
+        _ = beginRestoreIfNeeded(force: false)
     }
 
     /// 앱이 비정상 종료한 뒤 다음 실행에서, 이번 실행에서 쓴 적이 없어도 macOS 값을 되살린다. (R6 C1 Q13)
@@ -351,6 +450,10 @@ public final class DirectEngine: BoostEngine {
     public func restoreSystemValues() {
         guard hardware != nil else { return }
         reset()
+        if presetTransition != nil {
+            wiggleAfterPreset = true  // 저장소의 프리셋을 먼저 되돌리고, 흔들기는 그 뒤에 한다(결정 4)
+            return
+        }
         if wiggle == nil { startWiggle(attempt: 1) }
     }
 
@@ -377,13 +480,28 @@ public final class DirectEngine: BoostEngine {
             }
         }
 
+        // 프리셋을 바꾸는 중이거나 바꾼 뒤 macOS가 값을 쓰는 동안에는 스냅숏만 받는다. 쓰지 않고, 감시와 HDR 판단도 하지 않는다.
+        guard presetTransition == nil else { return }
+        if watchPresetChangedOutside() { return }
+
         if let visible = snapshot.hdrVisible {
-            switch hdrPolicy.update(hdrVisible: visible, at: now) {
-            case .stay: break
-            case .backOff: backOff()
-            case .resume:
-                backedOffForHDR = false
-                emit(.resumedAfterHDR)
+            let action = hdrPolicy.update(hdrVisible: visible, at: now)
+            if policyReplacedWhileBackedOff, backedOffForHDR {
+                // 물러나 있는 동안 프리셋이 바뀌어 정책을 새로 만들었다. 새 정책이 물러나라고 하지 않으면(stay) 이제 올린다.
+                policyReplacedWhileBackedOff = false
+                if action != .backOff {
+                    backedOffForHDR = false
+                    emit(.resumedAfterHDR)
+                }
+            } else {
+                policyReplacedWhileBackedOff = false
+                switch action {
+                case .stay: break
+                case .backOff: backOff()
+                case .resume:
+                    backedOffForHDR = false
+                    emit(.resumedAfterHDR)
+                }
             }
         }
         guard !backedOffForHDR, ramp == nil else { return }
@@ -443,7 +561,9 @@ public final class DirectEngine: BoostEngine {
     /// `restartingRamp`는 램프 중에 `apply`가 새 목표를 줬을 때만 true다. 이때는 새 램프를 쓸 수 있다고 확인한 뒤에만
     /// 지금 램프를 버린다. 쓸 수 없는 조건이면 지금 램프가 그대로 끝나고, 새 목표는 그 뒤 스냅숏이 맞춘다.
     private func reconcile(restartingRamp: Bool = false) {
-        guard let target, let hardware, let snapshot = latest, wiggle == nil, restartingRamp || ramp == nil, !backedOffForHDR, overwrite == nil else {
+        guard let target, let hardware, let snapshot = latest, wiggle == nil, presetTransition == nil,
+              restartingRamp || ramp == nil, !backedOffForHDR, overwrite == nil
+        else {
             return
         }
         let now = snapshot.takenAt
@@ -675,13 +795,255 @@ public final class DirectEngine: BoostEngine {
         touched = false
         if !verified { emit(.resetUnverified(level: level, cap: cap)) }
         // 흔드는 동안 들어온 apply, 또는 물러난 뒤 HDR이 끝난 경우
-        reconcile()
+        continueBoost()
     }
 
     /// macOS 관계식 `BLNitsCap` ≈ max(레벨, N100). R4 가설 7이라 R5 실측에서 확인한다(Q3).
     private func relationHolds(level: Double, cap: Double) -> Bool {
         let expected = max(level, configuration.nativeMaxNits)
         return abs(cap - expected) <= expected * Self.relationTolerance
+    }
+
+    // MARK: - 프리셋 전환 (#104)
+
+    /// 지금 프리셋의 종류. 프리셋을 읽지 못하면(함수 없음, 대상 ID 없음, 읽기 실패, probe 전) nil이다. 앱은 nil이면 XDR 토글을 숨긴다.
+    /// "전환 가능"은 이 값이 nil이 아니라는 뜻이다.
+    public func presetKind() -> DisplayPresetKind? {
+        guard presetTargetsFound, let access = presetAccess, let id = try? access.activePresetID() else { return nil }
+        return kind(of: id)
+    }
+
+    /// 프리셋을 바꾸는 중이거나 바꾼 뒤 안정 대기 중인가(그동안 엔진은 레벨·cap을 쓰지 않는다). 읽기 전용이다. lab의 `status`가 보여 준다.
+    public var isSwitchingPreset: Bool { presetTransition != nil }
+
+    /// 메뉴 "XDR" 토글. 부스트 중이든 아니든 부를 수 있다. 전환을 시작했으면 true이고, 확인 결과는 사건으로 알린다
+    /// (`presetSwitched`, 한 번 더 해도 안 되면 `presetSwitchUnconfirmed`).
+    ///
+    /// - `presetKind()`가 nil이거나 `.other`면 false(아무것도 하지 않는다). 이미 원하는 쪽이면 true(아무것도 하지 않고 사건도 없다).
+    /// - 시작하면 저장소를 지운다(N6): 메뉴로 고른 것은 사용자의 선택이라 부스트를 끌 때 되돌리지 않는다.
+    /// - 부스트 중이면 부스트는 유지한다(C). 확인과 안정 대기(XDR로 갈 때 2.5초, SDR로 갈 때 1초) 동안 쓰지 않고, 끝나면 덮어쓰기 추적을 비우고
+    ///   HDR 정책을 새로 만든 뒤 다시 쓴다.
+    @discardableResult
+    public func setXDR(enabled: Bool) -> Bool {
+        guard let current = presetKind(), current != .other else { return false }
+        let wanted: DisplayPresetKind = enabled ? .xdr : .sdr
+        let id = enabled ? configuration.xdrPresetID : configuration.sdrPresetID
+        // 다른 쪽으로 가는 전환이 아직 확인 중이면, 읽은 값이 원하는 쪽이어도 곧 바뀔 수 있으므로 새 전환으로 덮어쓴다.
+        let switchingElsewhere = presetSwitcher?.target.map { $0 != id } ?? false
+        if current == wanted, !switchingElsewhere { return true }
+
+        configuration.presetRestoreStore?.save(nil)
+        if target != nil {
+            // 쓰기를 멈춘다. 이미 쓴 값은 전환 뒤 macOS가 바꾸므로 "쓴 값"으로 기억하지 않는다.
+            ramp?.work?.cancel()
+            ramp = nil
+            written = nil
+            overwrite = nil
+        }
+        beginTransition(.menu, to: id, attempts: 2, force: switchingElsewhere)
+        return true
+    }
+
+    private func kind(of id: DisplayPresetID) -> DisplayPresetKind {
+        if id == configuration.xdrPresetID { return .xdr }
+        if id == configuration.sdrPresetID { return .sdr }
+        return .other
+    }
+
+    /// 지금 프리셋에 맞는 HDR 정책을 만든다. `.sdr`와 `.other`는 SDR 프리셋 정책(기본 stay), `.xdr`이거나 모르면 XDR 정책(E5, N7).
+    private func makePolicyForCurrentPreset() -> any HDRResponsePolicy {
+        switch presetKind() {
+        case .sdr, .other: configuration.makeSDRPresetHDRPolicy()
+        case .xdr, nil: configuration.makeHDRPolicy()
+        }
+    }
+
+    /// probe()가 하드웨어를 잡을 때 프리셋 접근을 만든다. 실패해도 probe() 결과는 바뀌지 않는다(S4). 로그만 남긴다.
+    private func preparePresets(display: CGDirectDisplayID) {
+        if presetAccess == nil {
+            do {
+                let access = try system.makePresetAccess(display: display)
+                presetAccess = access
+                presetSwitcher = PresetSwitcher(
+                    access: access, schedule: { [system] in system.schedule(after: $0, $1) }, now: { [system] in system.now() }
+                )
+            } catch {
+                Self.logger.info("probe: 프리셋 접근을 만들지 못해 자동 전환을 쓰지 않음 (\(String(describing: error)))")
+                return
+            }
+        }
+        guard let access = presetAccess else { return }
+        do {
+            let ids = try access.presets().map(\.id)
+            let xdr = ids.filter { $0 == configuration.xdrPresetID }.count
+            let sdr = ids.filter { $0 == configuration.sdrPresetID }.count
+            presetTargetsFound = xdr == 1 && sdr == 1
+            if !presetTargetsFound {
+                Self.logger.info("probe: XDR·SDR 프리셋 ID가 목록에 정확히 한 번씩 없어 자동 전환을 쓰지 않음 (XDR \(xdr)번, SDR \(sdr)번)")
+            }
+        } catch {
+            presetTargetsFound = false
+            Self.logger.info("probe: 프리셋 목록을 읽지 못해 자동 전환을 쓰지 않음 (\(String(describing: error)))")
+        }
+    }
+
+    /// 쓰기를 이어 간다. 프리셋 전환이나 흔들기가 막고 있으면 아무것도 하지 않는다(그것이 끝날 때 다시 부른다).
+    /// 켤 때 프리셋 검사가 남아 있으면 먼저 지난다: 자동 전환 조건이 맞으면 전환을 시작하고 돌아온다.
+    private func continueBoost(restartingRamp: Bool = false) {
+        guard target != nil, wiggle == nil, presetTransition == nil else { return }
+        if presetStartPending {
+            presetStartPending = false
+            if startPresetSwitchIfNeeded() { return }
+        }
+        reconcile(restartingRamp: restartingRamp)
+    }
+
+    /// 자동 전환 기능이 켜져 있는가: 설정이 true이고 저장소가 있다. 저장소가 없으면 크래시 뒤 복원을 못 하므로 전환도 감시도 하지 않는다.
+    private var automaticSwitchingIsOn: Bool {
+        configuration.switchesPresetWhileBoosting && configuration.presetRestoreStore != nil
+    }
+
+    /// 켤 때 자동 전환(결정 4, 7, 9). 조건: 설정이 켜짐, 저장소 있음, 지금이 XDR. 전환을 시작했으면 true.
+    private func startPresetSwitchIfNeeded() -> Bool {
+        guard automaticSwitchingIsOn else { return false }
+        if let kind = presetKind() { lastConfirmedPreset = presetKindID(kind) }  // 감시 기준: 지금 프리셋
+        guard let store = configuration.presetRestoreStore, presetSwitcher != nil, presetKind() == .xdr else { return false }
+        // 크래시에 대비해 바꾸기 **전에** 원래 ID를 적는다(결정 4).
+        store.save(configuration.xdrPresetID)
+        beginTransition(.boostStart, to: configuration.sdrPresetID, attempts: 1, force: false)
+        return true
+    }
+
+    private func presetKindID(_ kind: DisplayPresetKind) -> DisplayPresetID? {
+        switch kind {
+        case .xdr: configuration.xdrPresetID
+        case .sdr: configuration.sdrPresetID
+        case .other: try? presetAccess?.activePresetID()
+        }
+    }
+
+    /// 저장소에 원래 프리셋 ID가 있으면 되돌리기를 시작한다. 시작했거나 이미 돌고 있으면 true.
+    /// - `force`가 false면 지금 프리셋을 읽어 본다: SDR 프리셋일 때만 되돌리고, 다른 프리셋이면 사용자가 바꾼 것으로 보고 저장소만 지운다.
+    ///   읽지 못하면(nil) 저장소를 그대로 두고 false다(다음 실행이 다시 본다).
+    /// - `force`가 true면 지금 값과 관계없이 `select`로 되돌린다.
+    private func beginRestoreIfNeeded(force: Bool) -> Bool {
+        guard let store = configuration.presetRestoreStore, let saved = store.savedPresetID, presetSwitcher != nil else { return false }
+        if presetTransition?.kind == .restore { return true }
+        if !force {
+            guard let current = presetKind() else { return false }
+            guard current == .sdr else {
+                store.save(nil)
+                return false
+            }
+        }
+        beginTransition(.restore, to: saved, attempts: 2, force: force)
+        return true
+    }
+
+    /// 프리셋 바꾸기를 시작한다. 진행 중인 전환이 있으면 그 확인을 버리고 새로 시작한다.
+    private func beginTransition(_ kind: PresetTransition.Kind, to id: DisplayPresetID, attempts: Int, force: Bool) {
+        guard let switcher = presetSwitcher else { return }
+        presetTransition?.settle?.cancel()
+        presetTransition = PresetTransition(kind: kind, phase: .switching, targetID: id)
+        let result = switcher.start(id, attempts: attempts, force: force) { [weak self] outcome in
+            guard let self else { return }
+            switch outcome {
+            case .confirmed: transitionConfirmed(alreadyThere: false)
+            case .failed: transitionFailed()
+            }
+        }
+        switch result {
+        case .started: break
+        case .alreadyThere: transitionConfirmed(alreadyThere: true)
+        case .failed: transitionFailed()
+        }
+    }
+
+    private func transitionConfirmed(alreadyThere: Bool) {
+        guard var transition = presetTransition else { return }
+        let confirmedKind = kind(of: transition.targetID)
+        lastConfirmedPreset = transition.targetID
+        if transition.kind == .restore { configuration.presetRestoreStore?.save(nil) }
+        if !alreadyThere { emit(.presetSwitched(to: confirmedKind)) }
+
+        // 안정 대기: 바꾼 뒤 macOS가 레벨·cap을 쓰고 램프하는 동안 건드리지 않는다. 쓸 것(부스트, 흔들기)이 없으면 기다리지 않는다.
+        // XDR로 바꾸면 macOS가 level과 headroom을 함께 약 2.05초 램프하고(preset-set-results-2), SDR로 바꾸면 확인 뒤 0.5초 안에 500/500을 쓴다.
+        let hasWorkToWaitFor = target != nil || wiggleAfterPreset
+        let delay: Duration = alreadyThere || !hasWorkToWaitFor ? .zero : (transition.targetID == configuration.xdrPresetID ? Self.settleToXDR : Self.settleToSDR)
+        guard delay > .zero else {
+            finishTransition()
+            return
+        }
+        transition.phase = .settling
+        transition.settle = system.schedule(after: delay) { [weak self] in self?.finishTransition() }
+        presetTransition = transition
+    }
+
+    /// 한 번 더 해도 확인되지 않았다.
+    private func transitionFailed() {
+        guard let transition = presetTransition else { return }
+        presetTransition = nil
+        let failedKind = kind(of: transition.targetID)
+        switch transition.kind {
+        case .boostStart:
+            // 결정 7: 부스트하지 않는다. 저장소에 적은 원래 프리셋으로 되돌리기를 시작한다(하드웨어가 늦게 바뀌었을 수 있어 강제로).
+            // 되돌리기를 **먼저** 시작한다. 앱이 `turnedOff`를 받고 `reset()`을 다시 부르면(재진입), 그 `reset()`은 이미 도는 되돌리기를
+            // 건드리지 않는다. 순서가 반대면 그 `reset()`이 지금 프리셋(아직 XDR)을 읽고 "밖에서 바뀜"으로 보아 저장소만 지운다.
+            reset(forceRestore: true)
+            emit(.turnedOff(.presetSwitchFailed))
+        case .restore:
+            // 결정 6: 경고. 저장소는 그대로 둔다(다음 실행이 다시 시도). 흔들기는 막지 않는다(P5).
+            emit(.presetSwitchUnconfirmed(target: failedKind))
+            finishTransition()
+        case .menu:
+            emit(.presetSwitchUnconfirmed(target: failedKind))
+            if let actual = try? presetAccess?.activePresetID() { lastConfirmedPreset = actual }  // 감시 기준은 실제로 읽은 값
+            finishTransition()
+        }
+    }
+
+    /// 확인과 안정 대기가 끝났다. 부스트 중이면 덮어쓰기 추적을 비우고 정책을 새로 만든 뒤, 흔들기가 기다리고 있으면 시작하고 아니면 이어 쓴다.
+    private func finishTransition() {
+        presetTransition = nil
+        if target != nil {
+            // macOS가 레벨·cap을 바꿔 썼으므로 "쓴 값"과 덮어쓰기 기록은 모두 낡았다. 프리셋이 바뀌었을 수 있으니 정책도 다시 고른다.
+            ramp?.work?.cancel()
+            ramp = nil
+            written = nil
+            overwrite = nil
+            reapplyTimes = []
+            headroomMismatches = 0
+            lastMismatchSnapshotAt = nil
+            policyReplacedWhileBackedOff = backedOffForHDR
+            hdrPolicy = makePolicyForCurrentPreset()
+        }
+        if wiggleAfterPreset {
+            wiggleAfterPreset = false
+            if wiggle == nil { startWiggle(attempt: 1) }
+            return  // 부스트가 기다리고 있었다면 흔들기가 끝날 때(`finishWiggle`) 이어 간다
+        }
+        continueBoost()
+    }
+
+    /// 부스트 중 1초마다 지금 프리셋을 읽는다(결정 5). 엔진이 마지막으로 확인한 프리셋과 다르면 되돌리지 않고 끈다. 껐으면 true.
+    /// 읽지 못하거나 프리셋이 없으면(nil) 바뀐 것으로 보지 않는다. 자동 전환을 쓰는 설정일 때만 본다.
+    private func watchPresetChangedOutside() -> Bool {
+        guard automaticSwitchingIsOn, let access = presetAccess, let expected = lastConfirmedPreset else { return false }
+        snapshotsSinceWatch += 1
+        guard snapshotsSinceWatch >= PeriodicSnapshotSource.slowEveryTicks else { return false }
+        snapshotsSinceWatch = 0
+        let current: DisplayPresetID?
+        do {
+            current = try access.activePresetID()
+        } catch {
+            Self.logger.info("감시: 프리셋을 읽지 못함 (\(String(describing: error)))")
+            return false
+        }
+        guard let current, current != expected else { return false }
+        Self.logger.notice("감시: 부스트 중 프리셋이 밖에서 바뀜 (\(expected.description, privacy: .public) → \(current.description, privacy: .public)). 되돌리지 않고 끔")
+        configuration.presetRestoreStore?.save(nil)  // 사용자가 바꾼 것이다. 되돌리지 않는다.
+        turnOff(.presetChangedOutside)
+        return true
     }
 
     // MARK: - 도우미

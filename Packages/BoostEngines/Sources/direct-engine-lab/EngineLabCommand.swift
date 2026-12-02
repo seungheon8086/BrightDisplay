@@ -6,6 +6,10 @@ enum EngineLabCommand: Equatable {
     case off
     /// `status`: 마지막 스냅숏 값과 엔진 상태를 한 줄로
     case status
+    /// `xdr on` 또는 `xdr off`: `setXDR(enabled:)`. 메뉴의 XDR 토글과 같다(#104)
+    case xdr(Bool)
+    /// `preset`: `presetKind()`를 보여 준다(#104)
+    case preset
     /// `note <글>`: 기록에 메모
     case note(String)
     /// `extend` 또는 빈 줄: 자동 종료 시계를 처음부터
@@ -19,6 +23,8 @@ enum EngineLabCommand: Equatable {
         case missingText(command: String)
         case notANumber(command: String, text: String)
         case extraArguments(command: String)
+        case missingOnOff(command: String)
+        case notOnOff(command: String, text: String)
 
         var description: String {
             switch self {
@@ -27,6 +33,8 @@ enum EngineLabCommand: Equatable {
             case .missingText(let command): "\(command) 뒤에 글이 필요하다"
             case .notANumber(let command, let text): "\(command)의 인자를 숫자로 읽을 수 없다: \(text)"
             case .extraArguments(let command): "\(command)에 인자가 너무 많다"
+            case .missingOnOff(let command): "\(command) 뒤에 on 또는 off가 필요하다"
+            case .notOnOff(let command, let text): "\(command)의 인자는 on 또는 off여야 한다: \(text)"
             }
         }
     }
@@ -43,6 +51,8 @@ enum EngineLabCommand: Equatable {
         case "nits": return number(command, arguments).map(EngineLabCommand.nits)
         case "off": return noArguments(command, arguments, .off)
         case "status": return noArguments(command, arguments, .status)
+        case "xdr": return onOff(command, arguments).map(EngineLabCommand.xdr)
+        case "preset": return noArguments(command, arguments, .preset)
         case "extend": return noArguments(command, arguments, .extend)
         case "quit": return noArguments(command, arguments, .quit)
         case "note": return note(line, commandWord: first)
@@ -63,6 +73,17 @@ enum EngineLabCommand: Equatable {
         guard arguments.count == 1 else { return .failure(.extraArguments(command: command)) }
         guard let value = Double(text) else { return .failure(.notANumber(command: command, text: text)) }
         return .success(value)
+    }
+
+    /// `on` 또는 `off`(대소문자 무시) 하나만 받는다.
+    private static func onOff(_ command: String, _ arguments: [String]) -> Result<Bool, ParseError> {
+        guard let text = arguments.first else { return .failure(.missingOnOff(command: command)) }
+        guard arguments.count == 1 else { return .failure(.extraArguments(command: command)) }
+        switch text.lowercased() {
+        case "on": return .success(true)
+        case "off": return .success(false)
+        default: return .failure(.notOnOff(command: command, text: text))
+        }
     }
 
     private static func noArguments(_ command: String, _ arguments: [String], _ result: EngineLabCommand) -> Result<EngineLabCommand, ParseError> {

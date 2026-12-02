@@ -51,6 +51,10 @@ final class RecordingDirectSystem: DirectSystem {
         return made
     }
 
+    func makePresetAccess(display: CGDirectDisplayID) throws(DisplayPresetError) -> any DisplayPresetAccess {
+        try base.makePresetAccess(display: display)
+    }
+
     func makeSnapshotSource(framebuffer: any FramebufferAccess, slider: any SliderAccess) -> any SnapshotSource {
         TappedSnapshotSource(base: base.makeSnapshotSource(framebuffer: framebuffer, slider: slider), owner: self)
     }
