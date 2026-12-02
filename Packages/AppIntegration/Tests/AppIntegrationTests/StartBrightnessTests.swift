@@ -218,7 +218,7 @@ struct StartBrightnessTests {
         #expect(h.engine.applied.isEmpty)
         #expect(h.slider.smoothSets.isEmpty)
         #expect(h.controller.state == .normal(position: 0.5))
-        #expect(h.controller.latestNotice == .crashRecovered)
+        #expect(h.controller.latestNotice == .crashRecovered(presetRestored: false))
         #expect(h.engine.count(.restore) == 1)
     }
 

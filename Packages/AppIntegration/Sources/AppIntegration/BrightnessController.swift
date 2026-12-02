@@ -18,8 +18,22 @@ public enum EngineStatus: Equatable, Sendable {
 /// 메뉴의 "최근 알림" 한 줄 (Q15)
 public enum MenuNotice: Equatable, Sendable {
     case brightness(BrightnessNotice)
-    /// 지난번 비정상 종료 뒤 밝기를 되돌렸다 (Q13)
-    case crashRecovered
+    /// 지난번 비정상 종료 뒤 밝기를 되돌렸다 (Q13). `presetRestored`는 저장소에 원래 프리셋 ID가 남아 있어 프리셋도 되돌렸는지(#104 F2)
+    case crashRecovered(presetRestored: Bool)
+    /// 한 번 더 해도 프리셋 바꾸기가 확인되지 않았다(#104 결정 6). `target`은 바꾸려던 프리셋이다.
+    case presetSwitchUnconfirmed(target: DisplayPresetKind)
+}
+
+/// 메뉴 "XDR" 토글의 모양 (#104 D). 문장은 화면(앱)이 만든다.
+public enum XDRToggleState: Equatable, Sendable {
+    /// 프리셋을 모르거나(probe 전, 전환 불가) 그 밖의 프리셋이다. 토글 줄을 보이지 않는다.
+    case hidden
+    /// XDR(Apple XDR Display, P3-1600)
+    case on
+    /// 꺼짐(Apple Display, P3-500)
+    case off
+    /// 전환 확인과 안정 대기 중. 토글을 잠그고 목표 쪽 값(`to`: true면 XDR)으로 보인다.
+    case switching(to: Bool)
 }
 
 /// 앱의 중심. 사건을 받아 상태 머신에 넣고, 낸 할 일을 실행기에 넘기고, 메뉴에 보일 값을 든다. (R6 C1 Q1)
@@ -48,6 +62,13 @@ public final class BrightnessController {
     public internal(set) var isNoticeFlashing = false
     /// 부스트 밖에서 HDR 화면이 보인다(설정 "HDR 표시: 항상"일 때만 읽는다). 부스트 중의 HDR은 `engineStatus == .yieldedToHDR`가 말한다. (FR-6, #84)
     public internal(set) var hdrVisibleOutsideBoost = false
+    /// 부스트 중 HDR이 보인다(엔진 사건 `hdrVisibilityChanged`, #104 H4). 모든 프리셋에서 나오고 부스트가 끝나면 false다.
+    /// 메뉴는 `engineStatus == .boosting`이고 이 값이 true일 때 "HDR 표시 중 (부스트 유지)" 줄을 보인다.
+    public internal(set) var hdrVisibleDuringBoost = false
+    /// 메뉴 XDR 토글의 모양. `refreshXDRToggle()` 한 곳에서만 바꾼다.
+    public internal(set) var xdrToggle: XDRToggleState = .hidden
+    /// 지금 프리셋이 XDR·P3-500이 아니라 그 밖의 프리셋(Adobe RGB 등)이다. 메뉴가 경고 줄을 보인다(#104 F6).
+    public internal(set) var isOnUnsupportedPreset = false
     public internal(set) var keyStatus: BrightnessKeyTapStatus = .stopped
     public internal(set) var settings: AppSettings
     /// N100 칸 옆에 보일 이유. 마지막 입력이 받아들여지면 nil
@@ -84,6 +105,11 @@ public final class BrightnessController {
     let hdrWatcher: HDRWatcher?
     let isAccessibilityTrusted: @MainActor () -> Bool
     let engineFactory: @MainActor (AppSettings) -> any BoostEngineDriver
+    /// 엔진이 원래 프리셋 ID를 적어 두는 곳(#104). 엔진 설정(`engineFactory`)과 같은 것이다. 시작 때 남은 ID가 있으면 되돌린다(F2).
+    /// nil이면 이 기능을 쓰지 않는다(테스트).
+    let presetRestoreStore: (any PresetRestoreStore)?
+    /// 메뉴 XDR 선택 저장소(#104 F1). nil이면 저장하지도 읽지도 않는다.
+    let xdrChoice: (any XDRChoiceStore)?
     /// 엔진 문제 사건 앞뒤 값을 남기는 블랙박스(#77). 기록만 하고 컨트롤러 동작을 바꾸지 않는다. nil이면 쓰지 않는다.
     let blackBox: BlackBoxRecorder?
     /// 슬라이더를 읽고 쓸 수 있는가. 없으면 엔진을 쓰지 않는다.
@@ -109,10 +135,27 @@ public final class BrightnessController {
     @ObservationIgnored var osdSaveWork: (any ScheduledWork)?
     @ObservationIgnored var lastBlockerNoticeAt: ContinuousClock.Instant?
 
-    /// 시작 때 크래시 표식이 있었고 아직 되돌리지 못했다 (Q13)
+    /// 시작 때 크래시 표식이 있었거나 저장소에 원래 프리셋 ID가 남아 있었고, 아직 되돌리지 못했다 (Q13, F2)
     @ObservationIgnored var crashRecoveryPending: Bool
+    /// 시작 때 크래시 표식이 있었는가. 표식 없이 프리셋 ID만 남은 경우(종료 대기가 모자란 때)는 알리지 않는다(H2).
+    @ObservationIgnored let launchCrashMarkerWasSet: Bool
     /// 이 실행에서 표식을 써 둔 상태인가
     @ObservationIgnored var markerWritten = false
+
+    // 메뉴 XDR 토글 (#104)
+    /// 메뉴로 부탁한 목표(true면 XDR). 전환이 끝나면 지운다. `.switching(to:)`의 목표를 정하는 데 쓴다.
+    @ObservationIgnored var requestedXDR: Bool?
+    /// 전환 중 250ms마다 토글을 다시 읽는 예약. 전환 중이 아니면 없다(대기 중 주기 타이머 없음, NFR-6).
+    @ObservationIgnored var xdrPollWork: (any ScheduledWork)?
+    /// 마지막으로 토글을 읽었을 때 부스트 중이었는가. 부스트에 들어가고 나올 때 다시 읽으려고 든다.
+    @ObservationIgnored var toggleSawBoosting = false
+    /// 시작 때 저장된 메뉴 선택(false)을 다시 적용했다. 이 실행에서 한 번만 한다(결정 A).
+    @ObservationIgnored var xdrChoiceApplied = false
+
+    // 설정을 바꿔 엔진을 새로 만든 뒤, 옛 엔진의 프리셋 되돌리기가 끝나기를 기다린다 (F8, H3)
+    /// 새 엔진의 첫 probe 전에 옛 엔진들의 예약이 0이 되기를 기다려야 한다
+    @ObservationIgnored var mustWaitForRetired = false
+    @ObservationIgnored var retiredWait: RetiredEngineWait?
 
     // 시작할 때 밝기 "직전 밝기로"의 복원 대기 (#84, Q2-3). 1.0 초과 위치만 여기서 기다린다.
     /// 복원할 위치. nil이면 기다리는 것이 없다(처음부터 없었거나, 복원했거나, 취소됐다)
@@ -134,7 +177,13 @@ public final class BrightnessController {
     static let warmUpMinInterval: Duration = .seconds(1)
     /// 종료 때 엔진 예약이 끝나기를 기다리는 최대 시간과 확인 간격 (Q12-2)
     static let shutdownWaitLimit: Duration = .seconds(3)
+    /// 프리셋 되돌리기가 있는 종료의 대기 상한(R2). 보통 약 3.7초(확인 + 안정 대기 2.5초 + 흔들기 약 1초)에 끝난다.
+    static let shutdownPresetWaitLimit: Duration = .seconds(10)
     static let shutdownPollInterval: Duration = .milliseconds(50)
+    /// 전환 중 XDR 토글을 다시 읽는 간격 (Claude가 정함)
+    static let xdrPollInterval: Duration = .milliseconds(250)
+    /// 새 엔진의 첫 probe 전에 옛 엔진의 예약이 0이 되기를 기다리는 최대 시간(H3). 옛 엔진의 되돌리기는 최대 약 9.5초다.
+    static let retiredWaitLimit: Duration = .seconds(12)
 
     private static let defaultN100: NativeMaxNits = {
         do {
@@ -156,6 +205,9 @@ public final class BrightnessController {
     ///   - blackBox: 엔진 사건 앞뒤 값을 남기는 블랙박스. 컨트롤러는 부스트 여부·엔진 사건·종료만 알려 준다.
     ///   - screenHeadroom: 화면 밝기 여유값 읽기(FR-6, #84). 설정 "HDR 표시: 항상"일 때 부스트 밖에서 0.5초마다 읽는다. nil이면 읽지 않는다.
     ///   - lastPosition: 직전 밝기 위치 저장소(FR-8, #84). 정상 종료 때 쓰고, 설정이 "직전 밝기로"이면 시작 때 읽는다.
+    ///   - presetRestoreStore: 엔진이 원래 프리셋 ID를 적어 두는 저장소(#104). `engineFactory`가 엔진에 넘기는 것과 같은 것을 준다.
+    ///     시작 때 ID가 남아 있으면 되돌린다(F2). nil이면 쓰지 않는다.
+    ///   - xdrChoice: 메뉴 XDR 선택 저장소(#104 F1). nil이면 저장하지도 읽지도 않는다.
     public init(
         slider: (any SliderAccess)?,
         sliderUnavailableReason: UnavailableReason? = nil,
@@ -169,7 +221,9 @@ public final class BrightnessController {
         isAccessibilityTrusted: @escaping @MainActor () -> Bool,
         blackBox: BlackBoxRecorder? = nil,
         lastPosition: (any LastPositionStore)? = nil,
-        screenHeadroom: (any ScreenHeadroomReading)? = nil
+        screenHeadroom: (any ScreenHeadroomReading)? = nil,
+        presetRestoreStore: (any PresetRestoreStore)? = nil,
+        xdrChoice: (any XDRChoiceStore)? = nil
     ) {
         // 1. 슬라이더
         var startPosition = 1.0
@@ -230,13 +284,16 @@ public final class BrightnessController {
         self.settingsStore = settingsStore
         self.crashMarker = crashMarker
         self.lastPosition = lastPosition
+        self.presetRestoreStore = presetRestoreStore
+        self.xdrChoice = xdrChoice
         hdrWatcher = screenHeadroom.map { HDRWatcher(reader: $0, scheduler: scheduler) }
         self.isAccessibilityTrusted = isAccessibilityTrusted
-        crashRecoveryPending = crashMarker.isSet
+        launchCrashMarkerWasSet = crashMarker.isSet
+        crashRecoveryPending = crashMarker.isSet || presetRestoreStore?.savedPresetID != nil
 
         runner = makeRunner(slider: usableSlider)
         attach(engine)
-        AppLog.controller.notice("시작 위치 \(startPosition, privacy: .public), N100 \(n100.value, privacy: .public), 따름 \(loaded.followsSystemAutoBrightness, privacy: .public), 슬라이더 \(self.sliderIsUsable, privacy: .public), 크래시 표식 \(self.crashRecoveryPending, privacy: .public)")
+        AppLog.controller.notice("시작 위치 \(startPosition, privacy: .public), N100 \(n100.value, privacy: .public), 따름 \(loaded.followsSystemAutoBrightness, privacy: .public), 슬라이더 \(self.sliderIsUsable, privacy: .public), 크래시 복구 대기 \(self.crashRecoveryPending, privacy: .public)(표식 \(self.launchCrashMarkerWasSet, privacy: .public))")
     }
 
     private func makeRunner(slider: (any SliderAccess)?) -> BrightnessActionRunner {
@@ -299,6 +356,8 @@ public final class BrightnessController {
         body()
         isProcessing = false
         if !eventQueue.isEmpty { drain() }
+        // 미뤄 둔 apply가 엔진에서 프리셋 전환을 시작했을 수 있다(#104).
+        refreshXDRToggleIfSwitchingChanged()
     }
 
     private func process(_ event: BrightnessEvent) {
@@ -306,6 +365,8 @@ public final class BrightnessController {
         AppLog.controller.notice("사건 \(String(describing: event), privacy: .public) → 상태 \(String(describing: self.machine.state), privacy: .public), 할 일 \(actions.count, privacy: .public)개")
         syncFromMachine()
         runner.run(actions)
+        // `apply`가 프리셋 전환을 시작했거나 `reset`이 되돌리기를 시작했을 수 있다(#104). 바뀐 것이 있을 때만 읽는다.
+        refreshXDRToggleIfSwitchingChanged()
     }
 
     /// 상태 머신의 값을 화면용 값으로 옮기고, 크래시 표식을 맞춘다. 같은 값이면 쓰지 않는다(화면이 다시 그려지지 않게).
@@ -318,6 +379,13 @@ public final class BrightnessController {
         blackBox?.setBoosting(Self.isBoosting(machine.state))
         // 부스트에 들어가면 읽기를 멈추고, 나오면 다시 읽는다(#84).
         updateHDRWatch()
+        // 부스트가 끝나면 부스트 중 HDR 표시도 끝난다(H4). 부스트에 들어가고 나올 때 XDR 토글을 다시 읽는다.
+        let boosting = Self.isBoosting(machine.state)
+        if !boosting, hdrVisibleDuringBoost { hdrVisibleDuringBoost = false }
+        if boosting != toggleSawBoosting {
+            toggleSawBoosting = boosting
+            refreshXDRToggle()
+        }
     }
 
     private static func isBoosting(_ state: BrightnessState) -> Bool {
@@ -347,21 +415,34 @@ public final class BrightnessController {
         AppLog.engineEvents.notice("엔진 사건 \(String(describing: engineEvent), privacy: .public) → \(translated.map { String(describing: $0) } ?? "기록만", privacy: .public)")
         // 블랙박스에 먼저 알린다. `send`가 상태를 바꿔 부스트가 끝나기 전에 덩어리를 열어야, 끝난 뒤 뒤 구간을 마저 읽는다(Q1-3).
         blackBox?.engineEvent(engineEvent)
+        // 상태 머신 사건이 없는 사건: 메뉴 표시로만 간다(#104).
+        switch engineEvent {
+        case .presetSwitched:
+            refreshXDRToggle()
+        case .presetSwitchUnconfirmed(let target):
+            showNotice(.presetSwitchUnconfirmed(target: target))
+            refreshXDRToggle()
+        case .hdrVisibilityChanged(let visible):
+            // 부스트 밖에서 온 사건(부스트가 막 끝난 뒤 등)은 무시한다. 부스트가 끝나면 `syncFromMachine`이 false로 둔다.
+            if Self.isBoosting(machine.state), hdrVisibleDuringBoost != visible { hdrVisibleDuringBoost = visible }
+        default:
+            break
+        }
         if let translated { send(translated) }
     }
 
     // MARK: - 알림 (Q15)
 
-    /// 상태 머신이 낸 `notify`를 처리하는 길. 막는 이유 알림(자동 밝기 켬, 엔진 사용 불가)은 같은 이유를
+    /// 상태 머신이 낸 `notify`를 처리하는 길. 막는 이유 알림(자동 밝기 켬, 엔진 사용 불가, 지원하지 않는 프리셋)은 같은 이유를
     /// `blockerNoticeInterval` 안에 다시 띄우지 않는다. 막는 이유가 있는 채 위 키를 누르고 있어도 아이콘이 깜빡이지 않게 한다 (C2 Q5-5).
     /// 엔진 오류와 긴급 해제는 늘 띄운다.
     func noticeFromMachine(_ notice: BrightnessNotice) {
         switch notice {
-        case .autoBrightnessOn, .engineUnavailable:
+        case .autoBrightnessOn, .engineUnavailable, .unsupportedPreset:
             let now = scheduler.now()
             if latestNotice == .brightness(notice), let last = lastBlockerNoticeAt, now - last < Self.blockerNoticeInterval { return }
             lastBlockerNoticeAt = now
-        case .engineFailed, .emergencyReleased:
+        case .engineFailed, .emergencyReleased, .presetSwitchFailed, .presetChangedOutside:
             break
         }
         showNotice(.brightness(notice))

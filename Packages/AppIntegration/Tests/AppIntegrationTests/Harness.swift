@@ -38,7 +38,10 @@ final class Harness {
         markerSet: Bool = false,
         autoBrightness: Bool? = false,
         lastPosition: (any LastPositionStore)? = nil,
-        screenHeadroom: (any ScreenHeadroomReading)? = nil
+        screenHeadroom: (any ScreenHeadroomReading)? = nil,
+        presetRestoreStore: (any PresetRestoreStore)? = nil,
+        xdrChoice: (any XDRChoiceStore)? = nil,
+        presetKind: DisplayPresetKind? = nil
     ) {
         let log = CallLog()
         self.log = log
@@ -48,6 +51,7 @@ final class Harness {
         self.slider = slider
         let bin = EngineBin(log: log)
         bin.availability = availability
+        bin.presetKind = presetKind
         self.bin = bin
         let marker = FakeCrashMarker(isSet: markerSet)
         self.marker = marker
@@ -69,7 +73,9 @@ final class Harness {
             isAccessibilityTrusted: { trusted.value },
             blackBox: blackBox,
             lastPosition: lastPosition,
-            screenHeadroom: screenHeadroom
+            screenHeadroom: screenHeadroom,
+            presetRestoreStore: presetRestoreStore,
+            xdrChoice: xdrChoice
         )
     }
 

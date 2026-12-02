@@ -8,7 +8,7 @@ import SystemBridge
 /// 앱을 이루는 실제 부품을 만들고 잇는 곳. 앱 타깃은 이것과 `BrightnessController`만 본다. (R6 C1)
 ///
 /// 실제 부품: `DisplayServicesSlider`, `DirectEngineDriver`, `BrightnessKeyTap`, `CoreBrightnessStatusReader`, `TimerScheduler`,
-/// 파일 설정, UserDefaults 크래시 표식·직전 밝기 위치, 화면 밝기 여유값 읽기(`BuiltInScreenHeadroom`),
+/// 파일 설정, UserDefaults 크래시 표식·직전 밝기 위치·원래 프리셋 ID·메뉴 XDR 선택, 화면 밝기 여유값 읽기(`BuiltInScreenHeadroom`),
 /// 긴급 키(`EmergencyHotKey`를 `EmergencyHotKeyModel`이 감싼다, #90), 시스템 알림, SIGTERM·SIGINT.
 /// 비공개 API는 SystemBridge 안에서만 부른다(P3). 여기서는 SystemBridge의 공개 타입만 쓴다.
 @MainActor
@@ -55,13 +55,19 @@ public final class AppModel {
         )
         blackBox = recorder
 
+        // 저장소 둘은 한 번만 만들어 컨트롤러와 엔진 설정이 같은 것을 쓴다(#104). 설정을 바꿔 엔진을 새로 만들어도 같은 저장소다.
+        let presetRestoreStore = UserDefaultsPresetRestoreStore()
+        let xdrChoice = UserDefaultsXDRChoiceStore()
+
         let controller = BrightnessController(
             slider: slider,
             sliderUnavailableReason: unavailable,
             engineFactory: { settings in
                 DirectEngineDriver(configuration: DirectEngineConfiguration(
                     nativeMaxNits: settings.nativeMaxNits,
-                    followsSystemAutoBrightness: settings.followsSystemAutoBrightness
+                    followsSystemAutoBrightness: settings.followsSystemAutoBrightness,
+                    switchesPresetWhileBoosting: settings.switchesPresetWhileBoosting,
+                    presetRestoreStore: presetRestoreStore
                 ))
             },
             keyInput: BrightnessKeyTap(),
@@ -74,7 +80,9 @@ public final class AppModel {
             isAccessibilityTrusted: { AXIsProcessTrusted() },
             blackBox: recorder,
             lastPosition: UserDefaultsLastPositionStore(),
-            screenHeadroom: BuiltInScreenHeadroom()
+            screenHeadroom: BuiltInScreenHeadroom(),
+            presetRestoreStore: presetRestoreStore,
+            xdrChoice: xdrChoice
         )
         self.controller = controller
 

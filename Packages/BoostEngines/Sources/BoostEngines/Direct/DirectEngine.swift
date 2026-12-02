@@ -53,6 +53,8 @@ import SystemBridge
 /// - **감시**(결정 5): 부스트 중 1초마다 지금 프리셋을 읽어, 엔진이 확인한 것과 다르면 `presetChangedOutside`로 끄고 되돌리지 않는다.
 /// - **메뉴**: `presetKind()`와 `setXDR(enabled:)`. 부스트 중에 바꾸면 부스트는 유지하고, 확인과 안정 대기 뒤 HDR 정책을 새로 만든다(C).
 /// - 프리셋 함수나 대상 ID를 못 찾으면(S4) 전환만 못 쓰고 부스트는 된다.
+/// - **XDR·P3-500 밖의 프리셋**(Photography 같은 레퍼런스 프리셋 등)에서는 켤 때 `unavailable(.unsupportedPreset)`으로 부스트하지 않는다(#104 R1).
+///   N100은 모든 프리셋에 같은 값(500)을 쓰는데 레퍼런스 프리셋의 기준 밝기는 다르기 때문이다. 프리셋을 읽지 못하면(nil) 지금처럼 부스트한다.
 @MainActor
 public final class DirectEngine: BoostEngine {
     // MARK: 엔진 자기 상수 (P6, NFR-3). Core의 상수를 쓰지 않는다.
@@ -154,6 +156,8 @@ public final class DirectEngine: BoostEngine {
     private var wiggleAfterPreset = false
     /// 물러나 있는 동안 정책을 새로 만들었다. 다음 스냅숏에서 새 정책의 답으로 다시 올릴지 본다.
     private var policyReplacedWhileBackedOff = false
+    /// 마지막으로 `hdrVisibilityChanged`로 알린 값(F7). 켤 때와 끌 때(`clearBoostState`) false로 돌아간다.
+    private var reportedHDRVisible = false
 
     private struct PresetTransition {
         enum Kind: Equatable {
@@ -262,7 +266,9 @@ public final class DirectEngine: BoostEngine {
 
     /// 받는 범위는 N100 ≤ targetNits ≤ 1000이다. N100은 끔(reset과 같은 상태)이다(D1 ②).
     ///
-    /// 검사 순서: 범위 → probe → 끔 → 자동 밝기 → 슬라이더. 거부하면 꺼진 상태가 된다.
+    /// 검사 순서: 범위 → probe → 끔 → 자동 밝기 → 프리셋 → 슬라이더. 거부하면 꺼진 상태가 된다.
+    /// 프리셋은 꺼져 있다가 켜는 첫 `apply`에서만 본다. `.other`(XDR·P3-500이 아님)면 `unsupportedPreset`이다(#104 R1).
+    /// 읽지 못하면(nil) 막지 않는다. 슬라이더보다 먼저 보는 이유: 호출하는 쪽은 `sliderNotAtTop`이면 기다리기를 이어 가는데, 프리셋 문제는 기다려도 풀리지 않는다.
     /// 실제 쓰기는 필요한 값(`DisplayBrightnessCap` 등)이 모이면 한다. 보통 바로, 늦어도 첫 CoreBrightness 읽기(약 1초) 뒤다.
     public func apply(targetNits: Double) throws(BoostEngineError) {
         let nativeMax = configuration.nativeMaxNits
@@ -281,6 +287,12 @@ public final class DirectEngine: BoostEngine {
         if !configuration.followsSystemAutoBrightness, autoBrightnessIsOn == true {
             reset()
             throw .unavailable(.autoBrightnessOn)
+        }
+        // 다음 버전에서 프리셋별 기준 밝기를 알게 되면 이 검사를 푼다(#104 R1). 프리셋을 거부하는 곳은 여기 한 곳이다.
+        // 읽기 실패(nil)는 막지 않는다: 대개 OS 업데이트로 비공개 함수가 바뀐 경우라, 막으면 부스트 전체가 쓸모없어진다(I2).
+        if target == nil, presetKind() == .other {
+            reset()
+            throw .unavailable(.unsupportedPreset)
         }
         // 흔드는 중이면 슬라이더가 일부러 내려가 있다.
         if wiggle == nil {
@@ -338,6 +350,29 @@ public final class DirectEngine: BoostEngine {
         if wantsWiggle { startWiggle(attempt: 1) }
     }
 
+    /// 잠자기용 `reset()`: 레벨·cap만 되돌리고 **프리셋은 그대로 둔다**(#104 G1, F4). 어떤 상태에서 불러도 안전하고 던지지 않는다(P5).
+    ///
+    /// `reset()`과 같되 프리셋 되돌리기를 시작하지 않고 저장소도 건드리지 않는다. 그래서 저장소의 원래 프리셋 ID는 남는다.
+    /// 그 ID는 나중의 `reset()`이나 다음 실행의 `restoreSystemValues()`가 되돌린다.
+    /// - 켤 때 전환이 아직 확인 전(`switching`)이면 하드웨어가 바뀌는 중일 수 있으므로 `reset()`을 그대로 부른다(G4, 저장된 ID로 강제 되돌리기).
+    /// - 켤 때 전환이 확인된 뒤 안정 대기 중이면 그 대기를 버리고, 프리셋은 둔 채 흔든다.
+    /// - 메뉴 전환·되돌리기가 돌고 있으면 `reset()`처럼 끝까지 가게 두고 흔들기를 그 뒤로 미룬다.
+    /// - P3-500에서 흔들면 cap 1200이 남는 문제는 흔들기 끝의 `writeCapAfterWiggle`이 맡는다.
+    public func resetKeepingPreset() {
+        if let transition = presetTransition, transition.kind == .boostStart, transition.phase == .switching {
+            reset()
+            return
+        }
+        clearBoostState()
+        let wantsWiggle = touched && wiggle == nil
+        if presetTransition != nil {
+            if wantsWiggle { wiggleAfterPreset = true }
+            return
+        }
+        wiggleAfterPreset = false
+        if wantsWiggle { startWiggle(attempt: 1) }
+    }
+
     /// 켜져 있는 동안의 상태를 모두 비운다. 되돌리기 상태(`touched`, `wiggle`)는 그대로다. `reset()`과 `release()`가 함께 쓴다.
     private func clearBoostState() {
         ramp?.work?.cancel()
@@ -365,6 +400,7 @@ public final class DirectEngine: BoostEngine {
         lastConfirmedPreset = nil
         snapshotsSinceWatch = 0
         policyReplacedWhileBackedOff = false
+        reportedHDRVisible = false  // 끌 때는 사건을 내지 않는다(F7)
         hdrPolicy = makePolicyForCurrentPreset()
     }
 
@@ -490,6 +526,10 @@ public final class DirectEngine: BoostEngine {
         if watchPresetChangedOutside() { return }
 
         if let visible = snapshot.hdrVisible {
+            if visible != reportedHDRVisible {
+                reportedHDRVisible = visible
+                emit(.hdrVisibilityChanged(visible: visible))
+            }
             let action = hdrPolicy.update(hdrVisible: visible, at: now)
             if policyReplacedWhileBackedOff, backedOffForHDR {
                 // 물러나 있는 동안 프리셋이 바뀌어 정책을 새로 만들었다. 새 정책이 물러나라고 하지 않으면(stay) 이제 올린다.

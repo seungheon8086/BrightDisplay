@@ -110,6 +110,7 @@ extension DirectEngineEvent {
         case .resetUnverified: "resetUnverified"
         case .presetSwitched: "presetSwitched"
         case .presetSwitchUnconfirmed: "presetSwitchUnconfirmed"
+        case .hdrVisibilityChanged: "hdrVisibilityChanged"
         }
     }
 
@@ -124,6 +125,7 @@ extension DirectEngineEvent {
         case .turnedOff(let reason): reason.caseText
         case .presetSwitched(let kind): "to=\(EngineLabRow.presetName(kind))"
         case .presetSwitchUnconfirmed(let kind): "target=\(EngineLabRow.presetName(kind))"
+        case .hdrVisibilityChanged(let visible): "visible=\(visible ? 1 : 0)"
         }
     }
 
@@ -139,6 +141,7 @@ extension DirectEngineEvent {
         case .turnedOff(let reason): "엔진이 꺼졌다: \(reason.korean)"
         case .resetUnverified: "reset 뒤 BLNitsCap ≈ max(레벨, N100)이 맞지 않는다. 밝기 키를 한 번 눌러 주세요"
         case .presetSwitched(let kind): "프리셋이 \(kind.korean)로 바뀐 것을 확인했다"
+        case .hdrVisibilityChanged(let visible): visible ? "부스트 중 HDR이 보이기 시작했다(표시용)" : "부스트 중 HDR이 더는 보이지 않는다(표시용)"
         case .presetSwitchUnconfirmed(let kind):
             "프리셋을 \(kind.korean)로 바꾸려 두 번 시도했지만 확인되지 않았다. 저장소의 원래 프리셋 ID는 그대로다(되돌리기였다면 다음 실행이 다시 시도)"
         }
@@ -187,6 +190,7 @@ extension UnavailableReason {
         case .invalidNativeMaxNits: "invalidNativeMaxNits"
         case .autoBrightnessOn: "autoBrightnessOn"
         case .sliderNotAtTop: "sliderNotAtTop"
+        case .unsupportedPreset: "unsupportedPreset"
         }
     }
 
@@ -202,6 +206,7 @@ extension UnavailableReason {
         case .invalidNativeMaxNits: "--native-max 값을 쓸 수 없다(0 < N100 < 1000)"
         case .autoBrightnessOn: "macOS 자동 밝기가 켜져 있다(--follow-auto-brightness 없음)"
         case .sliderNotAtTop: "밝기 슬라이더가 맨 위가 아니다"
+        case .unsupportedPreset: "지금 프리셋이 XDR·P3-500이 아니라 부스트하지 않는다"
         }
     }
 }

@@ -9,7 +9,7 @@ import Foundation
 /// - 위치: 일반 0.0–1.0, 부스트 1.0 초과 2.0 이하. NaN이 들어가지 않는다 (Q7).
 /// - `applyBoost`의 nit는 N100 이상 1000 이하 (P6, NFR-3).
 /// - 긴급 해제·엔진 실패·종료는 어떤 상태에서든 `resetBoost`를 낸다 (P5, Q6).
-/// - 사용자가 키·메뉴 슬라이더로 부스트에서 100% 이하로 갈 때만 `releaseBoost`를 낸다(보통 끄기, #97). 나머지 나가는 길은 `resetBoost`다.
+/// - 사용자가 키·메뉴 슬라이더로 부스트에서 100% 이하로 갈 때만 `releaseBoost`를 낸다(보통 끄기, #97). 부스트 중 잠자기는 `suspendBoost`(프리셋은 두고 레벨만 되돌림, G2)를 낸다. 나머지 나가는 길은 `resetBoost`다.
 /// - 배터리·전원·발열 사건은 받지 않는다 (P1).
 /// - HDR 판단은 엔진이 한다. 상태 머신은 결과만 `hdrYielding`으로 든다 (FR-6, Q3-1).
 public struct BrightnessStateMachine: Sendable {
@@ -81,7 +81,7 @@ public struct BrightnessStateMachine: Sendable {
         case .willSleep:
             guard case .boosting(let position, _) = state else { return [] }
             state = .paused(resumePosition: position)
-            return [.resetBoost]
+            return [.suspendBoost]
         case .didWake:
             return wake()
         case .willTerminate:
@@ -177,6 +177,16 @@ public struct BrightnessStateMachine: Sendable {
             engineAvailable = false
             guard isBoosting else { return [] }
             return leaveBoost(to: 1.0, notice: .engineUnavailable)
+        case .presetSwitchFailed:
+            guard isBoosting else { return [] }
+            return leaveBoost(to: 1.0, notice: .presetSwitchFailed)
+        case .presetChangedOutside:
+            guard isBoosting else { return [] }
+            return leaveBoost(to: 1.0, notice: .presetChangedOutside)
+        case .unsupportedPreset:
+            // `unavailable`과 달리 `engineAvailable`은 그대로 둔다. XDR로 돌아가면 바로 다시 부스트할 수 있어야 한다.
+            guard isBoosting else { return [] }
+            return leaveBoost(to: 1.0, notice: .unsupportedPreset)
         }
     }
 
@@ -188,13 +198,15 @@ public struct BrightnessStateMachine: Sendable {
 
     private mutating func wake() -> [BrightnessAction] {
         guard case .paused(let position) = state else { return [] }
+        // 부스트를 되살리지 않는 두 갈래는 `resetBoost`를 낸다. 잠들 때 엔진이 프리셋을 둔 채라
+        // 여기서 되돌려야 한다(G3). `reset()`은 어떤 상태에서도 안전하다(P5).
         if systemBrightness < 1.0 {
             setNormal(systemBrightness)
-            return []
+            return [.resetBoost]
         }
         if let blocker = boostBlocker {
             setNormal(1.0)
-            return [.notify(blocker)]
+            return [.resetBoost, .notify(blocker)]
         }
         state = .boosting(position: position, hdrYielding: false)
         return [.applyBoost(nits: nits(at: position))]

@@ -28,6 +28,7 @@ extension BrightnessController {
             startKeyInput()
         }
         warmUp(.menuOpened)
+        refreshXDRToggle()  // 시스템 설정에서 프리셋이 바뀌었을 수 있다(#104)
     }
 
     /// 탭이 내려간 뒤(`disabled`, `tapCreationFailed`) 메뉴의 "다시 켜기" 버튼
@@ -68,6 +69,14 @@ extension BrightnessController {
         applySettings(updated, n100: machine.n100)
     }
 
+    /// "부스트할 때 XDR 끄기"를 바꾼다(#104 B). 바뀌었으면 부스트를 끄고 엔진을 새로 만든다(E3).
+    public func setSwitchesPresetWhileBoosting(_ switches: Bool) {
+        guard switches != settings.switchesPresetWhileBoosting else { return }
+        var updated = settings
+        updated.switchesPresetWhileBoosting = switches
+        applySettings(updated, n100: machine.n100)
+    }
+
     /// "시작할 때 밝기"를 바꾼다. 같은 값이면 아무것도 하지 않는다. 종료 중이면 무시한다.
     ///
     /// 설정만 저장한다. 부스트를 끄거나 엔진을 다시 확인하지 않고, 상태 머신도 건드리지 않는다. 다음에 앱을 열 때부터 적용된다. (#84)
@@ -98,9 +107,13 @@ extension BrightnessController {
         osdSaveWork?.cancel()
         osdSaveWork = nil
         persistSettings()
-        AppLog.settings.notice("설정을 바꿈: N100 \(updated.nativeMaxNits, privacy: .public), 따름 \(updated.followsSystemAutoBrightness, privacy: .public)")
+        AppLog.settings.notice("설정을 바꿈: N100 \(updated.nativeMaxNits, privacy: .public), 따름 \(updated.followsSystemAutoBrightness, privacy: .public), XDR 끄기 \(updated.switchesPresetWhileBoosting, privacy: .public)")
 
-        // 1. 부스트를 끈다. 옛 엔진은 되돌리기 흔들기가 끝날 때까지 붙잡아 둔다.
+        // 1. 부스트를 끈다. 옛 엔진은 되돌리기(프리셋, 흔들기)가 끝날 때까지 붙잡아 둔다.
+        cancelRetiredWait()
+        xdrPollWork?.cancel()
+        xdrPollWork = nil
+        requestedXDR = nil
         runner.cancelPending()
         let old = engine
         old.reset()
@@ -126,7 +139,11 @@ extension BrightnessController {
         attach(engine)
         isCheckingEngine = true
         engineUnavailableReason = nil
+        // 옛 엔진이 프리셋을 되돌리는 동안 새 엔진이 SDR로 바꾸려 하면 부딪힌다. 첫 probe는 옛 엔진의 예약이 0이 된 뒤에 한다(F8).
+        mustWaitForRetired = true
+        hdrVisibleDuringBoost = false
         syncFromMachine()
+        refreshXDRToggle()  // 새 엔진은 probe 전이라 hidden이다
 
         // 3. probe
         warmUp(.settingsChanged, force: true)

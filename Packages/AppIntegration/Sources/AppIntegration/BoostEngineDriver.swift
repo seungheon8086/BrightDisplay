@@ -13,6 +13,14 @@ public protocol BoostEngineDriver: AnyObject {
     func release()
     /// 비정상 종료 뒤 다음 실행에서 macOS 값을 되살린다(`DirectEngine.restoreSystemValues`).
     func restoreSystemValues()
+    /// 잠자기용 끄기(`DirectEngine.resetKeepingPreset`, #104 G1). 레벨·cap만 되돌리고 프리셋과 저장소의 원래 프리셋 ID는 둔다.
+    func resetKeepingPreset()
+    /// 지금 프리셋의 종류. 모르면(probe 전, 전환 못 씀) nil
+    func presetKind() -> DisplayPresetKind?
+    /// 메뉴 XDR 토글(`DirectEngine.setXDR`). 전환을 시작했으면 true
+    @discardableResult func setXDR(enabled: Bool) -> Bool
+    /// 프리셋을 바꾸는 중이거나 바꾼 뒤 안정 대기 중인가
+    var isSwitchingPreset: Bool { get }
     var onEvent: (@MainActor (DirectEngineEvent) -> Void)? { get set }
     /// 엔진이 맡긴 예약(램프 단계, 되돌리기 흔들기 단계)이 몇 개 남았는가. 0이면 되돌리기가 끝났다.
     var pendingWorkCount: Int { get }
@@ -41,6 +49,10 @@ public final class DirectEngineDriver: BoostEngineDriver {
     public func reset() { engine.reset() }
     public func release() { engine.release() }
     public func restoreSystemValues() { engine.restoreSystemValues() }
+    public func resetKeepingPreset() { engine.resetKeepingPreset() }
+    public func presetKind() -> DisplayPresetKind? { engine.presetKind() }
+    @discardableResult public func setXDR(enabled: Bool) -> Bool { engine.setXDR(enabled: enabled) }
+    public var isSwitchingPreset: Bool { engine.isSwitchingPreset }
 }
 
 /// 엔진이 맡긴 예약을 세는 `DirectSystem`. 나머지는 감싼 시스템에 그대로 넘긴다.

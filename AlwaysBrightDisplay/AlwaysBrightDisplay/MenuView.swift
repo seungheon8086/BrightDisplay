@@ -2,7 +2,8 @@ import AppIntegration
 import AppKit
 import SwiftUI
 
-/// 메뉴바 메뉴. 위에서부터: 2색 슬라이더, 엔진 상태(진단에서 부스트 기능이 없으면 한 줄 더), HDR 표시, 최근 알림, 키 권한, 긴급 해제, 설정…, 종료. (FR-1, FR-5, FR-6)
+/// 메뉴바 메뉴. 위에서부터: 2색 슬라이더, 엔진 상태(진단에서 부스트 기능이 없으면 한 줄 더), HDR 표시,
+/// XDR 토글(XDR·P3-500일 때만), 그 밖의 프리셋 경고, 최근 알림, 키 권한, 긴급 해제, 설정…, 종료. (FR-1, FR-5, FR-6, #104)
 /// N100과 자동 밝기 설정은 설정 창(일반 탭)으로 옮겼다. 여기에는 설정 창을 여는 버튼만 있다.
 /// 밝기 %는 숫자로 보이지 않는다.
 struct MenuView: View {
@@ -35,11 +36,24 @@ struct MenuView: View {
                     Label(MenuTexts.hdrYielded, systemImage: MenuBarIcon.yieldedSymbol)
                         .font(.caption)
                         .foregroundStyle(.orange)
+                } else if controller.engineStatus == .boosting, controller.hdrVisibleDuringBoost {
+                    // 부스트 중 HDR이 보이지만 엔진이 물러나지 않는다(P3-500 등). 부스트 밖 HDR 줄과 같은 모양이다.
+                    Label(MenuTexts.hdrVisibleWhileBoosting, systemImage: MenuBarIcon.hdrVisibleSymbol)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 } else if controller.hdrVisibleOutsideBoost {
                     // 부스트하지 않는 동안 HDR 화면이 보인다(설정 "HDR 표시: 항상"). 앱이 한 일이 아니라 "보인다"는 알림이라 경고색이 아니다.
                     Label(MenuTexts.hdrVisible, systemImage: MenuBarIcon.hdrVisibleSymbol)
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                }
+                xdrToggleRow
+                if controller.isOnUnsupportedPreset {
+                    // 진단 문제 줄과 같은 경고 모양. 색만 주황이다(F6).
+                    Label(MenuTexts.unsupportedPreset, systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 if let notice = controller.latestNotice {
                     Text(MenuTexts.notice(notice))
@@ -97,6 +111,47 @@ struct MenuView: View {
             if let hostWindow, notification.object as? NSWindow !== hostWindow { return }
             controller.menuOpened()
         }
+    }
+
+    // MARK: - XDR 토글 (#104)
+
+    /// `hidden`이면 줄이 없다. 전환 중이면 잠그고 목표 쪽 값으로 보인다.
+    @ViewBuilder
+    private var xdrToggleRow: some View {
+        if let isOn = xdrToggleIsOn {
+            VStack(alignment: .leading, spacing: 1) {
+                HStack {
+                    Text(MenuTexts.xdrToggleTitle)
+                        .font(.callout)
+                    Spacer(minLength: 8)
+                    Toggle(MenuTexts.xdrToggleTitle, isOn: Binding(
+                        get: { isOn },
+                        set: { controller.setXDR($0) }
+                    ))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .disabled(xdrToggleIsLocked)
+                }
+                Text(MenuTexts.xdrToggleNote)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    /// 토글이 보일 값. `hidden`이면 nil(줄을 보이지 않는다).
+    private var xdrToggleIsOn: Bool? {
+        switch controller.xdrToggle {
+        case .hidden: nil
+        case .on: true
+        case .off: false
+        case .switching(let target): target
+        }
+    }
+
+    private var xdrToggleIsLocked: Bool {
+        if case .switching = controller.xdrToggle { true } else { false }
     }
 
     // MARK: - 키 권한

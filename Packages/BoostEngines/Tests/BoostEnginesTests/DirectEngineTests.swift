@@ -520,7 +520,8 @@ struct DirectWatchTests {
         try await h.boost(1000)
         h.hdrVisible = true
         h.push()
-        #expect(h.events == [.backedOffForHDR])
+        // 부스트 중 HDR 표시 사건(F7)이 물러남 사건 앞에 나온다
+        #expect(h.events == [.hdrVisibilityChanged(visible: true), .backedOffForHDR])
         h.finishWiggle()
         #expect(h.framebuffer.level == 600)
 
@@ -533,7 +534,7 @@ struct DirectWatchTests {
         h.system.advance(.seconds(1))
         h.push()
         h.system.advance(.milliseconds(300))
-        #expect(h.events == [.backedOffForHDR, .resumedAfterHDR])
+        #expect(h.events == [.hdrVisibilityChanged(visible: true), .backedOffForHDR, .hdrVisibilityChanged(visible: false), .resumedAfterHDR])
         #expect(h.framebuffer.level == 1200)
     }
 }

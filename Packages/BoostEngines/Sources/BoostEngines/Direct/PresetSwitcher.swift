@@ -7,7 +7,8 @@ public enum DisplayPresetKind: Sendable, Equatable {
     case xdr
     /// `DirectEngineConfiguration.sdrPresetID` (Apple Display, P3-500 nits)
     case sdr
-    /// 그 밖의 프리셋(Adobe RGB 등). 경고 후 부스트하고 전환은 하지 않는다(결정 2).
+    /// 그 밖의 프리셋(Photography, Adobe RGB 등). 켤 때 부스트하지 않고(`unsupportedPreset`, #104 R1) 전환도 하지 않는다.
+    /// 다음 버전에서 프리셋별 기준 밝기를 알게 되면 지원한다.
     case other
 }
 

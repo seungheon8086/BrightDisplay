@@ -45,8 +45,11 @@ extension BrightnessController {
         if let probeTask { return probeTask }
         let driver = engine
         let task = Task { [weak self] in
+            // 설정을 바꿔 엔진을 새로 만든 뒤라면, 옛 엔진의 프리셋 되돌리기가 끝나기를 먼저 기다린다(F8). 아니면 바로 돌아온다.
+            await self?.waitForRetiredEnginesIfNeeded()
+            guard let self, driver === engine, !isShuttingDown else { return }
             let availability = await driver.probe()
-            self?.probeFinished(availability, from: driver, reason: reason)
+            probeFinished(availability, from: driver, reason: reason)
         }
         probeTask = task
         return task
@@ -66,7 +69,11 @@ extension BrightnessController {
         if machine.engineAvailable != isAvailable {
             send(EventTranslation.event(for: availability))
         }
-        if isAvailable { recoverFromCrashIfNeeded() }
+        if isAvailable {
+            recoverFromCrashIfNeeded()
+            applyStoredXDRChoiceOnce()
+        }
+        refreshXDRToggle()
         // 크래시 복구 다음. 복구가 먼저 밝기를 되돌리고, 그다음에 "직전 밝기로" 복원을 본다 (#84).
         startBrightnessProbeFinished(isAvailable: isAvailable)
     }
@@ -92,15 +99,18 @@ extension BrightnessController {
 
     // MARK: - 크래시 복구 (Q13)
 
-    /// 지난 실행이 부스트 중에 죽었다면(표식이 남아 있다면) probe가 available일 때 macOS 값을 되살린다.
-    /// probe가 사용 불가면 표식을 남기고, 다음에 available이 될 때 한다.
+    /// 지난 실행이 부스트 중에 죽었거나(표식), 프리셋 되돌리기를 끝내지 못했다면(저장소의 원래 프리셋 ID, F2)
+    /// probe가 available일 때 macOS 값을 되살린다. probe가 사용 불가면 그대로 두고, 다음에 available이 될 때 한다.
+    ///
+    /// 표식이 있었으면 알린다(프리셋 ID가 있었는지도 함께). 표식 없이 ID만 있었으면(종료 대기 3초 안에 못 끝낸 경우) 알리지 않고 로그만 남긴다(H2).
     private func recoverFromCrashIfNeeded() {
         guard crashRecoveryPending else { return }
         if case .boosting = machine.state { return }
         crashRecoveryPending = false
-        AppLog.controller.notice("지난번 비정상 종료 뒤 밝기를 되돌림")
+        let hadPresetID = presetRestoreStore?.savedPresetID != nil
+        AppLog.controller.notice("지난 실행의 되돌릴 것을 되돌림: 크래시 표식 \(self.launchCrashMarkerWasSet, privacy: .public), 저장된 프리셋 \(hadPresetID, privacy: .public)")
         engine.restoreSystemValues()
         crashMarker.set(false)
-        showNotice(.crashRecovered)
+        if launchCrashMarkerWasSet { showNotice(.crashRecovered(presetRestored: hadPresetID)) }
     }
 }

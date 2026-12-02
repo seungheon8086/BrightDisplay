@@ -25,6 +25,7 @@ enum MenuTexts {
         case .invalidNativeMaxNits: "N100 설정이 올바르지 않음"
         case .autoBrightnessOn: "macOS 자동 밝기가 켜져 있음"
         case .sliderNotAtTop: "macOS 밝기가 최대가 아님"
+        case .unsupportedPreset: "지금 프리셋에서는 부스트하지 않음"
         }
     }
 
@@ -34,7 +35,23 @@ enum MenuTexts {
         case .brightness(.engineUnavailable): "엔진을 쓸 수 없어 부스트하지 않았습니다"
         case .brightness(.engineFailed): "엔진 오류로 원래 밝기로 돌아갔습니다"
         case .brightness(.emergencyReleased): "긴급 해제로 원래 밝기로 돌아갔습니다"
-        case .crashRecovered: "지난번 비정상 종료 뒤 밝기를 되돌렸습니다"
+        case .brightness(.presetSwitchFailed): "프리셋을 바꾸지 못해 부스트를 켜지 않았습니다."
+        case .brightness(.presetChangedOutside): "시스템 설정에서 프리셋이 바뀌어 부스트를 껐습니다."
+        case .brightness(.unsupportedPreset): "지금 프리셋에서는 부스트하지 않습니다."
+        case .crashRecovered(let presetRestored):
+            // 기존 글에는 마침표가 없다. 프리셋도 되돌렸으면 그 문장을 한 번 더 붙인다(#104).
+            presetRestored ? "지난번 비정상 종료 뒤 밝기를 되돌렸습니다. 프리셋도 되돌렸습니다." : "지난번 비정상 종료 뒤 밝기를 되돌렸습니다"
+        case .presetSwitchUnconfirmed(let target):
+            "프리셋을 \(presetName(target))로 바꾸지 못했습니다. 시스템 설정 > 디스플레이에서 직접 고르세요."
+        }
+    }
+
+    /// 알림 글 안의 프리셋 이름. `.other`는 나오지 않지만(엔진이 되돌리는 곳은 늘 XDR 아니면 P3-500) switch를 닫으려고 둔다.
+    static func presetName(_ kind: DisplayPresetKind) -> String {
+        switch kind {
+        case .xdr: "XDR"
+        case .sdr: "Apple Display"
+        case .other: "원래 프리셋"
         }
     }
 
@@ -104,6 +121,20 @@ enum MenuTexts {
     /// 메뉴의 HDR 줄 (FR-6). 물러난 줄은 부스트 중, 보입니다 줄은 부스트 밖(설정 "HDR 표시: 항상")
     static let hdrYielded = "HDR 화면이 보여 밝기를 잠시 낮췄습니다"
     static let hdrVisible = "HDR 화면이 보입니다"
+    /// 부스트 중 HDR이 보이지만 밝기를 유지하는 때(#104). 프리셋을 P3-500으로 바꿨거나 SDR 프리셋이라 물러나지 않는다.
+    static let hdrVisibleWhileBoosting = "HDR 표시 중 (부스트 유지)"
+
+    // MARK: 프리셋 (#104)
+
+    /// 메뉴의 XDR 토글 줄
+    static let xdrToggleTitle = "XDR"
+    static let xdrToggleNote = "끄면 Apple Display(P3-500)"
+    /// 그 밖의 프리셋(Adobe RGB 등)일 때 메뉴에 늘 보이는 한 줄(F6)
+    static let unsupportedPreset = "지금 프리셋에서는 부스트하지 않습니다. XDR이나 Apple Display(P3-500)에서 부스트합니다."
+
+    /// 설정 창 일반 탭의 토글
+    static let switchesPresetTitle = "부스트할 때 XDR 끄기"
+    static let switchesPresetNote = "부스트하는 동안 Apple Display(P3-500)로 바꿔 HDR이 보여도 밝기를 유지합니다. 켜고 끌 때 화면이 한 번 깜빡입니다."
 
     /// 설정 창 "HDR 표시" 세그먼트의 이름 (FR-6, #84)
     static func hdrIndicator(_ scope: HDRIndicatorScope) -> String {

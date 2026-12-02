@@ -6,6 +6,8 @@ enum EngineLabCommand: Equatable {
     case off
     /// `release`: `release()`. 앱의 보통 끄기와 같다(#97). 램프로 macOS 100% 값까지 내려오고, 확인되면 흔들지 않는다. 프리셋 되돌리기는 그 뒤(#104)
     case release
+    /// `suspend`: `resetKeepingPreset()`. 앱의 잠자기와 같다(#104 G1). 레벨·cap만 되돌리고 프리셋과 저장소의 원래 프리셋 ID는 둔다. 뒤의 `off`나 다음 실행이 되돌린다
+    case suspend
     /// `status`: 마지막 스냅숏 값과 엔진 상태를 한 줄로
     case status
     /// `xdr on` 또는 `xdr off`: `setXDR(enabled:)`. 메뉴의 XDR 토글과 같다(#104)
@@ -53,6 +55,7 @@ enum EngineLabCommand: Equatable {
         case "nits": return number(command, arguments).map(EngineLabCommand.nits)
         case "off": return noArguments(command, arguments, .off)
         case "release": return noArguments(command, arguments, .release)
+        case "suspend": return noArguments(command, arguments, .suspend)
         case "status": return noArguments(command, arguments, .status)
         case "xdr": return onOff(command, arguments).map(EngineLabCommand.xdr)
         case "preset": return noArguments(command, arguments, .preset)

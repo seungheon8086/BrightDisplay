@@ -34,7 +34,9 @@ public struct DirectEngineConfiguration {
     public var xdrPresetID: DisplayPresetID
     /// SDR 프리셋의 ID. 기본은 `defaultSDRPresetID`다. (S3)
     public var sdrPresetID: DisplayPresetID
-    /// SDR 프리셋(`sdrPresetID`)과 그 밖의 프리셋(`DisplayPresetKind.other`)일 때의 HDR 대응 정책을 만든다. 기본은 늘 `.stay`다. (E5, N7, 결정 8)
+    /// SDR 프리셋(`sdrPresetID`)일 때의 HDR 대응 정책을 만든다. 기본은 늘 `.stay`다. (E5, N7, 결정 8)
+    /// 그 밖의 프리셋(`DisplayPresetKind.other`)에서는 켤 때 부스트하지 않는다(#104 R1). 이 정책은 그 프리셋을 읽은 채 부스트 중이 된 경우(부스트 중 바뀜)와,
+    /// 다음 버전에서 그 프리셋을 지원할 때를 위해 `.other`에도 남겨 둔다.
     public var makeSDRPresetHDRPolicy: @MainActor () -> any HDRResponsePolicy
     /// 자동 전환 전의 프리셋 ID를 적어 두는 곳. nil이면 자동 전환을 하지 않는다. (E2, N3)
     public var presetRestoreStore: (any PresetRestoreStore)?
@@ -127,4 +129,7 @@ public enum DirectEngineEvent: Sendable, Equatable {
     case presetSwitched(to: DisplayPresetKind)
     /// 한 번 더 시도해도 프리셋 바꾸기가 확인되지 않았다(#104 결정 6). 앱은 경고를 띄운다. 되돌리기라면 저장소의 ID는 그대로라 다음 실행이 다시 시도한다.
     case presetSwitchUnconfirmed(target: DisplayPresetKind)
+    /// 부스트 중 HDR 감지 값이 바뀌었다(모든 프리셋, 표시용). 켤 때 "마지막으로 알린 값"은 false라 HDR이 이미 보이면 첫 스냅숏에서 true가 나온다.
+    /// 끌 때는 사건을 내지 않는다(앱이 부스트가 끝나면 스스로 false로 둔다). 물러나는 정책(`backedOffForHDR`)과 따로 돈다. (#104 F7)
+    case hdrVisibilityChanged(visible: Bool)
 }

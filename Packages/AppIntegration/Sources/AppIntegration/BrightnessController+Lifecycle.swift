@@ -91,9 +91,9 @@ extension BrightnessController {
 
     // MARK: - 종료 (Q12-2, P5)
 
-    /// 종료 준비. 엔진을 reset하고, 키 탭과 긴급 키를 풀고, 엔진의 되돌리기 예약이 0이 될 때까지(최대 3초) 기다린 뒤 `completion`을 부른다.
+    /// 종료 준비. 엔진을 reset하고, 키 탭과 긴급 키를 풀고, 엔진의 되돌리기 예약이 0이 될 때까지(최대 3초, 프리셋 되돌리기가 있으면 10초(R2)) 기다린 뒤 `completion`을 부른다.
     ///
-    /// 순서: `willTerminate` 사건 처리(→ `resetBoost`) → 미뤄 둔 apply 취소 → 키 탭 `stop()` → `cleanup`(긴급 키 해제) → 예약 0 대기.
+    /// 순서: 메뉴로 끈 XDR을 되돌리기 시작(결정 A) → `willTerminate` 사건 처리(→ `resetBoost`) → 미뤄 둔 apply 취소 → 키 탭 `stop()` → `cleanup`(긴급 키 해제) → 예약 0 대기.
     /// 엔진의 reset 흔들기는 약 1초 걸리고 타이머로 돈다. 앱이 바로 끝나면 슬라이더를 되돌리는 단계가 사라진다.
     /// 이미 종료 중이면 `completion`만 더해 두고 같은 대기가 끝날 때 함께 부른다.
     public func shutDown(cleanup: @escaping @MainActor () -> Void = {}, completion: @escaping @MainActor () -> Void) {
@@ -114,13 +114,24 @@ extension BrightnessController {
 
         probeTask?.cancel()
         wakeTask?.cancel()
+        cancelRetiredWait()
+        xdrPollWork?.cancel()
+        xdrPollWork = nil
+        // 프리셋 되돌리기가 있는 종료인지 정한다(R2). 엔진의 `reset()`이 저장된 ID로 되돌리므로 `willTerminate` 전에 저장소를 본다.
+        var restoresPreset = presetRestoreStore?.savedPresetID != nil
+        // 메뉴로 끈 XDR은 `willTerminate`보다 먼저 되돌리기 시작한다. 그 뒤의 `reset()`이 흔들기를 전환 뒤로 미룬다.
+        if restoreXDRForShutdown() { restoresPreset = true }
         eventQueue.append(.willTerminate)
         // `send`는 종료 중에 다른 사건을 버리므로 같은 규칙으로 직접 처리한다.
         if !isProcessing { drainForShutdown() }
+        // `reset()`이 전환을 시작했을 수 있으니 처리 뒤에 한 번 더 본다.
+        if engine.isSwitchingPreset || retiredEngines.contains(where: { $0.isSwitchingPreset }) { restoresPreset = true }
         runner.cancelPending()
         keyInput.stop()
         cleanup()
-        waitForEngineWork(since: began)
+        let limit = restoresPreset ? Self.shutdownPresetWaitLimit : Self.shutdownWaitLimit
+        AppLog.shutdown.notice("종료 대기 상한 \(Int(limit.components.seconds), privacy: .public)초\(restoresPreset ? ": 프리셋 되돌리기 있음" : "", privacy: .public)")
+        waitForEngineWork(since: began, limit: limit)
     }
 
     private func drainForShutdown() {
@@ -139,10 +150,10 @@ extension BrightnessController {
         engine.pendingWorkCount + retiredEngines.reduce(0) { $0 + $1.pendingWorkCount }
     }
 
-    private func waitForEngineWork(since began: ContinuousClock.Instant) {
+    private func waitForEngineWork(since began: ContinuousClock.Instant, limit: Duration) {
         let waited = scheduler.now() - began
         let remaining = pendingEngineWork
-        if remaining == 0 || waited >= Self.shutdownWaitLimit {
+        if remaining == 0 || waited >= limit {
             let seconds = Double(waited.components.seconds) + Double(waited.components.attoseconds) / 1e18
             AppLog.shutdown.notice("종료 준비 끝: 남은 예약 \(remaining, privacy: .public)개, 기다린 시간 \(seconds, privacy: .public)초")
             shutdownWork = nil
@@ -154,7 +165,7 @@ extension BrightnessController {
             return
         }
         shutdownWork = scheduler.schedule(after: Self.shutdownPollInterval) { [weak self] in
-            self?.waitForEngineWork(since: began)
+            self?.waitForEngineWork(since: began, limit: limit)
         }
     }
 }

@@ -209,6 +209,7 @@ struct EngineLabCommandTests {
         #expect(EngineLabCommand.parse("release") == .success(.release))
         #expect(EngineLabCommand.parse("  RELEASE ") == .success(.release))
         #expect(EngineLabCommand.parse("Status") == .success(.status))
+        #expect(EngineLabCommand.parse(" SUSPEND ") == .success(.suspend))
         #expect(EngineLabCommand.parse("EXTEND") == .success(.extend))
         #expect(EngineLabCommand.parse("") == .success(.extend))
         #expect(EngineLabCommand.parse("   ") == .success(.extend))
@@ -228,6 +229,7 @@ struct EngineLabCommandTests {
         #expect(EngineLabCommand.parse("nits 1 2") == .failure(.extraArguments(command: "nits")))
         #expect(EngineLabCommand.parse("off now") == .failure(.extraArguments(command: "off")))
         #expect(EngineLabCommand.parse("release x") == .failure(.extraArguments(command: "release")))
+        #expect(EngineLabCommand.parse("suspend now") == .failure(.extraArguments(command: "suspend")))
         #expect(EngineLabCommand.parse("note") == .failure(.missingText(command: "note")))
         #expect(EngineLabCommand.parse("level 600") == .failure(.unknownCommand("level")))
         #expect(EngineLabCommand.parse("xdr") == .failure(.missingOnOff(command: "xdr")))
@@ -662,6 +664,41 @@ struct EngineLabSessionTests {
         let switching = rig.rows("command").last?.detail
         #expect(switching?.contains("프리셋 XDR 프리셋(전환 대기 중)") == true)  // select는 했고 아직 바뀌기 전
         #expect(switching?.contains("effective") == true)
+    }
+
+    @Test("suspend 명령은 resetKeepingPreset()을 부른다: 프리셋과 저장소 ID는 두고, status가 저장된 원래 프리셋을 보여 준다 (#104 G1)")
+    func suspendKeepsPreset() async {
+        let rig = EngineLabRig(switchesPreset: true)
+        await rig.start()
+        rig.session.handle(line: "status")
+        #expect(rig.rows("command").last?.detail.contains("저장된 원래 프리셋: 없음") == true)
+
+        rig.session.handle(line: "nits 1000")
+        run(rig, .seconds(4))
+        #expect(rig.fake.presets.active == FakePresetAccess.sdr)
+        rig.session.handle(line: "status")
+        #expect(rig.rows("command").last?.detail.contains("저장된 원래 프리셋: XDR") == true)
+
+        rig.session.handle(line: "suspend")
+        #expect(rig.rows("command").last?.detail == "suspend")
+        #expect(rig.session.target == nil)
+        #expect(!rig.fake.slider.sets.isEmpty)  // 레벨·cap은 흔든다
+        run(rig, .seconds(3))
+        #expect(rig.fake.presets.selects.map { FakePresetAccess.name($0) } == ["sdr"])  // 되돌리기 select 없음
+        #expect(rig.store?.savedPresetID == FakePresetAccess.xdr)
+        rig.session.handle(line: "status")
+        #expect(rig.rows("command").last?.detail.contains("저장된 원래 프리셋: XDR") == true)
+    }
+
+    @Test("hdrVisibilityChanged 사건이 사건 기록에 나온다")
+    func hdrVisibilityRow() async {
+        let rig = EngineLabRig()
+        rig.hdrVisible = true
+        await rig.start()
+        rig.session.handle(line: "nits 1000")
+        rig.push()
+        let row = rig.rows("hdrVisibilityChanged").first
+        #expect(row?.detail == "visible=1")
     }
 
     @Test("종료: 저장소에 원래 프리셋이 있으면 되돌리기와 흔들기가 끝날 때까지 기다렸다가 끝낸다")

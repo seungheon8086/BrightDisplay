@@ -39,6 +39,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var hdrIndicator: HDRIndicatorScope
     /// 긴급 해제 단축키 (FR-8, #90). 기본 ⌃⌥⌘B. 끌 수는 없고 조합만 바꾼다. ⌃·⌥·⌘ 중 하나 이상이 들어 있어야 한다.
     public var emergencyHotKey: HotKeyCombo
+    /// "부스트할 때 XDR 끄기" (#104 B). true(기본)면 부스트하는 동안 Apple Display(P3-500)로 바꿔 HDR이 보여도 밝기를 유지한다.
+    /// 키가 없거나 형식이 틀리면 true다. 바꾸면 엔진을 새로 만든다(E3).
+    public var switchesPresetWhileBoosting: Bool
 
     public static let defaultNativeMaxNits: Double = 500
 
@@ -48,7 +51,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         osd: OSDAppearance = OSDAppearance(),
         startBrightness: StartBrightness = .current,
         hdrIndicator: HDRIndicatorScope = .whileBoosting,
-        emergencyHotKey: HotKeyCombo = .emergencyDefault
+        emergencyHotKey: HotKeyCombo = .emergencyDefault,
+        switchesPresetWhileBoosting: Bool = true
     ) {
         self.nativeMaxNits = nativeMaxNits
         self.followsSystemAutoBrightness = followsSystemAutoBrightness
@@ -56,6 +60,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.startBrightness = startBrightness
         self.hdrIndicator = hdrIndicator
         self.emergencyHotKey = emergencyHotKey
+        self.switchesPresetWhileBoosting = switchesPresetWhileBoosting
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -65,6 +70,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         case startBrightness
         case hdrIndicator
         case emergencyHotKey
+        case switchesPresetWhileBoosting
     }
 
     public init(from decoder: any Decoder) throws {
@@ -85,6 +91,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         } else {
             emergencyHotKey = .emergencyDefault
         }
+        // 키가 없거나 Bool이 아니면 이 키만 기본값(true). 다른 키는 그대로 읽힌다.
+        switchesPresetWhileBoosting = (try? container.decodeIfPresent(Bool.self, forKey: .switchesPresetWhileBoosting)) ?? true
     }
 }
 

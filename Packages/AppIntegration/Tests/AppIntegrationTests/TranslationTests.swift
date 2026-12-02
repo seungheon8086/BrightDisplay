@@ -16,6 +16,8 @@ struct TranslationTableTests {
         (.turnedOff(.headroomMismatch), .engineStopped(.failure)),
         (.turnedOff(.readbackMismatch(key: "level", wrote: 720, read: nil)), .engineStopped(.failure)),
         (.turnedOff(.writeFailed("가짜")), .engineStopped(.failure)),
+        (.turnedOff(.presetSwitchFailed), .engineStopped(.presetSwitchFailed)),
+        (.turnedOff(.presetChangedOutside), .engineStopped(.presetChangedOutside)),
         (.backedOffForHDR, .engineYieldedToHDR),
         (.resumedAfterHDR, .engineResumedAfterHDR),
         (.osCapLimited(capNits: 1200), nil),
@@ -23,6 +25,10 @@ struct TranslationTableTests {
         (.reapplied(countInWindow: 1), nil),
         (.autoBrightnessActive, nil),
         (.resetUnverified(level: 600, cap: 650), nil),
+        // 상태 머신 사건이 없는 프리셋·HDR 표시 사건. 컨트롤러가 메뉴 표시로 따로 처리한다(#104)
+        (.presetSwitched(to: .sdr), nil),
+        (.presetSwitchUnconfirmed(target: .xdr), nil),
+        (.hdrVisibilityChanged(visible: true), nil),
     ]
 
     @Test("엔진 사건 줄마다", arguments: engineRows)
@@ -40,6 +46,7 @@ struct TranslationTableTests {
         (.systemFailure(reason: "가짜"), .event(.engineStopped(.failure))),
         (.unavailable(.autoBrightnessOn), .event(.engineStopped(.autoBrightnessOn))),
         (.unavailable(.sliderNotAtTop), .sliderNotAtTop),
+        (.unavailable(.unsupportedPreset), .event(.engineStopped(.unsupportedPreset))),
         (.unavailable(.notProbed), .event(.engineStopped(.unavailable))),
         (.unavailable(.noBuiltInDisplay), .event(.engineStopped(.unavailable))),
         (.unavailable(.capUnreadable), .event(.engineStopped(.unavailable))),
@@ -110,7 +117,7 @@ struct EngineEventFlowTests {
 
     @Test("쓰기 실패 같은 실패는 안전 복귀하고 알린다", arguments: [
         DirectTurnOffReason.reapplyLimit, .headroomMismatch, .writeFailed("가짜"),
-        .readbackMismatch(key: "level", wrote: 720, read: 700), .presetSwitchFailed, .presetChangedOutside,
+        .readbackMismatch(key: "level", wrote: 720, read: 700),
     ])
     func failures(reason: DirectTurnOffReason) async {
         let h = await boosting()
@@ -167,6 +174,46 @@ struct EngineEventFlowTests {
         #expect(h.controller.state == .normal(position: 1.0))
         #expect(h.controller.latestNotice == .brightness(notice))
         #expect(h.engine.count(.reset) == 1)
+    }
+
+    @Test("R1: apply가 unsupportedPreset을 던지면 일반 1.0으로 돌아가고 알림이 뜬다. 엔진은 사용 가능한 채라 다음에 받아 주면 바로 부스트된다")
+    func unsupportedPresetThenRecovers() async {
+        let h = Harness(slider: 1.0)
+        await h.start()
+        h.engine.applyError = .unavailable(.unsupportedPreset)
+        #expect(h.press(.up) == .swallow)
+        h.flush()
+        #expect(h.controller.state == .normal(position: 1.0))
+        #expect(h.controller.latestNotice == .brightness(.unsupportedPreset))
+        #expect(h.controller.engineAvailable)
+        #expect(h.controller.engineStatus == .ready)
+        #expect(h.engine.count(.reset) == 1)
+
+        // 프리셋이 XDR로 돌아왔다고 본다: 다시 probe하지 않아도 위 키로 바로 부스트된다.
+        let probes = h.engine.count(.probe)
+        h.engine.applyError = nil
+        #expect(h.press(.up) == .swallow)
+        h.flush()
+        if case .boosting = h.controller.state {} else { Issue.record("부스트로 가야 한다: \(h.controller.state)") }
+        #expect(h.engine.count(.probe) == probes)
+        #expect(!h.engine.applied.isEmpty)
+    }
+
+    @Test("R1: unsupportedPreset 알림은 위 키를 0.5초 간격으로 세 번 눌러도 한 번만 띄운다 (blockerNoticeInterval)")
+    func unsupportedPresetNoticeShownOnceWhileKeyRepeats() async {
+        let h = Harness(slider: 1.0)
+        await h.start()
+        h.engine.applyError = .unavailable(.unsupportedPreset)
+        for _ in 0..<3 {
+            #expect(h.press(.up) == .swallow)
+            h.flush()
+            #expect(h.controller.latestNotice == .brightness(.unsupportedPreset))
+            h.advance(.milliseconds(500))
+        }
+        // 알림 아이콘은 처음 띄운 때(0초)부터 3초 동안만 깜빡인다. 반복 알림이 시계를 다시 맞췄다면 이때 아직 켜져 있다.
+        h.advance(.milliseconds(1500))
+        #expect(!h.controller.isNoticeFlashing)
+        #expect(h.engine.count(.reset) == 3)  // 알림만 거르고 엔진은 늘 되돌린다(P5)
     }
 
     @Test("엔진을 쓸 수 없다는 오류의 이유가 메뉴에 보인다")
