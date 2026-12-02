@@ -166,7 +166,7 @@ final class EngineLabSession {
             headroom 일치 확인: \(checksHeadroom ? "켬" : "끔(시험용, NSScreen 값만 씀)")
             HDR 정책(XDR 프리셋): \(hdrPolicy.startupText), SDR·그 밖의 프리셋은 늘 stay
             프리셋: \(presetStartupText(switchesPreset: switchesPreset))
-            명령: nits <n> | off | release | status | xdr on|off | preset | note <글> | extend(빈 줄) | quit
+            명령: nits <n> | off | release | suspend | status | xdr on|off | preset | note <글> | extend(빈 줄) | quit
             안전: 마지막 명령 뒤 \(Self.autoExit.components.seconds)초에 자동 종료, ⌃⌥⌘B, Ctrl+C
             """)
         restartAutoExit()
@@ -208,6 +208,12 @@ final class EngineLabSession {
             backedOffForHDR = false
             record(.command, detail: "release")
             say("꺼짐(release). 램프로 내려온 뒤 확인되면 흔들지 않음")
+        case .suspend:
+            engine.resetKeepingPreset()
+            target = nil
+            backedOffForHDR = false
+            record(.command, detail: "suspend")
+            say("꺼짐(suspend). 레벨·cap만 흔들어 되돌리고 프리셋과 저장소의 원래 프리셋 ID는 둔다. 프리셋까지 되돌리려면 off")
         case .status:
             let text = statusText()
             record(.command, targetNits: target, detail: "status; \(text)")
@@ -447,6 +453,16 @@ final class EngineLabSession {
         // 프리셋 종류와 전환 대기 여부(#104). 전환 대기는 "아직 쓰지 않는 중"이라는 뜻이다.
         let presetText = engine.presetKind().map { $0.korean } ?? "모름"
         text += " | 프리셋 \(presetText)\(engine.isSwitchingPreset ? "(전환 대기 중)" : "")"
+        // 잠자기 시험(suspend)에서 원래 프리셋 ID가 남는지 본다. 저장소가 없으면(자동 전환을 끈 설정) 항목을 보이지 않는다.
+        if let store = engine.configuration.presetRestoreStore {
+            let savedText: String
+            switch store.savedPresetID {
+            case engine.configuration.xdrPresetID: savedText = "XDR"
+            case nil: savedText = "없음"
+            default: savedText = "그 밖의 프리셋"
+            }
+            text += " | 저장된 원래 프리셋: \(savedText)"
+        }
         if running {
             text += " | cbd headroom \(n(values.cbdHeadroom?.value)) requested \(n(values.cbdRequestedHeadroom?.value))"
             text += " effective \(n(values.cbdEffectiveHeadroom?.value))"

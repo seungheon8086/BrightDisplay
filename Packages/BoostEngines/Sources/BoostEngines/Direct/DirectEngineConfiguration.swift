@@ -127,4 +127,7 @@ public enum DirectEngineEvent: Sendable, Equatable {
     case presetSwitched(to: DisplayPresetKind)
     /// 한 번 더 시도해도 프리셋 바꾸기가 확인되지 않았다(#104 결정 6). 앱은 경고를 띄운다. 되돌리기라면 저장소의 ID는 그대로라 다음 실행이 다시 시도한다.
     case presetSwitchUnconfirmed(target: DisplayPresetKind)
+    /// 부스트 중 HDR 감지 값이 바뀌었다(모든 프리셋, 표시용). 켤 때 "마지막으로 알린 값"은 false라 HDR이 이미 보이면 첫 스냅숏에서 true가 나온다.
+    /// 끌 때는 사건을 내지 않는다(앱이 부스트가 끝나면 스스로 false로 둔다). 물러나는 정책(`backedOffForHDR`)과 따로 돈다. (#104 F7)
+    case hdrVisibilityChanged(visible: Bool)
 }
