@@ -268,6 +268,9 @@ direct-lab(§2)과 같은 표다: 0 `quit`·EOF·도움말, 1 시작 실패(기�
 
 사용자가 눈으로 본 것: `nits 600`, `800`, `1000` 모두 눈으로 확인할 수 있을 만큼 충분히 밝아졌다. #46 완료 기준 2를 채운다.
 
+### D2 새 규칙: `AvailableHeadroom` (#104, 2026-12-02)
+`RequestedHeadroom`처럼 CoreBrightness `EDRState`에 있는 `AvailableHeadroom`을 더해, D2는 `min(Headroom, AvailableHeadroom)`을 NSScreen headroom과 비교한다(`DirectEngine.headroomAgrees`, 값은 `DisplaySnapshot.cbdEffectiveHeadroom`). 근거는 `d2-p3500` 측정이다: P3-500에서 NSScreen 1.0, `Headroom` 1.2, `Available` 1.0이라 옛 규칙은 147/950만 맞았고 새 규칙은 948/950이 맞았다. XDR(NSScreen 1.2, `Headroom` 1.2, `Available` 7.09)은 555/559로 옛 규칙과 같다. `Available`이 없거나 0 이하면 `Headroom`만 쓴다(옛 규칙). 허용 오차 1%와 연속 3번 한도는 그대로다.
+
 ### 7.3 알게 된 것
 1. **첫 쓰기가 CoreBrightness 읽기를 기다린다.** `nits` 뒤 첫 쓰기까지 B-hotkey에서 약 0.3초였다(명령 20:35:02.587, 첫 레벨 변화 02.880). probe()에서 읽은 `DisplayBrightnessCap`이 3초보다 오래돼, 엔진이 주기 읽기의 첫 CoreBrightness 결과를 기다렸다(`DirectEngine.maxCapAge`). 앱은 probe를 시작할 때 한 번만 하므로, 처음 켤 때마다 이만큼 늦는다. NFR-6(100ms)과 맞지 않아 앱 연결 때 정한다.
 2. **흔들기 때 잠깐 어두워진다.** reset의 첫 단계(슬라이더 −1/64)에서 레벨이 약 577nit로 약 0.45초 내려갔다가 600으로 돌아왔다(`watch-A.csv` 20:35:07.176 → 07.626).
