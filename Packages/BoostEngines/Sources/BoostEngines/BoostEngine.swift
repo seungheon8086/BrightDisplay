@@ -41,6 +41,8 @@ public enum UnavailableReason: Sendable, Equatable {
     case autoBrightnessOn
     /// 슬라이더가 맨 위가 아니다. D는 슬라이더 맨 위에서만 부스트한다(FR-2). D
     case sliderNotAtTop
+    /// 지금 프리셋이 XDR·P3-500이 아니다(Photography 같은 레퍼런스 프리셋 등). D는 이 프리셋들의 기준 밝기를 모르므로 부스트하지 않는다(#104 R1). D
+    case unsupportedPreset
 }
 
 /// 이 기기·OS에서 엔진을 쓸 수 있는지.

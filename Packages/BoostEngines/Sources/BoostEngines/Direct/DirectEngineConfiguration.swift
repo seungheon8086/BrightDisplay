@@ -34,7 +34,9 @@ public struct DirectEngineConfiguration {
     public var xdrPresetID: DisplayPresetID
     /// SDR 프리셋의 ID. 기본은 `defaultSDRPresetID`다. (S3)
     public var sdrPresetID: DisplayPresetID
-    /// SDR 프리셋(`sdrPresetID`)과 그 밖의 프리셋(`DisplayPresetKind.other`)일 때의 HDR 대응 정책을 만든다. 기본은 늘 `.stay`다. (E5, N7, 결정 8)
+    /// SDR 프리셋(`sdrPresetID`)일 때의 HDR 대응 정책을 만든다. 기본은 늘 `.stay`다. (E5, N7, 결정 8)
+    /// 그 밖의 프리셋(`DisplayPresetKind.other`)에서는 켤 때 부스트하지 않는다(#104 R1). 이 정책은 그 프리셋을 읽은 채 부스트 중이 된 경우(부스트 중 바뀜)와,
+    /// 다음 버전에서 그 프리셋을 지원할 때를 위해 `.other`에도 남겨 둔다.
     public var makeSDRPresetHDRPolicy: @MainActor () -> any HDRResponsePolicy
     /// 자동 전환 전의 프리셋 ID를 적어 두는 곳. nil이면 자동 전환을 하지 않는다. (E2, N3)
     public var presetRestoreStore: (any PresetRestoreStore)?

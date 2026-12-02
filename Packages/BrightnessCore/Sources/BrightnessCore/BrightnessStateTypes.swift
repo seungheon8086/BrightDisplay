@@ -63,6 +63,8 @@ public enum BoostStopReason: Equatable, Sendable {
     case presetSwitchFailed
     /// 부스트 중 시스템 설정에서 프리셋이 바뀌어 엔진이 껐다(F5).
     case presetChangedOutside
+    /// 지금 프리셋이 XDR·P3-500이 아니라 엔진이 켜지 않았다(#104 R1). `unavailable`과 달리 엔진 자체는 쓸 수 있는 채로 둔다.
+    case unsupportedPreset
 }
 
 /// 앱이 할 일. 배열 순서대로 실행한다. (Q2-2)
@@ -104,4 +106,6 @@ public enum BrightnessNotice: Equatable, Sendable {
     case presetSwitchFailed
     /// 시스템 설정에서 프리셋이 바뀌어 부스트를 껐다(F5). 사용자가 한 일이라 오류가 아니다.
     case presetChangedOutside
+    /// 지금 프리셋이 XDR·P3-500이 아니라 부스트하지 않았다(#104 R1).
+    case unsupportedPreset
 }

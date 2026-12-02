@@ -25,6 +25,7 @@ enum MenuTexts {
         case .invalidNativeMaxNits: "N100 설정이 올바르지 않음"
         case .autoBrightnessOn: "macOS 자동 밝기가 켜져 있음"
         case .sliderNotAtTop: "macOS 밝기가 최대가 아님"
+        case .unsupportedPreset: "지금 프리셋에서는 부스트하지 않음"
         }
     }
 
@@ -36,6 +37,7 @@ enum MenuTexts {
         case .brightness(.emergencyReleased): "긴급 해제로 원래 밝기로 돌아갔습니다"
         case .brightness(.presetSwitchFailed): "프리셋을 바꾸지 못해 부스트를 켜지 않았습니다."
         case .brightness(.presetChangedOutside): "시스템 설정에서 프리셋이 바뀌어 부스트를 껐습니다."
+        case .brightness(.unsupportedPreset): "지금 프리셋에서는 부스트하지 않습니다."
         case .crashRecovered(let presetRestored):
             // 기존 글에는 마침표가 없다. 프리셋도 되돌렸으면 그 문장을 한 번 더 붙인다(#104).
             presetRestored ? "지난번 비정상 종료 뒤 밝기를 되돌렸습니다. 프리셋도 되돌렸습니다." : "지난번 비정상 종료 뒤 밝기를 되돌렸습니다"
@@ -128,7 +130,7 @@ enum MenuTexts {
     static let xdrToggleTitle = "XDR"
     static let xdrToggleNote = "끄면 Apple Display(P3-500)"
     /// 그 밖의 프리셋(Adobe RGB 등)일 때 메뉴에 늘 보이는 한 줄(F6)
-    static let unsupportedPreset = "지금 프리셋에서는 정상 동작을 보장하지 않습니다."
+    static let unsupportedPreset = "지금 프리셋에서는 부스트하지 않습니다. XDR이나 Apple Display(P3-500)에서 부스트합니다."
 
     /// 설정 창 일반 탭의 토글
     static let switchesPresetTitle = "부스트할 때 XDR 끄기"

@@ -190,6 +190,7 @@ extension UnavailableReason {
         case .invalidNativeMaxNits: "invalidNativeMaxNits"
         case .autoBrightnessOn: "autoBrightnessOn"
         case .sliderNotAtTop: "sliderNotAtTop"
+        case .unsupportedPreset: "unsupportedPreset"
         }
     }
 
@@ -205,6 +206,7 @@ extension UnavailableReason {
         case .invalidNativeMaxNits: "--native-max 값을 쓸 수 없다(0 < N100 < 1000)"
         case .autoBrightnessOn: "macOS 자동 밝기가 켜져 있다(--follow-auto-brightness 없음)"
         case .sliderNotAtTop: "밝기 슬라이더가 맨 위가 아니다"
+        case .unsupportedPreset: "지금 프리셋이 XDR·P3-500이 아니라 부스트하지 않는다"
         }
     }
 }

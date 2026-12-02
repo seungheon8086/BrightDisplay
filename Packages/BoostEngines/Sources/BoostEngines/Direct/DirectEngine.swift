@@ -53,6 +53,8 @@ import SystemBridge
 /// - **감시**(결정 5): 부스트 중 1초마다 지금 프리셋을 읽어, 엔진이 확인한 것과 다르면 `presetChangedOutside`로 끄고 되돌리지 않는다.
 /// - **메뉴**: `presetKind()`와 `setXDR(enabled:)`. 부스트 중에 바꾸면 부스트는 유지하고, 확인과 안정 대기 뒤 HDR 정책을 새로 만든다(C).
 /// - 프리셋 함수나 대상 ID를 못 찾으면(S4) 전환만 못 쓰고 부스트는 된다.
+/// - **XDR·P3-500 밖의 프리셋**(Photography 같은 레퍼런스 프리셋 등)에서는 켤 때 `unavailable(.unsupportedPreset)`으로 부스트하지 않는다(#104 R1).
+///   N100은 모든 프리셋에 같은 값(500)을 쓰는데 레퍼런스 프리셋의 기준 밝기는 다르기 때문이다. 프리셋을 읽지 못하면(nil) 지금처럼 부스트한다.
 @MainActor
 public final class DirectEngine: BoostEngine {
     // MARK: 엔진 자기 상수 (P6, NFR-3). Core의 상수를 쓰지 않는다.
@@ -264,7 +266,9 @@ public final class DirectEngine: BoostEngine {
 
     /// 받는 범위는 N100 ≤ targetNits ≤ 1000이다. N100은 끔(reset과 같은 상태)이다(D1 ②).
     ///
-    /// 검사 순서: 범위 → probe → 끔 → 자동 밝기 → 슬라이더. 거부하면 꺼진 상태가 된다.
+    /// 검사 순서: 범위 → probe → 끔 → 자동 밝기 → 프리셋 → 슬라이더. 거부하면 꺼진 상태가 된다.
+    /// 프리셋은 꺼져 있다가 켜는 첫 `apply`에서만 본다. `.other`(XDR·P3-500이 아님)면 `unsupportedPreset`이다(#104 R1).
+    /// 읽지 못하면(nil) 막지 않는다. 슬라이더보다 먼저 보는 이유: 호출하는 쪽은 `sliderNotAtTop`이면 기다리기를 이어 가는데, 프리셋 문제는 기다려도 풀리지 않는다.
     /// 실제 쓰기는 필요한 값(`DisplayBrightnessCap` 등)이 모이면 한다. 보통 바로, 늦어도 첫 CoreBrightness 읽기(약 1초) 뒤다.
     public func apply(targetNits: Double) throws(BoostEngineError) {
         let nativeMax = configuration.nativeMaxNits
@@ -283,6 +287,12 @@ public final class DirectEngine: BoostEngine {
         if !configuration.followsSystemAutoBrightness, autoBrightnessIsOn == true {
             reset()
             throw .unavailable(.autoBrightnessOn)
+        }
+        // 다음 버전에서 프리셋별 기준 밝기를 알게 되면 이 검사를 푼다(#104 R1). 프리셋을 거부하는 곳은 여기 한 곳이다.
+        // 읽기 실패(nil)는 막지 않는다: 대개 OS 업데이트로 비공개 함수가 바뀐 경우라, 막으면 부스트 전체가 쓸모없어진다(I2).
+        if target == nil, presetKind() == .other {
+            reset()
+            throw .unavailable(.unsupportedPreset)
         }
         // 흔드는 중이면 슬라이더가 일부러 내려가 있다.
         if wiggle == nil {

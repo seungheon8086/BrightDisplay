@@ -203,8 +203,9 @@ struct PresetKindTests {
         #expect(none.engine.presetKind() == nil)
     }
 
-    @Test("정책: .sdr·.other는 SDR 정책, .xdr·nil은 XDR 정책(켤 때)", arguments: [
-        (FakePresetAccess.sdr, "sdr"), (FakePresetAccess.adobe, "sdr"), (FakePresetAccess.xdr, "xdr"),
+    // `.other`는 켤 때 거부하므로(#104 R1) 이 시험에 없다. 정책 코드는 다음 버전을 위해 남겨 둔다.
+    @Test("정책: .sdr은 SDR 정책, .xdr은 XDR 정책(켤 때)", arguments: [
+        (FakePresetAccess.sdr, "sdr"), (FakePresetAccess.xdr, "xdr"),
     ])
     func policyChoice(active: DisplayPresetID, expected: String) async throws {
         let h = PresetHarness(switches: false, active: active)
@@ -242,8 +243,8 @@ struct PresetKindTests {
 @MainActor
 @Suite("프리셋 자동 전환: 켤 때")
 struct PresetBoostStartTests {
-    @Test("전환하지 않는다: 자동 전환 끔, 저장소 없음, .sdr에서 시작, .other에서 시작, 프리셋 접근 없음 → 지금처럼 켜진다", arguments: [
-        "끔", "저장소 없음", "sdr", "other", "접근 없음",
+    @Test("전환하지 않는다: 자동 전환 끔, 저장소 없음, .sdr에서 시작, 프리셋 접근 없음 → 지금처럼 켜진다", arguments: [
+        "끔", "저장소 없음", "sdr", "접근 없음",
     ])
     func noSwitch(case name: String) async throws {
         let h: PresetHarness
@@ -251,7 +252,6 @@ struct PresetBoostStartTests {
         case "끔": h = PresetHarness(switches: false)
         case "저장소 없음": h = PresetHarness(hasStore: false)
         case "sdr": h = PresetHarness(active: sdr)
-        case "other": h = PresetHarness(active: adobe)
         default: h = PresetHarness(accessError: .frameworkUnavailable("없음"))
         }
         try await h.boost()
@@ -261,6 +261,40 @@ struct PresetBoostStartTests {
         #expect(!h.framebuffer.writes.isEmpty)
         #expect(h.events.isEmpty)
         #expect(h.engine.isSwitchingPreset == false)
+    }
+
+    @Test("R1: .other 프리셋에서 첫 apply는 unsupportedPreset을 던지고, 쓰기도 전환도 없고 엔진은 꺼진 상태다", arguments: [true, false])
+    func otherPresetIsRejected(switches: Bool) async throws {
+        let h = PresetHarness(switches: switches, active: adobe)
+        await h.probe()
+        let level = h.framebuffer.level
+        let cap = h.framebuffer.cap
+        #expect(throws: BoostEngineError.unavailable(.unsupportedPreset)) { try h.engine.apply(targetNits: 1000) }
+        h.run(.seconds(3))
+        #expect(h.framebuffer.writes.isEmpty)
+        #expect(h.framebuffer.level == level && h.framebuffer.cap == cap)
+        #expect(h.slider.sets.isEmpty)
+        #expect(h.presets.selects.isEmpty)
+        #expect(h.store?.saves.isEmpty ?? true)
+        #expect(!h.system.source.isRunning)
+        #expect(h.events.isEmpty)
+    }
+
+    @Test("R1: .other에서는 슬라이더가 맨 위가 아니어도 sliderNotAtTop이 아니라 unsupportedPreset이다 (검사 순서)")
+    func otherPresetIsCheckedBeforeSlider() async throws {
+        let h = PresetHarness(active: adobe)
+        await h.probe()
+        h.slider.value = 0.5
+        #expect(throws: BoostEngineError.unavailable(.unsupportedPreset)) { try h.engine.apply(targetNits: 1000) }
+    }
+
+    @Test("R1 (I2): 프리셋을 읽지 못하면(nil) 막지 않고 지금처럼 부스트한다")
+    func unreadablePresetStillBoosts() async throws {
+        let h = PresetHarness(switches: false, accessError: .frameworkUnavailable("없음"))
+        try await h.boost()
+        h.run(.seconds(1))
+        #expect(!h.framebuffer.writes.isEmpty)
+        #expect(h.system.source.isRunning)
     }
 
     @Test("원래 ID 저장이 select보다 먼저다 (결정 4)")

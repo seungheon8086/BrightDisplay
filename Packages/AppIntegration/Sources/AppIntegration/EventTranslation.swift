@@ -73,6 +73,7 @@ enum EventTranslation {
         switch error {
         case .unavailable(.sliderNotAtTop): .sliderNotAtTop
         case .unavailable(.autoBrightnessOn): .event(.engineStopped(.autoBrightnessOn))
+        case .unavailable(.unsupportedPreset): .event(.engineStopped(.unsupportedPreset))
         case .unavailable: .event(.engineStopped(.unavailable))
         case .targetOutOfRange, .systemFailure: .event(.engineStopped(.failure))
         }

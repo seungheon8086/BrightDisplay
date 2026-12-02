@@ -46,6 +46,7 @@ struct TranslationTableTests {
         (.systemFailure(reason: "가짜"), .event(.engineStopped(.failure))),
         (.unavailable(.autoBrightnessOn), .event(.engineStopped(.autoBrightnessOn))),
         (.unavailable(.sliderNotAtTop), .sliderNotAtTop),
+        (.unavailable(.unsupportedPreset), .event(.engineStopped(.unsupportedPreset))),
         (.unavailable(.notProbed), .event(.engineStopped(.unavailable))),
         (.unavailable(.noBuiltInDisplay), .event(.engineStopped(.unavailable))),
         (.unavailable(.capUnreadable), .event(.engineStopped(.unavailable))),
@@ -173,6 +174,29 @@ struct EngineEventFlowTests {
         #expect(h.controller.state == .normal(position: 1.0))
         #expect(h.controller.latestNotice == .brightness(notice))
         #expect(h.engine.count(.reset) == 1)
+    }
+
+    @Test("R1: apply가 unsupportedPreset을 던지면 일반 1.0으로 돌아가고 알림이 뜬다. 엔진은 사용 가능한 채라 다음에 받아 주면 바로 부스트된다")
+    func unsupportedPresetThenRecovers() async {
+        let h = Harness(slider: 1.0)
+        await h.start()
+        h.engine.applyError = .unavailable(.unsupportedPreset)
+        #expect(h.press(.up) == .swallow)
+        h.flush()
+        #expect(h.controller.state == .normal(position: 1.0))
+        #expect(h.controller.latestNotice == .brightness(.unsupportedPreset))
+        #expect(h.controller.engineAvailable)
+        #expect(h.controller.engineStatus == .ready)
+        #expect(h.engine.count(.reset) == 1)
+
+        // 프리셋이 XDR로 돌아왔다고 본다: 다시 probe하지 않아도 위 키로 바로 부스트된다.
+        let probes = h.engine.count(.probe)
+        h.engine.applyError = nil
+        #expect(h.press(.up) == .swallow)
+        h.flush()
+        if case .boosting = h.controller.state {} else { Issue.record("부스트로 가야 한다: \(h.controller.state)") }
+        #expect(h.engine.count(.probe) == probes)
+        #expect(!h.engine.applied.isEmpty)
     }
 
     @Test("엔진을 쓸 수 없다는 오류의 이유가 메뉴에 보인다")

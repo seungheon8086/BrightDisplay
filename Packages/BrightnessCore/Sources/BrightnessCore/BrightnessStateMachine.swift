@@ -183,6 +183,10 @@ public struct BrightnessStateMachine: Sendable {
         case .presetChangedOutside:
             guard isBoosting else { return [] }
             return leaveBoost(to: 1.0, notice: .presetChangedOutside)
+        case .unsupportedPreset:
+            // `unavailable`과 달리 `engineAvailable`은 그대로 둔다. XDR로 돌아가면 바로 다시 부스트할 수 있어야 한다.
+            guard isBoosting else { return [] }
+            return leaveBoost(to: 1.0, notice: .unsupportedPreset)
         }
     }
 

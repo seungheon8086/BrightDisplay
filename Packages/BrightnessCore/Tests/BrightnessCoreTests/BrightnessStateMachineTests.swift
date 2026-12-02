@@ -120,7 +120,7 @@ struct BrightnessStateMachineTests {
         .autoBrightnessChanged(isOn: true), .engineAvailabilityChanged(isAvailable: false),
         .engineStopped(.autoBrightnessOn), .engineStopped(.unavailable),
         .engineStopped(.systemSliderMoved(to: 0.6)), .systemBrightnessChanged(to: 0.6),
-        .engineStopped(.presetSwitchFailed), .engineStopped(.presetChangedOutside),
+        .engineStopped(.presetSwitchFailed), .engineStopped(.presetChangedOutside), .engineStopped(.unsupportedPreset),
     ])
     func otherExitsReset(event: BrightnessEvent) throws {
         var m = try machine(at: 1.5)
@@ -218,6 +218,32 @@ struct BrightnessStateMachineTests {
         var paused = try machine(at: 1.5)
         _ = paused.handle(.willSleep)
         #expect(paused.handle(.engineStopped(reason)).isEmpty)
+        #expect(paused.state == .paused(resumePosition: 1.5))
+    }
+
+    // MARK: - 지원하지 않는 프리셋 (#104 R1)
+
+    @Test("R1: 부스트 중 engineStopped(.unsupportedPreset) → 일반 1.0, 알림. 엔진 사용 가능은 그대로다")
+    func unsupportedPresetWhileBoosting() throws {
+        var m = try machine(at: 1.5)
+        let actions = m.handle(.engineStopped(.unsupportedPreset))
+        #expect(actions == [.resetBoost, .showOSD(position: 1.0), .notify(.unsupportedPreset)])
+        #expect(m.state == .normal(position: 1.0))
+        #expect(m.boostBlocker == nil)
+        // XDR로 돌아간 뒤 바로 다시 부스트할 수 있다(`unavailable`이었다면 다음 probe까지 막힌다).
+        #expect(m.handle(.key(.up, fine: false)).contains { if case .applyBoost = $0 { true } else { false } })
+    }
+
+    @Test("R1: 부스트 중이 아니면(일반·일시 정지) engineStopped(.unsupportedPreset)은 아무것도 하지 않는다")
+    func unsupportedPresetOutsideBoostIsIgnored() throws {
+        var normal = try machine(at: 0.5)
+        #expect(normal.handle(.engineStopped(.unsupportedPreset)).isEmpty)
+        #expect(normal.state == .normal(position: 0.5))
+        #expect(normal.boostBlocker == nil)
+
+        var paused = try machine(at: 1.5)
+        _ = paused.handle(.willSleep)
+        #expect(paused.handle(.engineStopped(.unsupportedPreset)).isEmpty)
         #expect(paused.state == .paused(resumePosition: 1.5))
     }
 
