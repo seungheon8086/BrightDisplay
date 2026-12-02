@@ -191,6 +191,18 @@ struct PresetStartupTests {
         #expect(h.engine.count(.setXDR(false)) == 1)
     }
 
+    @Test("저장된 선택(끔)을 다시 적용하는 동안 토글은 P3-500 쪽(switching(to: false))으로 보인다")
+    func choiceFalseShowsSwitchingToFalse() async {
+        let h = Harness(xdrChoice: FakeXDRChoiceStore(choice: false), presetKind: .xdr)
+        h.engine.onSetXDR = { [unowned h] _ in h.engine.isSwitchingPreset = true }
+        await h.start()
+        #expect(h.controller.xdrToggle == .switching(to: false))
+        h.engine.presetKindValue = .sdr
+        h.engine.isSwitchingPreset = false
+        h.advance(.milliseconds(250))
+        #expect(h.controller.xdrToggle == .off)
+    }
+
     @Test("선택이 true이거나 nil이면 부르지 않는다", arguments: [true, nil] as [Bool?])
     func choiceTrueOrNilNotApplied(choice: Bool?) async {
         let h = Harness(xdrChoice: FakeXDRChoiceStore(choice: choice), presetKind: .xdr)

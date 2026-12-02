@@ -98,6 +98,8 @@ extension BrightnessController {
         xdrChoiceApplied = true
         guard xdrChoice?.choice == false else { return }
         let started = engine.setXDR(enabled: false)
+        // 목표를 아는 곳에서는 적어 둔다. 안 적으면 바로 뒤 `refreshXDRToggle()`이 부스트 중이 아니라서 XDR(true)로 짐작한다.
+        if started { requestedXDR = false }
         AppLog.controller.notice("저장된 XDR 선택(끔)을 다시 적용: \(started ? "전환 시작" : "아무것도 하지 않음", privacy: .public)")
     }
 
@@ -109,6 +111,7 @@ extension BrightnessController {
     func restoreXDRForShutdown() {
         guard xdrChoice?.choice == false, presetRestoreStore?.savedPresetID == nil, engine.presetKind() == .sdr else { return }
         let started = engine.setXDR(enabled: true)
+        if started { requestedXDR = true }  // 종료 중이라 화면에는 안 보이지만, 목표를 아는 곳은 늘 적어 둔다.
         AppLog.shutdown.notice("메뉴로 끈 XDR을 종료 때 되돌림: \(started ? "전환 시작" : "아무것도 하지 않음", privacy: .public)")
     }
 
