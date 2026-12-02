@@ -68,7 +68,8 @@ final class EngineLabRig {
             takenAt: now, level: fake.framebuffer.level, nitsCap: fake.framebuffer.cap, screenHeadroom: 1.2,
             sliderPosition: slider ?? fake.slider.value, hdrVisible: hdrVisible,
             brightnessCap: Timed(1600, readAt: now), cbdHeadroom: Timed(1.2, readAt: now),
-            cbdRequestedHeadroom: Timed(1.2, readAt: now), autoBrightness: Timed(false, readAt: now)
+            cbdRequestedHeadroom: Timed(1.2, readAt: now), autoBrightness: Timed(false, readAt: now),
+            cbdEffectiveHeadroom: Timed(1.2, readAt: now)
         ))
     }
 
@@ -327,7 +328,8 @@ struct EngineLabHDRPolicyTests {
                     takenAt: now, level: rig.fake.framebuffer.level, nitsCap: rig.fake.framebuffer.cap, screenHeadroom: 1.0,
                     sliderPosition: rig.fake.slider.value, hdrVisible: false,
                     brightnessCap: Timed(1600, readAt: now), cbdHeadroom: Timed(1.2, readAt: now),
-                    cbdRequestedHeadroom: Timed(1.2, readAt: now), autoBrightness: Timed(false, readAt: now)
+                    cbdRequestedHeadroom: Timed(1.2, readAt: now), autoBrightness: Timed(false, readAt: now),
+                    cbdEffectiveHeadroom: Timed(1.2, readAt: now)
                 ))
                 rig.fake.advance(.milliseconds(250))
             }

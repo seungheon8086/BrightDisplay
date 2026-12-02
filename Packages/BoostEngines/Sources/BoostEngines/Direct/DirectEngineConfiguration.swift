@@ -9,8 +9,9 @@ public struct DirectEngineConfiguration {
     /// 사건(`autoBrightnessActive`)과 통합 로그를 남겨 나중에 정책을 다시 정할 자료로 쓴다.
     /// false면 자동 밝기가 켜져 있는 동안 부스트하지 않는다(D6 ①). 기본은 false다.
     public var followsSystemAutoBrightness: Bool
-    /// true(기본)면 쓰기 전에 NSScreen headroom과 CoreBrightness headroom이 맞는지 확인한다(D2: 1%를 넘게 다르면 그번 쓰기를 미루고
-    /// 서로 다른 스냅숏 3번 연속이면 끈다).
+    /// true(기본)면 쓰기 전에 NSScreen headroom과 CoreBrightness `min(Headroom, AvailableHeadroom)`
+    /// (`DisplaySnapshot.cbdEffectiveHeadroom`)이 맞는지 확인한다(D2: 1%를 넘게 다르면 그번 쓰기를 미루고 서로 다른 스냅숏 3번 연속이면 끈다).
+    /// `AvailableHeadroom`이 없으면 `Headroom`만 쓴다. P3-500에서는 `Headroom`이 1.2로 남아 있어 `Available`(1.0)까지 봐야 맞는다.
     ///
     /// false는 **시험용**이다(#102 SDR 프리셋). 앱은 `true`만 쓴다. false면 일치 확인을 하지 않고 NSScreen 값만 쓴다.
     /// NSScreen 값이 틀려도 막을 장치가 레벨 절대 상한(1200, P6)뿐이다. 레벨 상한, `DisplayBrightnessCap` 존중, 덮어쓰기·다시 적용 한도(D5),

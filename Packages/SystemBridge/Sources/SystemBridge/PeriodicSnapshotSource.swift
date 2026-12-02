@@ -95,6 +95,7 @@ public final class PeriodicSnapshotSource: SnapshotSource {
             let status = lastSlow.status
             snapshot.brightnessCap = status.displayBrightnessCap.map { Timed($0, readAt: lastSlow.readAt) }
             snapshot.cbdHeadroom = status.headroom.map { Timed($0, readAt: lastSlow.readAt) }
+            snapshot.cbdEffectiveHeadroom = status.effectiveHeadroom.map { Timed($0, readAt: lastSlow.readAt) }
             snapshot.autoBrightness = status.autoBrightnessEnabled.map { Timed($0, readAt: lastSlow.readAt) }
         }
         return snapshot

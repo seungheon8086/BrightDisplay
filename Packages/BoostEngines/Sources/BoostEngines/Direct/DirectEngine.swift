@@ -12,7 +12,7 @@ import SystemBridge
 ///   단계마다 다시 읽고, 다르면 reset하고 끈다.
 /// - 램프 중에 `apply`로 목표가 바뀌면 지금 램프를 버리고, 마지막으로 쓴 레벨에서 새 목표로 처음부터 다시 시작한다(#95).
 ///   macOS `…Smooth`가 호출마다 지금 밝기에서 램프를 다시 시작하는 것과 같다. 누르고 있어도 멈춤 없는 한 구간이 된다.
-/// - 쓰기가 필요할 때마다 NSScreen headroom을 CoreBrightness headroom과 비교한다. 1%를 넘게 다르면 그번 쓰기를 미루고,
+/// - 쓰기가 필요할 때마다 NSScreen headroom을 CoreBrightness `min(Headroom, AvailableHeadroom)`과 비교한다. 1%를 넘게 다르면 그번 쓰기를 미루고,
 ///   3번 연속이면 끈다(D2 ①). 불일치는 스냅숏마다 한 번만 센다. 같은 스냅숏으로 여러 번 판단해도(키를 누르고 있어
 ///   `apply`가 잇따라 불릴 때) 1번이다. 3번은 서로 다른 스냅숏 3번이다(#95).
 ///   CoreBrightness 값이 없거나 2초보다 오래됐으면 NSScreen 값만 쓴다.
@@ -580,9 +580,12 @@ public final class DirectEngine: BoostEngine {
         return true
     }
 
+    /// D2: NSScreen headroom과 CoreBrightness `min(Headroom, AvailableHeadroom)`(`cbdEffectiveHeadroom`)을 견준다. (#104 E6)
+    /// P3-500에서는 `Headroom`이 1.2로 남아 있어(NSScreen 1.0) `Headroom`만 보면 켜자마자 어긋난다. 측정: 새 규칙은 P3-500 948/950,
+    /// XDR 555/559가 맞고, 옛 규칙은 P3-500에서 147/950만 맞았다. `AvailableHeadroom`이 없으면 값이 `Headroom` 그대로라 옛 규칙과 같다.
     private func headroomAgrees(_ screen: Double, _ snapshot: DisplaySnapshot, now: ContinuousClock.Instant) -> Bool {
         guard configuration.checksHeadroomAgreement else { return true }  // 시험용(#102): NSScreen 값만 쓴다
-        guard let cbd = snapshot.cbdHeadroom, now - cbd.readAt <= Self.maxCoreBrightnessAge, cbd.value > 0 else {
+        guard let cbd = snapshot.cbdEffectiveHeadroom, now - cbd.readAt <= Self.maxCoreBrightnessAge, cbd.value > 0 else {
             return true  // CoreBrightness 값이 없으면 NSScreen 값만 쓴다(절대 상한이 막는다)
         }
         guard abs(screen - cbd.value) / cbd.value > Self.headroomTolerance else {
@@ -594,7 +597,7 @@ public final class DirectEngine: BoostEngine {
         guard lastMismatchSnapshotAt != snapshot.takenAt else { return false }
         lastMismatchSnapshotAt = snapshot.takenAt
         headroomMismatches += 1
-        Self.logger.notice("headroom 불일치 \(self.headroomMismatches, privacy: .public)번째: NSScreen \(screen, privacy: .public), CoreBrightness \(cbd.value, privacy: .public)")
+        Self.logger.notice("headroom 불일치 \(self.headroomMismatches, privacy: .public)번째: NSScreen \(screen, privacy: .public), CoreBrightness min(Headroom, Available) \(cbd.value, privacy: .public)")
         if headroomMismatches >= Self.headroomMismatchLimit { turnOff(.headroomMismatch) }
         return false
     }

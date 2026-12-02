@@ -58,4 +58,36 @@ struct StatusInfoTests {
         #expect(status.headroom == 1.2)
         #expect(throws: DisplayBrightnessCapError.self) { try StatusInfo.displayBrightnessCap(from: Data(missing.utf8)) }
     }
+
+    /// 내장 디스플레이 항목 하나를 가진 status-info plist. `edrState`는 `EDRState` 안에 들어갈 조각이다.
+    private func plist(edrState: String) -> Data {
+        Data("""
+            <?xml version="1.0" encoding="UTF-8"?>
+            <plist version="1.0"><dict>
+              <key>CBDisplayInfo</key><array>
+                <dict><key>UUID</key><string>BUILTIN</string><key>builtIn</key><true/></dict>
+              </array>
+              <key>CBDisplays</key><dict>
+                <key>BUILTIN</key><dict>
+                  <key>Display</key><dict><key>EDRState</key><dict>\(edrState)</dict></dict>
+                </dict>
+              </dict>
+            </dict></plist>
+            """.utf8)
+    }
+
+    @Test("AvailableHeadroom: 있으면 읽고, 없으면 nil이고, 숫자가 아니면 nil이다 (#104)")
+    func availableHeadroom() throws {
+        let present = try StatusInfo.status(from: plist(edrState: "<key>Headroom</key><real>1.2</real><key>AvailableHeadroom</key><real>7.09</real>"))
+        #expect(present.availableHeadroom == 7.09)
+        #expect(present.headroom == 1.2)
+
+        let absent = try StatusInfo.status(from: plist(edrState: "<key>Headroom</key><real>1.2</real>"))
+        #expect(absent.availableHeadroom == nil)
+
+        // 형이 다르면(글자) 숫자로 읽지 못해 nil이다. 다른 값은 영향받지 않는다.
+        let wrongType = try StatusInfo.status(from: plist(edrState: "<key>Headroom</key><real>1.2</real><key>AvailableHeadroom</key><string>big</string>"))
+        #expect(wrongType.availableHeadroom == nil)
+        #expect(wrongType.headroom == 1.2)
+    }
 }

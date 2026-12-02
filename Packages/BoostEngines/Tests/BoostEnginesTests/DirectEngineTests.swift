@@ -11,6 +11,8 @@ final class DirectHarness {
 
     var headroom: Double? = 1.2
     var cbdHeadroom: Double? = 1.2
+    /// CoreBrightness `AvailableHeadroom`(#104). nil이면 키가 없는 것이다.
+    var cbdAvailableHeadroom: Double?
     var brightnessCap: Double? = 1600
     var autoBrightness: Bool? = false
     var hdrVisible: Bool? = false
@@ -37,8 +39,16 @@ final class DirectHarness {
             brightnessCap: brightnessCap.map { Timed($0, readAt: now) },
             cbdHeadroom: cbdHeadroom.map { Timed($0, readAt: now) },
             cbdRequestedHeadroom: nil,
-            autoBrightness: autoBrightness.map { Timed($0, readAt: now) }
+            autoBrightness: autoBrightness.map { Timed($0, readAt: now) },
+            cbdEffectiveHeadroom: effectiveHeadroom.map { Timed($0, readAt: now) }
         ))
+    }
+
+    /// SystemBridge가 계산하는 `min(Headroom, AvailableHeadroom)`을 같은 규칙으로 흉내 낸다(계산 자체의 시험은 SystemBridge 쪽에 있다).
+    private var effectiveHeadroom: Double? {
+        guard let cbdHeadroom else { return nil }
+        guard let available = cbdAvailableHeadroom, available.isFinite, available > 0 else { return cbdHeadroom }
+        return min(cbdHeadroom, available)
     }
 
     /// probe → apply → 스냅숏 → 램프 끝까지
@@ -277,6 +287,78 @@ struct DirectWriteTests {
         #expect(h.framebuffer.level == 1200)
         #expect(h.framebuffer.writes.allSatisfy { $0.nits <= DirectEngine.levelLimitNits })
         #expect(h.events.isEmpty)
+    }
+
+    // D2 새 규칙: min(Headroom, AvailableHeadroom) (#104 E6, d2-p3500 측정)
+    @Test("P3-500 값(NSScreen 1.0, Headroom 1.2, Available 1.0)에서 꺼지지 않고 레벨 = 목표 × 1.0을 쓴다. HDR 값(Headroom 5)에서도 (D2 새 규칙)")
+    func p3500ValuesAgree() async throws {
+        let h = DirectHarness()
+        h.headroom = 1.0
+        h.cbdHeadroom = 1.2
+        h.cbdAvailableHeadroom = 1.0
+        try await h.boost(1000)
+        #expect(h.framebuffer.level == 1000)
+        #expect(h.framebuffer.cap == 1200)
+        for _ in 0..<8 {  // 서로 다른 스냅숏 5번 넘게
+            h.system.advance(.milliseconds(250))
+            h.push()
+        }
+        #expect(h.events.isEmpty)
+
+        // HDR이 보이는 동안 Headroom만 5까지 오른다. 새 목표를 쓰려면 비교가 필요하므로 목표를 바꿔 본다.
+        h.cbdHeadroom = 5.0
+        try h.engine.apply(targetNits: 800)
+        for _ in 0..<8 {
+            h.system.advance(.milliseconds(250))
+            h.push()
+        }
+        #expect(h.events.isEmpty)
+        #expect(h.framebuffer.level == 800)
+        #expect(h.system.source.isRunning)
+    }
+
+    @Test("XDR 값(NSScreen 1.2, Headroom 1.2, Available 7.09)은 지금처럼 맞는다")
+    func xdrValuesAgree() async throws {
+        let h = DirectHarness()
+        h.cbdAvailableHeadroom = 7.09
+        try await h.boost(1000)
+        #expect(h.framebuffer.level == 1200)
+        for _ in 0..<8 {
+            h.system.advance(.milliseconds(250))
+            h.push()
+        }
+        #expect(h.events.isEmpty)
+    }
+
+    @Test("XDR에서도 어긋나면 지금처럼 쓰지 않고 3번 연속이면 끈다: NSScreen 1.3, Headroom 1.2, Available 7.09")
+    func xdrValuesStillMismatch() async throws {
+        let h = DirectHarness()
+        h.headroom = 1.3
+        h.cbdAvailableHeadroom = 7.09
+        _ = await h.engine.probe()
+        try h.engine.apply(targetNits: 1000)
+        for _ in 0..<3 {
+            h.push()
+            h.system.advance(.milliseconds(250))
+        }
+        #expect(h.framebuffer.writes.isEmpty)
+        #expect(h.events == [.turnedOff(.headroomMismatch)])
+    }
+
+    @Test("Available이 없으면 지금 규칙(Headroom만): P3-500 값에서 3번 뒤 headroomMismatch")
+    func availableMissingKeepsOldRule() async throws {
+        let h = DirectHarness()
+        h.headroom = 1.0
+        h.cbdHeadroom = 1.2
+        h.cbdAvailableHeadroom = nil
+        _ = await h.engine.probe()
+        try h.engine.apply(targetNits: 1000)
+        for _ in 0..<3 {
+            h.push()
+            h.system.advance(.milliseconds(250))
+        }
+        #expect(h.framebuffer.writes.isEmpty)
+        #expect(h.events == [.turnedOff(.headroomMismatch)])
     }
 
     @Test("CoreBrightness headroom이 없으면 NSScreen 값만 쓴다")

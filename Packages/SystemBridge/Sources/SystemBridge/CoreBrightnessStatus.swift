@@ -18,12 +18,28 @@ public struct CoreBrightnessStatus: Sendable, Equatable {
     public var requestedHeadroom: Double?
     /// `AutoBrightness.CBAutoBrightnessEnabled`: macOS 자동 밝기가 켜져 있는지(FR-7)
     public var autoBrightnessEnabled: Bool?
+    /// `Display.EDRState.AvailableHeadroom`: 지금 프리셋이 낼 수 있는 headroom의 상한. XDR 프리셋은 7.09, P3-500은 1.0이었다(#104 d2-p3500 측정).
+    /// P3-500에서는 `headroom`이 1.2로 남아 있어 NSScreen 값(1.0)과 어긋나므로, 교차 확인에는 둘 중 작은 값을 쓴다(`DisplaySnapshot.cbdEffectiveHeadroom`).
+    public var availableHeadroom: Double?
 
-    public init(displayBrightnessCap: Double? = nil, headroom: Double? = nil, requestedHeadroom: Double? = nil, autoBrightnessEnabled: Bool? = nil) {
+    public init(
+        displayBrightnessCap: Double? = nil, headroom: Double? = nil, requestedHeadroom: Double? = nil, autoBrightnessEnabled: Bool? = nil,
+        availableHeadroom: Double? = nil
+    ) {
         self.displayBrightnessCap = displayBrightnessCap
         self.headroom = headroom
         self.requestedHeadroom = requestedHeadroom
         self.autoBrightnessEnabled = autoBrightnessEnabled
+        self.availableHeadroom = availableHeadroom
+    }
+
+    /// `min(headroom, availableHeadroom)`. 교차 확인(D2)에 쓰는 headroom이다. (#104)
+    /// - `headroom`이 없으면 nil.
+    /// - `availableHeadroom`이 없거나 유한한 양수가 아니면(0 이하, NaN, 무한대) `headroom` 그대로(옛 규칙). macOS가 키를 바꿔도 XDR에서는 지금처럼 동작한다.
+    var effectiveHeadroom: Double? {
+        guard let headroom else { return nil }
+        guard let availableHeadroom, availableHeadroom.isFinite, availableHeadroom > 0 else { return headroom }
+        return min(headroom, availableHeadroom)
     }
 }
 
@@ -33,6 +49,7 @@ enum StatusInfoKey {
     static let headroom = ["Display", "EDRState", "Headroom"]
     static let requestedHeadroom = ["Display", "EDRState", "RequestedHeadroom"]
     static let autoBrightnessEnabled = ["AutoBrightness", "CBAutoBrightnessEnabled"]
+    static let availableHeadroom = ["Display", "EDRState", "AvailableHeadroom"]
 
     /// 점으로 이은 이름. 예: `Display.EDRState.Headroom`
     static func name(_ path: [String]) -> String {
@@ -49,7 +66,8 @@ public enum StatusInfo {
             displayBrightnessCap: number(display, StatusInfoKey.displayBrightnessCap)?.doubleValue,
             headroom: number(display, StatusInfoKey.headroom)?.doubleValue,
             requestedHeadroom: number(display, StatusInfoKey.requestedHeadroom)?.doubleValue,
-            autoBrightnessEnabled: number(display, StatusInfoKey.autoBrightnessEnabled)?.boolValue
+            autoBrightnessEnabled: number(display, StatusInfoKey.autoBrightnessEnabled)?.boolValue,
+            availableHeadroom: number(display, StatusInfoKey.availableHeadroom)?.doubleValue
         )
     }
 

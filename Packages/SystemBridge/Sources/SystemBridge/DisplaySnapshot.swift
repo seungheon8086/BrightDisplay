@@ -39,6 +39,10 @@ public struct DisplaySnapshot: Sendable, Equatable {
     public var cbdHeadroom: Timed<Double>?
     /// `EDRState.RequestedHeadroom`
     public var cbdRequestedHeadroom: Timed<Double>?
+    /// `min(EDRState.Headroom, EDRState.AvailableHeadroom)`. 엔진이 NSScreen 값과 교차 확인(D2)할 때 쓴다. (#104)
+    /// `AvailableHeadroom`이 없거나 유한한 양수가 아니면 `Headroom` 그대로, `Headroom`이 없으면 nil이다.
+    /// P3-500 프리셋에서는 `Headroom`이 1.2로 남아 있어도 NSScreen은 1.0을 주는데, 이 값은 1.0이라 맞는다.
+    public var cbdEffectiveHeadroom: Timed<Double>?
     /// macOS 자동 밝기가 켜져 있는지
     public var autoBrightness: Timed<Bool>?
 
@@ -46,7 +50,8 @@ public struct DisplaySnapshot: Sendable, Equatable {
         takenAt: ContinuousClock.Instant,
         level: Double? = nil, nitsCap: Double? = nil, screenHeadroom: Double? = nil, sliderPosition: Float? = nil, hdrVisible: Bool? = nil,
         brightnessCap: Timed<Double>? = nil, cbdHeadroom: Timed<Double>? = nil,
-        cbdRequestedHeadroom: Timed<Double>? = nil, autoBrightness: Timed<Bool>? = nil
+        cbdRequestedHeadroom: Timed<Double>? = nil, autoBrightness: Timed<Bool>? = nil,
+        cbdEffectiveHeadroom: Timed<Double>? = nil
     ) {
         self.takenAt = takenAt
         self.level = level
@@ -58,6 +63,7 @@ public struct DisplaySnapshot: Sendable, Equatable {
         self.cbdHeadroom = cbdHeadroom
         self.cbdRequestedHeadroom = cbdRequestedHeadroom
         self.autoBrightness = autoBrightness
+        self.cbdEffectiveHeadroom = cbdEffectiveHeadroom
     }
 }
 
