@@ -2,8 +2,10 @@
 enum EngineLabCommand: Equatable {
     /// `nits <n>`: `apply(targetNits: n)`
     case nits(Double)
-    /// `off`: `reset()`
+    /// `off`: `reset()`. 비상 경로(긴급 해제, 오류, 앱 종료)와 같다
     case off
+    /// `release`: `release()`. 앱의 보통 끄기와 같다(#97). 램프로 macOS 100% 값까지 내려오고, 확인되면 흔들지 않는다. 프리셋 되돌리기는 그 뒤(#104)
+    case release
     /// `status`: 마지막 스냅숏 값과 엔진 상태를 한 줄로
     case status
     /// `xdr on` 또는 `xdr off`: `setXDR(enabled:)`. 메뉴의 XDR 토글과 같다(#104)
@@ -50,6 +52,7 @@ enum EngineLabCommand: Equatable {
         switch command {
         case "nits": return number(command, arguments).map(EngineLabCommand.nits)
         case "off": return noArguments(command, arguments, .off)
+        case "release": return noArguments(command, arguments, .release)
         case "status": return noArguments(command, arguments, .status)
         case "xdr": return onOff(command, arguments).map(EngineLabCommand.xdr)
         case "preset": return noArguments(command, arguments, .preset)

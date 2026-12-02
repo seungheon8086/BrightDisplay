@@ -206,6 +206,8 @@ struct EngineLabCommandTests {
         #expect(EngineLabCommand.parse("nits 1000") == .success(.nits(1000)))
         #expect(EngineLabCommand.parse("  NITS   750.5 ") == .success(.nits(750.5)))
         #expect(EngineLabCommand.parse("off") == .success(.off))
+        #expect(EngineLabCommand.parse("release") == .success(.release))
+        #expect(EngineLabCommand.parse("  RELEASE ") == .success(.release))
         #expect(EngineLabCommand.parse("Status") == .success(.status))
         #expect(EngineLabCommand.parse("EXTEND") == .success(.extend))
         #expect(EngineLabCommand.parse("") == .success(.extend))
@@ -225,6 +227,7 @@ struct EngineLabCommandTests {
         #expect(EngineLabCommand.parse("nits x") == .failure(.notANumber(command: "nits", text: "x")))
         #expect(EngineLabCommand.parse("nits 1 2") == .failure(.extraArguments(command: "nits")))
         #expect(EngineLabCommand.parse("off now") == .failure(.extraArguments(command: "off")))
+        #expect(EngineLabCommand.parse("release x") == .failure(.extraArguments(command: "release")))
         #expect(EngineLabCommand.parse("note") == .failure(.missingText(command: "note")))
         #expect(EngineLabCommand.parse("level 600") == .failure(.unknownCommand("level")))
         #expect(EngineLabCommand.parse("xdr") == .failure(.missingOnOff(command: "xdr")))
@@ -665,6 +668,26 @@ struct EngineLabSessionTests {
         #expect(rig.fake.presets.active == FakePresetAccess.xdr)
         #expect(rig.store?.savedPresetID == nil)
         #expect(rig.sink.rows.last?.detail.contains("되돌리기·흔들기 끝남") == true)
+    }
+
+    @Test("release 명령은 reset()이 아니라 release()를 부른다: 흔들지 않고 램프로 내려온다. off는 바로 흔든다")
+    func releaseCommandCallsRelease() async {
+        let released = EngineLabRig()
+        await released.boost()
+        let writesBefore = released.fake.framebuffer.writes.count
+        released.session.handle(line: "release")
+        #expect(released.rows("command").last?.detail == "release")
+        #expect(released.session.target == nil)
+        #expect(released.fake.slider.sets.isEmpty)  // reset()이면 바로 슬라이더를 흔든다
+        #expect(released.fake.framebuffer.writes.count > writesBefore)  // 램프 첫 단계를 바로 쓴다
+        released.fake.advance(.milliseconds(400))
+        #expect(released.fake.framebuffer.level == 600)  // N100 500 × headroom 1.2
+        #expect(released.fake.slider.sets.isEmpty)  // 확인되면 흔들지 않는다
+
+        let off = EngineLabRig()
+        await off.boost()
+        off.session.handle(line: "off")
+        #expect(!off.fake.slider.sets.isEmpty)  // 비교: off는 reset()이라 바로 흔든다
     }
 
     @Test("거부되면 reject 한 줄만 남고 command는 없다")

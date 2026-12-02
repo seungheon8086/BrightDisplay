@@ -166,7 +166,7 @@ final class EngineLabSession {
             headroom 일치 확인: \(checksHeadroom ? "켬" : "끔(시험용, NSScreen 값만 씀)")
             HDR 정책(XDR 프리셋): \(hdrPolicy.startupText), SDR·그 밖의 프리셋은 늘 stay
             프리셋: \(presetStartupText(switchesPreset: switchesPreset))
-            명령: nits <n> | off | status | xdr on|off | preset | note <글> | extend(빈 줄) | quit
+            명령: nits <n> | off | release | status | xdr on|off | preset | note <글> | extend(빈 줄) | quit
             안전: 마지막 명령 뒤 \(Self.autoExit.components.seconds)초에 자동 종료, ⌃⌥⌘B, Ctrl+C
             """)
         restartAutoExit()
@@ -202,6 +202,12 @@ final class EngineLabSession {
             backedOffForHDR = false
             record(.command, detail: "off")
             say("꺼짐(reset). 흔들기 약 1초")
+        case .release:
+            engine.release()
+            target = nil
+            backedOffForHDR = false
+            record(.command, detail: "release")
+            say("꺼짐(release). 램프로 내려온 뒤 확인되면 흔들지 않음")
         case .status:
             let text = statusText()
             record(.command, targetNits: target, detail: "status; \(text)")

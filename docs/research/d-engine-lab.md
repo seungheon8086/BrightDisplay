@@ -211,6 +211,7 @@ swift run direct-engine-lab --native-max 500 --switch-preset   # #104: 켤 때 X
 |---|---|---|
 | `nits <n>` | `apply(targetNits: n)`. N100 ≤ n ≤ 1000만 받고, N100은 끔이다. 거부되면 오류 케이스 이름(예: `targetOutOfRange(1200.0)`, `unavailable.sliderNotAtTop`)과 한국어 문장을 보여 준다 | `command` 또는 `reject` |
 | `off` | `reset()`. 쓴 적이 있으면 약 1초 흔든다. 저장소에 원래 프리셋이 있으면 되돌리기가 먼저라 몇 초 더 걸린다 | `command` |
+| `release` | `release()`. 앱의 보통 끄기와 같다(#97): 램프로 macOS 100% 값까지 내려오고, 확인되면 흔들지 않는다. 저장소에 원래 프리셋이 있으면 램프가 끝난 뒤에 되돌린다(#104). `off`는 비상 경로 `reset()`이라 둘을 따로 잴 수 있다 | `command` |
 | `status` | 엔진 상태(켜짐·목표, HDR로 물러남, 되돌리기·흔드는 중)와 마지막 스냅숏 값을 한 줄로. 값 뒤에 ` \| 프리셋 XDR 프리셋`(전환 중이면 `(전환 대기 중)`)이 있고, 끝에 ` \| HDR 정책 back-off`/`stay`(`--skip-headroom-check`를 줬으면 그 앞에 ` \| headroom 확인 끔`) | `command` |
 | `xdr on`, `xdr off` | `setXDR(enabled:)`. 메뉴의 XDR 토글과 같다(#104). 프리셋을 모르거나 그 밖의 프리셋이면 아무것도 하지 않고 알린다. 결과는 엔진 사건(`presetSwitched`, `presetSwitchUnconfirmed`)으로 나온다 | `command` |
 | `preset` | `presetKind()`(`xdr`·`sdr`·`other`·모름)를 보여 준다 | `command` |
