@@ -29,6 +29,7 @@ Bright/
     ├── plan.md                   기획서
     ├── requirements.md           요구사항 (FR, NFR)
     ├── os-update-check.md        macOS 업데이트 점검 절차 (NFR-5)
+    ├── adr/                      설계 결정 기록 (ADR). 결정 하나가 파일 하나, 목록은 adr/README.md
     ├── research/                 조사 기록
     └── measurements/             측정 결과. 시험 하나가 폴더 하나 (`<엔진>-<시험>-<날짜>/`, 안에 README.md)
 ```
