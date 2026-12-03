@@ -134,31 +134,67 @@ final class FakePresetStore: PresetRestoreStore {
     }
 }
 
+/// 시험용 프리셋 ID 한 벌. 기종마다 ID가 다르므로 목록을 둘 둔다(앱 코드에는 ID 상수가 없고 엔진이 키로 찾는다, Q2).
+struct FakePresetIDs: Equatable {
+    var xdr: DisplayPresetID
+    var sdr: DisplayPresetID
+    var adobe: DisplayPresetID
+
+    /// 이 Mac(MacBookPro18,1, macOS 27.2.1)에서 `probe preset list`로 읽은 ID
+    nonisolated static let thisMac = FakePresetIDs(
+        xdr: DisplayPresetID(hex: "58627742a50b43f0bfbab725628fcbc7")!,
+        sdr: DisplayPresetID(hex: "b090775a2e2444dbb1eee57bfcb0b57a")!,
+        adobe: DisplayPresetID(hex: "11111111111111111111111111111111")!
+    )
+    /// 다른 기종(`Mac17,6`)을 흉내 낸 ID. 이 Mac의 ID와 하나도 겹치지 않는다.
+    nonisolated static let other = FakePresetIDs(
+        xdr: DisplayPresetID(hex: "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1")!,
+        sdr: DisplayPresetID(hex: "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2")!,
+        adobe: DisplayPresetID(hex: "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3")!
+    )
+}
+
 /// 가짜 프리셋 접근. `select` 뒤 `flipDelay`가 지나면 지금 프리셋이 바뀐다(`nil`이면 안 바뀐다: 확인 실패를 흉내).
 @MainActor
 final class FakePresetAccess: DisplayPresetAccess {
-    nonisolated static let xdr = DisplayPresetID(hex: "58627742a50b43f0bfbab725628fcbc7")!
-    nonisolated static let sdr = DisplayPresetID(hex: "b090775a2e2444dbb1eee57bfcb0b57a")!
-    nonisolated static let adobe = DisplayPresetID(hex: "11111111111111111111111111111111")!
+    nonisolated static let xdr = FakePresetIDs.thisMac.xdr
+    nonisolated static let sdr = FakePresetIDs.thisMac.sdr
+    nonisolated static let adobe = FakePresetIDs.thisMac.adobe
 
+    /// 로그용 이름. 두 목록(이 Mac, 다른 기종)의 ID를 같은 이름으로 부른다.
     nonisolated static func name(_ id: DisplayPresetID?) -> String {
         switch id {
-        case xdr: "xdr"
-        case sdr: "sdr"
-        case adobe: "other"
+        case FakePresetIDs.thisMac.xdr, FakePresetIDs.other.xdr: "xdr"
+        case FakePresetIDs.thisMac.sdr, FakePresetIDs.other.sdr: "sdr"
+        case FakePresetIDs.thisMac.adobe, FakePresetIDs.other.adobe: "other"
         case nil: "nil"
         default: id!.description
         }
     }
 
-    /// 유효한 프리셋 목록. 기본은 XDR, SDR, Adobe 셋이다.
-    var list: [DisplayPreset] = [
-        DisplayPreset(index: 0, id: xdr, name: "Apple XDR Display (P3-1600 nits)"),
-        DisplayPreset(index: 1, id: sdr, name: "Apple Display (P3-500 nits)"),
-        DisplayPreset(index: 2, id: adobe, name: "Adobe RGB"),
+    /// XDR와 SDR 프리셋이 같은 색 키(P3, D65, 감마 2.2, SDR 최대 500). Adobe RGB는 색 공간이 다르다.
+    nonisolated static let p3ColorKeys = [
+        "PresetColorSpace": "0.000000", "PresetWhitePoint": "3.000000", "PresetGammaAd": "2.200000",
+        "PresetMaxSDRLuminance": "500.000000", "PresetHostMaxSliderBrightness": "500.000000",
     ]
+    nonisolated static let adobeColorKeys = [
+        "PresetColorSpace": "5.000000", "PresetWhitePoint": "3.000000", "PresetGammaAd": "2.200000",
+        "PresetMaxSDRLuminance": "160.000000", "PresetHostMaxSliderBrightness": "160.000000",
+    ]
+
+    /// 유효한 프리셋 목록: XDR(HDR 1600), SDR(P3-500), Adobe RGB 셋. 키는 이 Mac에서 읽은 값을 줄여 흉내 냈다.
+    static func makeList(_ ids: FakePresetIDs) -> [DisplayPreset] {
+        [
+            DisplayPreset(index: 0, id: ids.xdr, name: "Apple XDR Display (P3-1600 nits)", maxSDRNits: 500, maxHDRNits: 1600, colorKeys: p3ColorKeys),
+            DisplayPreset(index: 1, id: ids.sdr, name: "Apple Display (P3-500 nits)", maxSDRNits: 500, maxHDRNits: 500, colorKeys: p3ColorKeys),
+            DisplayPreset(index: 2, id: ids.adobe, name: "Adobe RGB", maxSDRNits: 160, maxHDRNits: 160, colorKeys: adobeColorKeys),
+        ]
+    }
+
+    /// 유효한 프리셋 목록. 기본은 이 Mac의 XDR, SDR, Adobe 셋이다.
+    var list: [DisplayPreset] = FakePresetAccess.makeList(.thisMac)
     /// 지금 프리셋. 기본은 XDR이다.
-    var active: DisplayPresetID? = xdr
+    var active: DisplayPresetID? = FakePresetIDs.thisMac.xdr
     var presetsFail = false
     var activeFails = false
     /// `select`가 던질 오류. nil이면 던지지 않는다.

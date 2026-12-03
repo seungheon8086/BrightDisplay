@@ -154,14 +154,21 @@ final class EngineLabSession {
         let follows = engine.configuration.followsSystemAutoBrightness
         let checksHeadroom = engine.configuration.checksHeadroomAgreement
         let switchesPreset = engine.configuration.switchesPresetWhileBoosting
+        let realModel = system.realModelIdentifier()
+        let n100Decision = NativeMaxDecision.decide(pair: engine.presetPair)
         isStarted = true
         record(.start, detail: "pid=\(pid) probe=available support=\(support) native_max=\(EngineLabRow.number(nativeMax)) "
             + "follow_auto_brightness=\(follows ? 1 : 0) switch_preset=\(switchesPreset ? 1 : 0) preset=\(EngineLabRow.presetName(engine.presetKind())) "
+            + "model=\(realModel ?? "-") pretend_model=\(system.pretendModel ?? "-") pair=\(engine.presetPair == nil ? "none" : "found") "
+            + "n100_decision=\(n100Decision.caseText) "
             + "out=\(outputPath) headroom_check=\(checksHeadroom ? 1 : 0) hdr_policy=\(hdrPolicy.rawValue)")
         say("""
             direct-engine-lab 시작 (pid \(pid))
             기록: \(outputPath)
             probe: available, 기종 지원 \(support)\(support == "experimental" ? " (시험하지 않은 기종)" : "")
+            기종: \(modelStartupText(real: realModel))
+            프리셋 짝: \(pairStartupText())
+            N100 판정(보여 주기만, lab은 --native-max를 씀): \(n100Decision.korean)
             설정: N100 \(EngineLabRow.number(nativeMax))nit, 자동 밝기 따름 \(follows ? "켬" : "끔")
             headroom 일치 확인: \(checksHeadroom ? "켬" : "끔(시험용, NSScreen 값만 씀)")
             HDR 정책(XDR 프리셋): \(hdrPolicy.startupText), SDR·그 밖의 프리셋은 늘 stay
@@ -457,8 +464,8 @@ final class EngineLabSession {
         if let store = engine.configuration.presetRestoreStore {
             let savedText: String
             switch store.savedPresetID {
-            case engine.configuration.xdrPresetID: savedText = "XDR"
             case nil: savedText = "없음"
+            case engine.presetPair?.xdr.id: savedText = "XDR"
             default: savedText = "그 밖의 프리셋"
             }
             text += " | 저장된 원래 프리셋: \(savedText)"
@@ -486,11 +493,23 @@ final class EngineLabSession {
     private func presetStartupText(switchesPreset: Bool) -> String {
         let kind = engine.presetKind().map { $0.korean } ?? "모름(읽지 못하거나 전환을 못 씀)"
         guard switchesPreset else { return "지금 \(kind), 자동 전환 끔(--switch-preset 없음)" }
+        guard let pair = engine.presetPair else { return "지금 \(kind), 자동 전환 켬이지만 XDR·SDR 짝을 못 찾아 전환하지 않는다" }
         return """
             지금 \(kind), 자동 전환 켬
             ⚠️ 원래 프리셋 ID는 메모리에만 적어 둔다. lab이 죽으면 되돌리지 않는다. 그때는 직접 되돌린다:
-               swift run probe preset set 58627742a50b43f0bfbab725628fcbc7
+               swift run probe preset set \(pair.xdr.id)
             """
+    }
+
+    private func modelStartupText(real: String?) -> String {
+        let realText = real ?? "알 수 없음"
+        guard let pretend = system.pretendModel else { return realText }
+        return "진짜 \(realText), --pretend-model로 \(pretend)를 덮어씀(엔진은 \(pretend)로 판정)"
+    }
+
+    private func pairStartupText() -> String {
+        guard let pair = engine.presetPair else { return "못 찾음(자동 전환 없음, 부스트는 막지 않음)" }
+        return "찾음 — XDR \(pair.xdr.name) / SDR \(pair.sdr.name)"
     }
 
     private func elapsedText(since start: ContinuousClock.Instant) -> String {
