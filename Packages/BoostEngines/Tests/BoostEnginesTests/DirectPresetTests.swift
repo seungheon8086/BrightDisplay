@@ -1259,8 +1259,19 @@ struct PresetPairTests {
 @MainActor
 @Suite("프리셋 이 Mac")
 struct PresetLiveTests {
-    @Test("CoreDisplayPresetAccess의 presets()에서 키로 찾은 짝이 이 Mac의 XDR·SDR ID(테스트 안 상수)와 같다. 읽기만 하고 select는 부르지 않는다",
-          .enabled(if: builtInDisplayID() != nil))
+    @Test("기종 목록 안의 Mac 공통: 프리셋 목록에서 키로 짝을 찾는다. 읽기만 하고 select는 부르지 않는다. 다른 Mac에서 이 테스트가 실패하면 앱 고장이 아니라 그 기종에서 짝을 못 찾은 것이다(기종 보고 자료: 실패 메시지를 그대로 알려 주세요)",
+          .enabled(if: builtInDisplayID() != nil && liveModelIsListed()))
+    func liveFindsPairOnListedModel() throws {
+        let display = try #require(builtInDisplayID())
+        let access = try CoreDisplayPresetAccess(display: display)
+        let presets = try access.presets()
+        let model = hardwareModelIdentifier() ?? "알 수 없음"
+        let lines = presets.map { "\($0.name) (SDR \($0.maxSDRNits.map { "\($0)" } ?? "-"), HDR \($0.maxHDRNits.map { "\($0)" } ?? "-"))" }
+        #expect(PresetPairing.find(in: presets) != nil, "기종 \(model), 유효 프리셋 \(presets.count)개: \(lines.joined(separator: "; "))")
+    }
+
+    @Test("이 Mac(MacBookPro18,1)만: 찾은 짝이 이 Mac의 XDR·SDR ID(테스트 안 상수)와 같다. 읽기만 하고 select는 부르지 않는다",
+          .enabled(if: builtInDisplayID() != nil && hardwareModelIdentifier() == "MacBookPro18,1"))
     func liveDefaults() throws {
         let display = try #require(builtInDisplayID())
         let access = try CoreDisplayPresetAccess(display: display)
@@ -1268,4 +1279,9 @@ struct PresetLiveTests {
         #expect(pair.xdr.id == FakePresetIDs.thisMac.xdr)
         #expect(pair.sdr.id == FakePresetIDs.thisMac.sdr)
     }
+}
+
+/// 지금 기종이 기종 목록(`ModelSupport`: 확인됨 또는 실험적) 안인가
+private func liveModelIsListed() -> Bool {
+    hardwareModelIdentifier().flatMap { ModelSupport.of(model: $0) } != nil
 }
