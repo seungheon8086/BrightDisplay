@@ -22,6 +22,10 @@ public protocol BoostEngineDriver: AnyObject {
     /// 프리셋을 바꾸는 중이거나 바꾼 뒤 안정 대기 중인가
     var isSwitchingPreset: Bool { get }
     var onEvent: (@MainActor (DirectEngineEvent) -> Void)? { get set }
+    /// 기종 지원 수준(`DirectEngine.modelSupport`). probe가 사용 가능이라고 하기 전에는 nil (PR 2)
+    var modelSupport: ModelSupport? { get }
+    /// 기종 식별자(예: `Mac17,6`). probe 전에도 읽을 수 있고, 못 읽으면 nil (PR 2)
+    var modelIdentifier: String? { get }
     /// 엔진이 맡긴 예약(램프 단계, 되돌리기 흔들기 단계)이 몇 개 남았는가. 0이면 되돌리기가 끝났다.
     var pendingWorkCount: Int { get }
 }
@@ -43,6 +47,8 @@ public final class DirectEngineDriver: BoostEngineDriver {
     }
 
     public var pendingWorkCount: Int { system.pendingWorkCount }
+    public var modelSupport: ModelSupport? { engine.modelSupport }
+    public var modelIdentifier: String? { system.modelIdentifier() }
 
     public func probe() async -> EngineAvailability { await engine.probe() }
     public func apply(targetNits: Double) throws(BoostEngineError) { try engine.apply(targetNits: targetNits) }

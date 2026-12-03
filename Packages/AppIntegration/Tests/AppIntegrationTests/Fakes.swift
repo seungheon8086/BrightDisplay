@@ -81,6 +81,11 @@ final class FakeEngine: BoostEngineDriver {
     var presetKindValue: DisplayPresetKind?
     /// `isSwitchingPreset`이 돌려줄 값. 테스트가 정한다.
     var isSwitchingPreset = false
+    /// `modelSupport`·`modelIdentifier`가 돌려줄 값(PR 2). probe가 사용 가능이라고 할 때 `modelSupport`가 채워지는 것을 흉내 낸다.
+    var modelSupportValue: ModelSupport?
+    var modelIdentifierValue: String?
+    var modelSupport: ModelSupport? { modelSupportValue }
+    var modelIdentifier: String? { modelIdentifierValue }
     /// `setXDR`가 돌려줄 값(전환을 시작했는가)
     var setXDRResult = true
     /// `setXDR` 안에서 부른다(엔진이 전환을 시작한 것을 흉내 낼 때)
@@ -160,6 +165,9 @@ final class EngineBin {
     var availability: EngineAvailability = .available
     /// 새로 만드는 엔진의 `presetKind()` 값(#104)
     var presetKind: DisplayPresetKind?
+    /// 새로 만드는 엔진의 기종 정보(PR 2)
+    var modelSupport: ModelSupport?
+    var modelIdentifier: String?
     /// 엔진을 만들 때 공장이 받은 N100(`N100Resolution`)을 차례로(PR 2). 엔진 설정 `nativeMaxNits`가 이 값에서 나온다.
     private(set) var factoryResolutions: [N100Resolution] = []
     let log: CallLog
@@ -173,6 +181,8 @@ final class EngineBin {
         let engine = FakeEngine(log: log)
         engine.availability = availability
         engine.presetKindValue = presetKind
+        engine.modelSupportValue = modelSupport
+        engine.modelIdentifierValue = modelIdentifier
         engines.append(engine)
         return engine
     }

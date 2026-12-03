@@ -3,7 +3,8 @@ import AppKit
 import SwiftUI
 
 /// 메뉴바 메뉴. 위에서부터: 2색 슬라이더, 엔진 상태(진단에서 부스트 기능이 없으면 한 줄 더), HDR 표시,
-/// XDR 토글(XDR·P3-500일 때만), 그 밖의 프리셋 경고, 최근 알림, 키 권한, 긴급 해제, 설정…, 종료. (FR-1, FR-5, FR-6, #104)
+/// XDR 토글(XDR·P3-500일 때만), 그 밖의 프리셋 경고, 최근 알림, 키 권한, 긴급 해제, 문제 알리기…, 설정…, 종료. (FR-1, FR-5, FR-6, #104)
+/// 엔진 상태 줄 바로 아래에는 시험하지 않은 기종일 때만 회색 "실험적 지원 기종" 줄이 한 줄 더 있다.
 /// N100과 자동 밝기 설정은 설정 창(일반 탭)으로 옮겼다. 여기에는 설정 창을 여는 버튼만 있다.
 /// 밝기 %는 숫자로 보이지 않는다.
 struct MenuView: View {
@@ -32,6 +33,12 @@ struct MenuView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(MenuTexts.engineStatus(controller.engineStatus))
                     .font(.callout)
+                if controller.modelSupport == .experimental, let model = controller.modelIdentifier {
+                    // 시험하지 않은 XDR MacBook Pro. 알림 창 없이 한 줄만 보인다(PR 2, Q4).
+                    Text(MenuTexts.experimentalModel(model))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 if controller.engineStatus == .yieldedToHDR {
                     Label(MenuTexts.hdrYielded, systemImage: MenuBarIcon.yieldedSymbol)
                         .font(.caption)
@@ -90,6 +97,9 @@ struct MenuView: View {
             .help(MenuTexts.emergencyReleaseHelp(emergencyHotKey.activeCombo))
 
             Divider()
+
+            // 기종과 상관없이 늘 보인다. GitHub Issue 양식을 브라우저로 연다(PR 2, Q5).
+            Button(MenuTexts.reportProblem) { openProblemReport() }
 
             Button("설정…") { openSettings() }
                 .keyboardShortcut(",")
@@ -192,6 +202,12 @@ struct MenuView: View {
     private func openSettings(tab: SettingsWindowController.Tab? = nil) {
         (hostWindow ?? NSApp.keyWindow)?.close()
         SettingsWindowController.shared.show(tab: tab)
+    }
+
+    /// 메뉴 창을 닫고 Issue 양식을 연다. 기종·macOS·N100만 주소에 담고, 진단 글은 사용자가 진단 탭에서 복사해 붙인다.
+    private func openProblemReport() {
+        (hostWindow ?? NSApp.keyWindow)?.close()
+        if let url = controller.problemReportURL() { NSWorkspace.shared.open(url) }
     }
 
     private func opened() {

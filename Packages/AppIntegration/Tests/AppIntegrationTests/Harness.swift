@@ -42,7 +42,9 @@ final class Harness {
         presetRestoreStore: (any PresetRestoreStore)? = nil,
         xdrChoice: (any XDRChoiceStore)? = nil,
         presetKind: DisplayPresetKind? = nil,
-        presetBasis: N100PresetBasis = .notRead
+        presetBasis: N100PresetBasis = .notRead,
+        modelSupport: ModelSupport? = nil,
+        modelIdentifier: String? = nil
     ) {
         let log = CallLog()
         self.log = log
@@ -53,6 +55,8 @@ final class Harness {
         let bin = EngineBin(log: log)
         bin.availability = availability
         bin.presetKind = presetKind
+        bin.modelSupport = modelSupport
+        bin.modelIdentifier = modelIdentifier
         self.bin = bin
         let marker = FakeCrashMarker(isSet: markerSet)
         self.marker = marker

@@ -202,6 +202,12 @@ enum MenuTexts {
     static func diagnosticsSaveFailed(_ reason: String) -> String { "저장하지 못했습니다: \(reason)" }
     static let diagnosticsNote = "macOS를 업데이트한 뒤 이 탭에서 앱이 쓰는 비공개 기능이 남아 있는지 확인합니다. 화면 밝기는 바꾸지 않습니다."
 
+    // MARK: - 기종 지원과 문제 알리기 (PR 2)
+
+    /// 엔진 상태 줄 아래 회색 줄. 시험하지 않은 XDR MacBook Pro에서만 보인다.
+    static func experimentalModel(_ identifier: String) -> String { "실험적 지원 기종 (\(identifier))" }
+    static let reportProblem = "문제 알리기…"
+
     // MARK: - 설정 창 N100 칸 (PR 2)
 
     static let n100Caption = "macOS 최대 밝기에서의 SDR 흰색 밝기입니다. 비우면 디스플레이 프리셋 값을 씁니다."

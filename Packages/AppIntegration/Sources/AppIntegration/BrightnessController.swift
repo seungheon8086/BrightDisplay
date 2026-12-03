@@ -73,6 +73,10 @@ public final class BrightnessController {
     public internal(set) var settings: AppSettings
     /// 지금 쓰는 N100과 그 출처(덮어쓰기 / 프리셋 / 기본값 / 넓힐 구간 없음). 설정 창 N100 칸과 진단이 읽는다. (PR 2)
     public internal(set) var n100: N100Resolution
+    /// 기종 지원 수준. 엔진의 첫 probe가 사용 가능이라고 한 뒤에 채워지고, 엔진을 새로 만들면 다시 nil이다. 메뉴의 "실험적 지원 기종" 줄이 읽는다. (PR 2)
+    public internal(set) var modelSupport: ModelSupport?
+    /// 기종 식별자(예: `Mac17,6`). probe 전에도 읽고, 못 읽으면 nil이다. 메뉴의 실험적 줄, "문제 알리기…", 진단이 쓴다. (PR 2)
+    public var modelIdentifier: String? { engine.modelIdentifier }
     /// N100 칸 옆에 보일 이유. 마지막 입력이 받아들여지면 nil
     public internal(set) var nativeMaxNitsError: NativeMaxNitsError?
 

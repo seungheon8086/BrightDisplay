@@ -36,18 +36,23 @@ public final class DiagnosticsModel {
     }
 
     @ObservationIgnored private let run: () async -> DiagnosticsReport
+    /// 복사·저장 글 끝에 붙일 앱 상태(PR 2). nil이면 붙이지 않는다. 글을 만드는 때(복사·저장)에 부르므로 그 순간의 값이다.
+    @ObservationIgnored private let appState: (@MainActor () -> AppStateReport)?
     @ObservationIgnored private let saveDirectory: URL
     /// 돌고 있는 확인. 테스트가 끝나기를 기다릴 때 쓴다.
     @ObservationIgnored private(set) var runningTask: Task<Void, Never>?
 
     /// - Parameters:
     ///   - run: 진단 실행. 테스트가 가짜를 넣는다.
+    ///   - appState: 복사·저장 글 끝의 "앱 상태" 4줄을 만들 값. 앱이 컨트롤러와 프리셋 읽기로 넘긴다. nil이면 4줄이 없다.
     ///   - saveDirectory: "파일로 저장"의 바탕 폴더. 테스트는 임시 폴더를 쓴다.
     public init(
         run: @escaping () async -> DiagnosticsReport = { await PrivateAPIDiagnostics.run() },
+        appState: (@MainActor () -> AppStateReport)? = nil,
         saveDirectory: URL = DiagnosticsModel.defaultSaveDirectory
     ) {
         self.run = run
+        self.appState = appState
         self.saveDirectory = saveDirectory
     }
 
@@ -71,19 +76,27 @@ public final class DiagnosticsModel {
         }
     }
 
-    /// 결과 글(`report.text`)을 클립보드에 넣는다. 결과가 없으면 아무것도 하지 않는다.
-    public func copyText() {
-        guard let report else { return }
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        pasteboard.setString(report.text, forType: .string)
+    /// 복사·저장하는 글: `report.text` 다음에 "앱 상태" 4줄(기종, 엔진, 프리셋, N100). 결과가 없으면 nil.
+    /// 4줄은 이 글에만 있고 설정 > 진단 탭 화면에는 보이지 않는다(화면은 항목 줄과 결론만 보인다).
+    public func text() -> String? {
+        guard let report else { return nil }
+        guard let appState else { return report.text }
+        return ([report.text] + appState().lines).joined(separator: "\n")
     }
 
-    /// `<saveDirectory>/<macOS 빌드>-<yyyyMMdd>/diagnostics-<HHmmss>.txt`에 결과 글을 쓴다.
+    /// 결과 글(`text()`)을 클립보드에 넣는다. 결과가 없으면 아무것도 하지 않는다.
+    public func copyText() {
+        guard let text = text() else { return }
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
+    }
+
+    /// `<saveDirectory>/<macOS 빌드>-<yyyyMMdd>/diagnostics-<HHmmss>.txt`에 결과 글(`text()`)을 쓴다.
     /// 폴더가 없으면 만든다. 같은 이름의 파일이 있으면 덮어쓰지 않고 실패를 돌려준다.
     /// 날짜와 시각은 확인한 시각(`report.date`)이고, 이 Mac의 시간대로 쓴다.
     public func saveToFile() -> Result<URL, any Error> {
-        guard let report else { return .failure(DiagnosticsSaveError.noReport) }
+        guard let report, let text = text() else { return .failure(DiagnosticsSaveError.noReport) }
         let folder = saveDirectory.appending(
             path: "\(Self.safeName(report.osBuild))-\(Self.format("yyyyMMdd", report.date))", directoryHint: .isDirectory
         )
@@ -91,7 +104,7 @@ public final class DiagnosticsModel {
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             // `.withoutOverwriting`: 같은 이름이 있으면 쓰지 않고 오류를 던진다.
-            try Data(report.text.utf8).write(to: file, options: .withoutOverwriting)
+            try Data(text.utf8).write(to: file, options: .withoutOverwriting)
         } catch {
             AppLog.diagnostics.error("진단 결과를 저장하지 못함: \(error.localizedDescription, privacy: .public)")
             return .failure(error)

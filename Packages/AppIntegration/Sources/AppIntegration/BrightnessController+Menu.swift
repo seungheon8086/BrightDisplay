@@ -31,6 +31,12 @@ extension BrightnessController {
         refreshXDRToggle()  // 시스템 설정에서 프리셋이 바뀌었을 수 있다(#104)
     }
 
+    /// 메뉴 "문제 알리기…"가 여는 GitHub Issue 양식 주소. 기종, macOS 버전, N100(값과 출처)이 미리 채워진다. (PR 2)
+    /// 여는 일은 앱(`NSWorkspace`)이 한다. 진단 글은 주소에 넣지 않는다.
+    public func problemReportURL() -> URL? {
+        ProblemReport.url(model: modelIdentifier, macOS: MacOSVersionText.current(), n100: n100.reportText)
+    }
+
     /// 탭이 내려간 뒤(`disabled`, `tapCreationFailed`) 메뉴의 "다시 켜기" 버튼
     public func restartKeyInput() {
         guard !isShuttingDown else { return }
@@ -149,6 +155,7 @@ extension BrightnessController {
             engineAvailable: false
         )
         engine = engineFactory(updated, resolution)
+        modelSupport = nil
         runner.engine = engine
         attach(engine)
         isCheckingEngine = true

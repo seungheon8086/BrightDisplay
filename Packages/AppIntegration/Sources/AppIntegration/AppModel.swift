@@ -19,7 +19,8 @@ public final class AppModel {
     /// 설정 창 "시작" 상자의 "로그인 시 자동 실행". 컨트롤러와 따로 둔다(#84).
     public let loginItem = LoginItemModel(item: SMAppLoginItem())
     /// 설정 창 "진단" 탭과 메뉴의 "부스트에 필요한 기능이 없음" 줄(#101). 컨트롤러와 따로 둔다.
-    public let diagnostics = DiagnosticsModel()
+    /// 복사·저장 글 끝의 "앱 상태" 4줄은 컨트롤러와 프리셋 읽기에서 값을 받아 만든다(PR 2).
+    public let diagnostics: DiagnosticsModel
 
     /// 설정 창 "긴급 해제 단축키"와 메뉴의 단축키 표시. 실제 키 등록(`EmergencyHotKey`)은 이 모델이 한다(#90).
     public let emergencyHotKey: EmergencyHotKeyModel
@@ -100,6 +101,15 @@ public final class AppModel {
             presetBasis: N100PresetBasis(reading: presetReading)
         )
         self.controller = controller
+
+        diagnostics = DiagnosticsModel(appState: {
+            AppStateReport(
+                modelIdentifier: controller.modelIdentifier,
+                engineStatus: controller.engineStatus,
+                presets: presetAccess.map { PresetSituation.read(from: $0) } ?? .unreadable(presetUnreadable),
+                n100: controller.n100
+            )
+        })
 
         // 저장된 조합은 컨트롤러가 설정 파일에서 읽어 둔 값이다. 등록은 `start()`에서 한다.
         emergencyHotKey = EmergencyHotKeyModel(

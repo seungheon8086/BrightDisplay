@@ -63,6 +63,7 @@ extension BrightnessController {
         }
         probeTask = nil
         isCheckingEngine = false
+        modelSupport = driver.modelSupport
         // 엔진이 쓸 수 있다고 해도, N100이 이미 1000nit 이상(덮어쓰기 없음)이면 넓힐 구간이 없어 상태 머신에는 사용 불가로 알린다 (PR 2, Q3-2).
         // 엔진 자체가 쓸 수 없는 이유(기종, 심볼 등)가 있으면 그 이유가 먼저다.
         let engineIsAvailable = availability == .available
