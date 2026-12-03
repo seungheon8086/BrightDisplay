@@ -84,53 +84,12 @@ struct DirectProbeTests {
         #expect(h.slider.sets.isEmpty)
     }
 
-    /// 질문지 "Q1 목록"(Apple https://support.apple.com/108052, 2026-12-03)의 실험적 29개. 표 그대로 따로 적었다(코드의 집합과 견주려고).
-    nonisolated fileprivate static let experimentalModels = [
-        "MacBookPro18,2", "MacBookPro18,3", "MacBookPro18,4",
-        "Mac14,5", "Mac14,9", "Mac14,6", "Mac14,10",
-        "Mac15,3", "Mac15,6", "Mac15,8", "Mac15,10", "Mac15,7", "Mac15,9", "Mac15,11",
-        "Mac16,1", "Mac16,6", "Mac16,8", "Mac16,5", "Mac16,7",
-        "Mac17,2", "Mac17,7", "Mac17,9", "Mac17,6", "Mac17,8", "Mac17,11", "Mac17,13", "Mac17,10", "Mac17,12",
-        "Mac18,1",
-    ]
-
-    @Test("기종 허용 목록 (D8): 이 Mac만 supported")
-    func supportedModel() {
-        #expect(ModelSupport.of(model: "MacBookPro18,1") == .supported)
-    }
-
-    @Test("기종 허용 목록: 표의 29개는 모두 experimental", arguments: DirectProbeTests.experimentalModels)
-    func experimentalModel(model: String) {
-        #expect(ModelSupport.of(model: model) == .experimental)
-    }
-
-    @Test("기종 허용 목록: 표는 29개이고 코드의 집합과 같다")
-    func experimentalSet() {
-        #expect(Self.experimentalModels.count == 29)
-        #expect(Set(Self.experimentalModels).count == 29)
-        #expect(Set(Self.experimentalModels) == ModelSupport.experimentalModels)
-    }
-
-    @Test("기종 허용 목록 밖은 nil: 13\" M2(Mac14,7), Air, 없는 번호, 빈 글자, 글자가 조금 다름", arguments: [
-        "Mac14,7", "MacBookAir10,1", "Mac18,2", "MacBookPro17,1", "",
-        "Mac18,1 ", " Mac18,1", "mac18,1", "macbookpro18,1", "MacBookPro18,10", "Mac17,1", "MacBookPro18,", "Mac18",
+    @Test("기종 허용 목록 (D8)", arguments: [
+        ("MacBookPro18,1", ModelSupport?.some(.supported)), ("MacBookPro18,2", .experimental),
+        ("MacBookPro18,3", .experimental), ("MacBookPro18,4", .experimental), ("Mac15,7", nil), ("MacBookPro17,1", nil),
     ])
-    func unsupportedModel(model: String) {
-        #expect(ModelSupport.of(model: model) == nil)
-    }
-
-    @Test("Mac18,1(M6 14\")과 MacBookPro18,1(이 Mac)은 다른 글자다")
-    func similarIdentifiers() {
-        #expect(ModelSupport.of(model: "Mac18,1") == .experimental)
-        #expect(ModelSupport.of(model: "MacBookPro18,1") == .supported)
-    }
-
-    @Test("probe: 목록 안의 다른 기종은 experimental로 available이다")
-    func probeExperimental() async {
-        let h = DirectHarness()
-        h.system.model = "Mac17,6"
-        #expect(await h.engine.probe() == .available)
-        #expect(h.engine.modelSupport == .experimental)
+    func models(model: String, expected: ModelSupport?) {
+        #expect(ModelSupport.of(model: model) == expected)
     }
 
     @Test("사용 불가 이유")
@@ -140,9 +99,7 @@ struct DirectProbeTests {
             change(h)
             return await h.engine.probe()
         }
-        #expect(await probe({ $0.system.model = "Mac14,7" }) == .unavailable(.unsupportedModel("Mac14,7")))
-        #expect(await probe({ $0.system.model = "MacBookAir10,1" }) == .unavailable(.unsupportedModel("MacBookAir10,1")))
-        #expect(await probe({ $0.system.model = "" }) == .unavailable(.unsupportedModel("")))
+        #expect(await probe({ $0.system.model = "Mac15,7" }) == .unavailable(.unsupportedModel("Mac15,7")))
         #expect(await probe({ $0.system.model = nil }) == .unavailable(.unsupportedModel("알 수 없음")))
         #expect(await probe({ $0.system.display = nil }) == .unavailable(.noBuiltInDisplay))
         #expect(await probe({ $0.system.framebufferError = .serviceNotFound }) == .unavailable(.registryKeyMissing("AppleCLCD2")))

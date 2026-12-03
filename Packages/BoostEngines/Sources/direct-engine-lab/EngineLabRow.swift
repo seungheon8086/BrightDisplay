@@ -191,7 +191,6 @@ extension UnavailableReason {
         case .autoBrightnessOn: "autoBrightnessOn"
         case .sliderNotAtTop: "sliderNotAtTop"
         case .unsupportedPreset: "unsupportedPreset"
-        case .noBoostRange(let nits): "noBoostRange(\(EngineLabRow.number(nits)))"
         }
     }
 
@@ -207,8 +206,7 @@ extension UnavailableReason {
         case .invalidNativeMaxNits: "--native-max 값을 쓸 수 없다(0 < N100 < 1000)"
         case .autoBrightnessOn: "macOS 자동 밝기가 켜져 있다(--follow-auto-brightness 없음)"
         case .sliderNotAtTop: "밝기 슬라이더가 맨 위가 아니다"
-        case .unsupportedPreset: "지금 프리셋이 XDR·SDR 짝이 아니라 부스트하지 않는다"
-        case .noBoostRange(let nits): "macOS 최대 밝기가 이미 \(EngineLabRow.number(nits))nit라 넓힐 구간이 없다"
+        case .unsupportedPreset: "지금 프리셋이 XDR·P3-500이 아니라 부스트하지 않는다"
         }
     }
 }
@@ -239,25 +237,6 @@ extension DisplayPresetKind {
         case .xdr: "XDR 프리셋"
         case .sdr: "SDR 프리셋(P3-500)"
         case .other: "그 밖의 프리셋"
-        }
-    }
-}
-
-extension NativeMaxDecision {
-    /// 케이스 이름(값이 있으면 괄호 안에)
-    var caseText: String {
-        switch self {
-        case .preset(let nits): "preset(\(EngineLabRow.number(nits)))"
-        case .fallback: "fallback"
-        case .noBoostRange(let nits): "noBoostRange(\(EngineLabRow.number(nits)))"
-        }
-    }
-
-    var korean: String {
-        switch self {
-        case .preset(let nits): "프리셋 값 \(EngineLabRow.number(nits))nit"
-        case .fallback: "프리셋에서 읽지 못함(앱은 기본값 500nit를 씀)"
-        case .noBoostRange(let nits): "프리셋 값 \(EngineLabRow.number(nits))nit ≥ 1000이라 넓힐 구간이 없음(앱은 사용 불가로 둠)"
         }
     }
 }
