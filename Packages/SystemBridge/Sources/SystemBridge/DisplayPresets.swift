@@ -51,6 +51,25 @@ public struct DisplayPreset: Equatable, Sendable {
     public let index: Int
     public let id: DisplayPresetID
     public let name: String
+    /// `PresetMaxSDRLuminance`(nit). 키가 없거나 숫자가 아니면 nil. 이 값이 없어도 칸은 유효하다.
+    public let maxSDRNits: Double?
+    /// `PresetMaxHDRLuminance`(nit). 키가 없거나 숫자가 아니면 nil.
+    public let maxHDRNits: Double?
+    /// 색 관련 키만 뽑아 비교용 글자로 바꾼 것(`PresetSlot.colorKeyNames`). 값은 소수 6자리로 반올림한 글자다.
+    /// 필수 키가 하나라도 없거나 숫자가 아니면 **빈 사전**이다(`PresetPairing`은 빈 사전을 짝으로 보지 않는다).
+    public let colorKeys: [String: String]
+
+    init(
+        index: Int, id: DisplayPresetID, name: String,
+        maxSDRNits: Double? = nil, maxHDRNits: Double? = nil, colorKeys: [String: String] = [:]
+    ) {
+        self.index = index
+        self.id = id
+        self.name = name
+        self.maxSDRNits = maxSDRNits
+        self.maxHDRNits = maxHDRNits
+        self.colorKeys = colorKeys
+    }
 }
 
 public enum DisplayPresetError: Error, Equatable, Sendable {
@@ -93,6 +112,19 @@ enum PresetSlot: Equatable {
     static let validKey = "PresetValid"
     static let nameKey = "PresetName"
     static let uniqueIDKey = "PresetUniqueID"
+    static let maxSDRKey = "PresetMaxSDRLuminance"
+    static let maxHDRKey = "PresetMaxHDRLuminance"
+
+    /// 색 비교에 쓰는 키(docs/measurements/d-preset-20261201 3절의 "같은 것": 백색점, 감마, 색 공간, 보정 공간, SDR 최대, 슬라이더 최대).
+    /// 이 Mac(macOS 27.2.1)의 유효 프리셋 11개에 모두 있고 값은 CFNumber다. 하나라도 없거나 숫자가 아니면 `colorKeys`는 비어 짝으로 쓰지 않는다.
+    static let requiredColorKeys = [
+        "PresetWhitePoint", "PresetCustomWhitePointX", "PresetCustomWhitePointY",
+        "PresetGammaAd", "PresetColorSpace", "PresetCalibrationSpace",
+        "PresetMaxSDRLuminance", "PresetHostMaxSliderBrightness",
+    ]
+    /// 있으면 같이 비교하는 키. 프리셋마다 있기도 없기도 하다(이 Mac에서 sRGB·HDTV 계열에는 없다). 한쪽에만 있으면 다른 것으로 본다.
+    static let optionalColorKeys = ["PresetGTFgamma", "PresetPurePowerGamma", "PresetDefaultTransferFunction"]
+    static var colorKeyNames: [String] { requiredColorKeys + optionalColorKeys }
 
     /// 사전 하나를 칸으로. `dictionary`가 nil이면 읽지 못한 칸이다.
     static func parse(index: Int, dictionary: CFDictionary?) -> PresetSlot {
@@ -115,7 +147,35 @@ enum PresetSlot: Equatable {
         guard let id = identifier(idValue) else {
             return .unreadable(index: index, reason: "\(uniqueIDKey)가 16바이트 데이터나 소문자 16진수 32글자가 아님 (\(typeName(idValue)))")
         }
-        return .valid(DisplayPreset(index: index, id: id, name: name))
+        return .valid(DisplayPreset(
+            index: index, id: id, name: name,
+            maxSDRNits: entries[maxSDRKey].flatMap(number), maxHDRNits: entries[maxHDRKey].flatMap(number),
+            colorKeys: colorKeys(from: entries)
+        ))
+    }
+
+    /// 색 키를 비교용 글자로. 필수 키가 없거나 숫자가 아니면, 있는 키가 숫자가 아니거나 유한하지 않으면 빈 사전이다.
+    /// 숫자는 소수 6자리로 반올림한다(0.3127이 0.31270000000000003으로 읽혀도 같게). 칸을 읽지 못한 것으로 만들지는 않는다.
+    static func colorKeys(from entries: NSDictionary) -> [String: String] {
+        var result: [String: String] = [:]
+        for key in colorKeyNames {
+            guard let value = entries[key] else {
+                if requiredColorKeys.contains(key) { return [:] }
+                continue
+            }
+            guard let double = number(value), double.isFinite else { return [:] }
+            result[key] = String(format: "%.6f", double)
+        }
+        return result
+    }
+
+    /// CFNumber만 숫자로 본다(CFBoolean은 아니다).
+    private static func number(_ value: Any) -> Double? {
+        let object = value as CFTypeRef
+        guard CFGetTypeID(object) == CFNumberGetTypeID() else { return nil }
+        var double = 0.0
+        guard CFNumberGetValue((object as! CFNumber), .doubleType, &double) else { return nil }
+        return double
     }
 
     /// CFBoolean 또는 0·1인 CFNumber만 불로 본다.
@@ -182,6 +242,96 @@ enum PresetSelection: Equatable {
         case 0: return .notFound
         case 1: return .found(matches[0])
         default: return .ambiguous(matches)
+        }
+    }
+}
+
+// MARK: - 짝 찾기·N100 판정 (순수)
+
+/// 자동 전환에 쓰는 XDR·SDR 프리셋 짝.
+public struct PresetPair: Equatable, Sendable {
+    /// HDR 최대가 1000nit 이상인 프리셋(이 Mac에서는 Apple XDR Display, P3-1600)
+    public let xdr: DisplayPreset
+    /// X와 색 키가 모두 같고 HDR 최대 = SDR 최대인 프리셋(이 Mac에서는 Apple Display, P3-500)
+    public let sdr: DisplayPreset
+}
+
+/// 프리셋 목록에서 XDR·SDR 짝을 키로 찾는다. 이름과 ID는 보지 않는다(기종마다, 언어마다 다르다).
+public enum PresetPairing {
+    /// 이 값 이상이면 HDR 여유가 있는 XDR 프리셋 후보다.
+    public static let xdrMinimumHDRNits = 1000.0
+
+    /// (X, S)가 **정확히 하나**일 때만 돌려준다. 0개이거나 여럿이면 nil이다(어느 것인지 모르므로 자동 전환을 쓰지 않는다).
+    /// - X: `maxHDRNits` ≥ 1000, `colorKeys`가 비어 있지 않음
+    /// - S: X와 다른 프리셋, `colorKeys`가 X와 모두 같음, `maxHDRNits` == `maxSDRNits` (둘 다 있어야 함)
+    /// - 찾은 X·S의 ID가 목록의 다른 칸에도 있으면(같은 ID가 두 칸) nil이다. `select`가 어느 칸인지 모르므로 바꿀 수 없다(`PresetSelection.ambiguous`).
+    public static func find(in presets: [DisplayPreset]) -> PresetPair? {
+        var pairs: [PresetPair] = []
+        for x in presets {
+            guard let hdr = x.maxHDRNits, hdr >= xdrMinimumHDRNits, !x.colorKeys.isEmpty else { continue }
+            for s in presets where s.id != x.id && s.colorKeys == x.colorKeys {
+                guard let sHDR = s.maxHDRNits, let sSDR = s.maxSDRNits, sHDR == sSDR else { continue }
+                pairs.append(PresetPair(xdr: x, sdr: s))
+            }
+        }
+        guard pairs.count == 1, let pair = pairs.first else { return nil }
+        let isUnique = [pair.xdr.id, pair.sdr.id].allSatisfy { id in presets.filter { $0.id == id }.count == 1 }
+        return isUnique ? pair : nil
+    }
+}
+
+/// N100(macOS 슬라이더 맨 위의 SDR 흰색) 판정. 앱이 쓸 값을 정하는 입력이다.
+/// 기본값 500은 여기 두지 않는다. 앱 설정(`AppSettings.defaultNativeMaxNits`)이 원본이다.
+public enum NativeMaxDecision: Equatable, Sendable {
+    /// 짝의 XDR 프리셋 `PresetMaxSDRLuminance`(nit)를 N100으로 쓴다.
+    case preset(Double)
+    /// 짝이 없거나 키가 없거나 쓸 수 없는 값(0 이하, NaN, 무한대)이다. 앱이 기본값을 쓴다.
+    case fallback
+    /// 값이 1000nit 이상이라 넓힐 구간이 없다. 앱이 사용 불가로 둔다. 값(nit)을 담는다.
+    case noBoostRange(Double)
+
+    /// SDR 밝기 상한(P6). 엔진·코어도 각자 1000을 갖고 있고, 여기 값은 이 판정만 쓴다.
+    static let sdrCapNits = 1000.0
+
+    public static func decide(pair: PresetPair?) -> NativeMaxDecision {
+        guard let nits = pair?.xdr.maxSDRNits, nits.isFinite, nits > 0 else { return .fallback }
+        return nits < sdrCapNits ? .preset(nits) : .noBoostRange(nits)
+    }
+}
+
+/// 프리셋 목록을 한 번 읽은 결과. 앱이 시작 때 부른다.
+public struct PresetOverview: Equatable, Sendable {
+    /// 읽은 유효 프리셋 수
+    public let presetCount: Int
+    public let pair: PresetPair?
+    public let nativeMax: NativeMaxDecision
+}
+
+/// 프리셋 목록을 읽은 결과. 읽기 실패는 던지지 않고 이유를 담는다(진단용).
+public enum PresetReading: Equatable, Sendable {
+    case read(PresetOverview)
+    /// 프레임워크·심볼이 없거나 목록을 읽지 못했다. 이유 글을 담는다. 앱은 N100 기본값을 쓰고 자동 전환을 못 쓴다.
+    case unreadable(String)
+
+    /// `access`로 목록을 한 번 읽는다. 아무것도 바꾸지 않는다.
+    @MainActor
+    public static func read(from access: any DisplayPresetAccess) -> PresetReading {
+        do {
+            let presets = try access.presets()
+            let pair = PresetPairing.find(in: presets)
+            return .read(PresetOverview(presetCount: presets.count, pair: pair, nativeMax: .decide(pair: pair)))
+        } catch {
+            return .unreadable(String(describing: error))
+        }
+    }
+
+    /// 이 Mac의 CoreDisplay로 `display`의 목록을 읽는다.
+    @MainActor
+    public static func readLive(display: CGDirectDisplayID) -> PresetReading {
+        do {
+            return read(from: try CoreDisplayPresetAccess(display: display))
+        } catch {
+            return .unreadable(String(describing: error))
         }
     }
 }

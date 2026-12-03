@@ -7,7 +7,8 @@ import Testing
 
 // #104 4단계: 프리셋 저장소, 메뉴 XDR 토글, 시작·종료·잠자기·설정 바꿈. 가짜 엔진·시계·저장소만 쓰고 하드웨어는 건드리지 않는다.
 
-private let xdrID = DirectEngineConfiguration.defaultXDRPresetID
+/// 이 Mac의 XDR 프리셋 ID(`probe preset list`로 확인). 앱 코드에는 ID 상수가 없고 엔진이 목록의 키로 찾는다.
+private let xdrID = DisplayPresetID(hex: "58627742a50b43f0bfbab725628fcbc7")!
 
 /// 테스트마다 따로 쓰는 UserDefaults. 끝나면 지운다.
 @MainActor

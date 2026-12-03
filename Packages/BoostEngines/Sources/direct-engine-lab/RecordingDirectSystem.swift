@@ -14,6 +14,8 @@ import SystemBridge
 @MainActor
 final class RecordingDirectSystem: DirectSystem {
     private let base: any DirectSystem
+    /// 엔진이 읽는 기종 식별자를 이 값으로 덮어쓴다(`--pretend-model`). nil이면 진짜 값이다.
+    let pretendModel: String?
 
     var onSnapshot: (@MainActor (DisplaySnapshot) -> Void)?
     var onSourceRunningChanged: (@MainActor (Bool) -> Void)?
@@ -25,9 +27,13 @@ final class RecordingDirectSystem: DirectSystem {
     private(set) var sourceIsRunning = false
     private var pendingWork: Set<ObjectIdentifier> = []
 
-    init(base: any DirectSystem) {
+    init(base: any DirectSystem, pretendModel: String? = nil) {
         self.base = base
+        self.pretendModel = pretendModel
     }
+
+    /// 덮어쓰기 전의 진짜 기종 식별자(시작 출력용)
+    func realModelIdentifier() -> String? { base.modelIdentifier() }
 
     /// 엔진이 맡긴 예약이 하나도 남지 않았는가
     var engineWorkIsIdle: Bool { pendingWork.isEmpty }
@@ -35,7 +41,7 @@ final class RecordingDirectSystem: DirectSystem {
     // MARK: - DirectSystem
 
     var coreBrightness: any CoreBrightnessStatusReading { base.coreBrightness }
-    func modelIdentifier() -> String? { base.modelIdentifier() }
+    func modelIdentifier() -> String? { pretendModel ?? base.modelIdentifier() }
     func builtInDisplay() -> CGDirectDisplayID? { base.builtInDisplay() }
     func now() -> ContinuousClock.Instant { base.now() }
 

@@ -43,7 +43,7 @@ import SystemBridge
 ///   비상 경로(긴급 해제, 오류, 앱 종료, 크래시 다음 실행, HDR 물러남, 엔진 안 `turnOff`)는 지금처럼 `reset()`이다.
 ///
 /// ## 프리셋 자동 전환 (#104)
-/// 설정 `switchesPresetWhileBoosting`이 true이고 저장소(`presetRestoreStore`)가 있으면, 켤 때 XDR 프리셋을 SDR 프리셋(P3-500)으로 바꾸고
+/// 설정 `switchesPresetWhileBoosting`이 true이고 저장소(`presetRestoreStore`)가 있으면, 켤 때 XDR 프리셋을 SDR 프리셋(이 Mac에서는 P3-500)으로 바꾸고
 /// 끌 때 되돌린다(결정 9: 지휘는 이 엔진이 한다). 바꾸기는 `PresetSwitcher`가 한다: `select` 한 번 → 50ms마다 다시 읽어 최대 3초 확인.
 /// - **켤 때**: 저장소에 원래 ID를 먼저 적고(결정 4) 바꾼다. 확인되는 동안과 확인 뒤 2.5초(macOS가 500/500을 쓰고 약 2.0초에 레벨을 한 번 더 쓰는 시간)는 레벨·cap을 쓰지 않는다.
 ///   확인이 안 되면 다시 시도하지 않고 부스트하지 않는다(`presetSwitchFailed`, 결정 7).
@@ -52,9 +52,9 @@ import SystemBridge
 /// - **다음 실행**: `restoreSystemValues()`가 저장소에 남은 ID를 되돌린다.
 /// - **감시**(결정 5): 부스트 중 1초마다 지금 프리셋을 읽어, 엔진이 확인한 것과 다르면 `presetChangedOutside`로 끄고 되돌리지 않는다.
 /// - **메뉴**: `presetKind()`와 `setXDR(enabled:)`. 부스트 중에 바꾸면 부스트는 유지하고, 확인과 안정 대기 뒤 HDR 정책을 새로 만든다(C).
-/// - 프리셋 함수나 대상 ID를 못 찾으면(S4) 전환만 못 쓰고 부스트는 된다.
-/// - **XDR·P3-500 밖의 프리셋**(Photography 같은 레퍼런스 프리셋 등)에서는 켤 때 `unavailable(.unsupportedPreset)`으로 부스트하지 않는다(#104 R1).
-///   N100은 모든 프리셋에 같은 값(500)을 쓰는데 레퍼런스 프리셋의 기준 밝기는 다르기 때문이다. 프리셋을 읽지 못하면(nil) 지금처럼 부스트한다.
+/// - XDR·SDR 프리셋은 ID 상수가 아니라 목록의 키로 찾는다(`presetPair`, Q2). 프리셋 함수를 못 쓰거나 짝을 하나로 못 정하면(S4, Q2-1) 전환만 못 쓰고 부스트는 된다.
+/// - **짝(XDR·SDR) 밖의 프리셋**(Photography 같은 레퍼런스 프리셋 등)에서는 켤 때 `unavailable(.unsupportedPreset)`으로 부스트하지 않는다(#104 R1).
+///   N100은 모든 프리셋에 같은 값(500)을 쓰는데 레퍼런스 프리셋의 기준 밝기는 다르기 때문이다. 프리셋을 읽지 못하거나 짝을 못 찾아 종류를 모르면(nil) 막지 않고 부스트한다(I2).
 @MainActor
 public final class DirectEngine: BoostEngine {
     // MARK: 엔진 자기 상수 (P6, NFR-3). Core의 상수를 쓰지 않는다.
@@ -142,8 +142,12 @@ public final class DirectEngine: BoostEngine {
     /// probe()가 하드웨어를 잡을 때 만든다. 못 만들면 nil(S4).
     private var presetAccess: (any DisplayPresetAccess)?
     private var presetSwitcher: PresetSwitcher?
-    /// probe() 때 한 번 본다: 유효한 프리셋 목록에 `xdrPresetID`와 `sdrPresetID`가 각각 정확히 한 번 있는가.
-    private var presetTargetsFound = false
+    /// probe() 때 한 번 찾는다: 유효한 프리셋 목록에서 키로 찾은 XDR·SDR 짝(`PresetPairing.find`). 못 찾으면 nil이다.
+    /// 자동 전환, 메뉴 토글, `presetKind()`, 감시가 모두 이 짝의 ID를 본다(Q2: ID 상수는 쓰지 않는다).
+    /// 읽기 전용으로 알린다(진단·lab용): 찾았는지, 찾은 두 프리셋의 이름.
+    public private(set) var presetPair: PresetPair?
+    private var xdrPresetID: DisplayPresetID? { presetPair?.xdr.id }
+    private var sdrPresetID: DisplayPresetID? { presetPair?.sdr.id }
     /// 진행 중인 프리셋 전환. 있는 동안은 레벨·cap을 쓰지 않고 감시도 하지 않는다. `reset()`이 비우지 않는다(되돌리기는 끝까지 간다).
     private var presetTransition: PresetTransition?
     /// 엔진이 마지막으로 확인한 프리셋. 감시(결정 5)의 기준이다.
@@ -887,7 +891,7 @@ public final class DirectEngine: BoostEngine {
     /// 지금 프리셋의 종류. 프리셋을 읽지 못하면(함수 없음, 대상 ID 없음, 읽기 실패, probe 전) nil이다. 앱은 nil이면 XDR 토글을 숨긴다.
     /// "전환 가능"은 이 값이 nil이 아니라는 뜻이다.
     public func presetKind() -> DisplayPresetKind? {
-        guard presetTargetsFound, let access = presetAccess, let id = try? access.activePresetID() else { return nil }
+        guard presetPair != nil, let access = presetAccess, let id = try? access.activePresetID() else { return nil }
         return kind(of: id)
     }
 
@@ -903,9 +907,9 @@ public final class DirectEngine: BoostEngine {
     ///   HDR 정책을 새로 만든 뒤 다시 쓴다.
     @discardableResult
     public func setXDR(enabled: Bool) -> Bool {
-        guard let current = presetKind(), current != .other else { return false }
+        guard let current = presetKind(), current != .other, let pair = presetPair else { return false }
         let wanted: DisplayPresetKind = enabled ? .xdr : .sdr
-        let id = enabled ? configuration.xdrPresetID : configuration.sdrPresetID
+        let id = enabled ? pair.xdr.id : pair.sdr.id
         // 다른 쪽으로 가는 전환이 아직 확인 중이면, 읽은 값이 원하는 쪽이어도 곧 바뀔 수 있으므로 새 전환으로 덮어쓴다.
         let switchingElsewhere = presetSwitcher?.target.map { $0 != id } ?? false
         if current == wanted, !switchingElsewhere { return true }
@@ -923,8 +927,8 @@ public final class DirectEngine: BoostEngine {
     }
 
     private func kind(of id: DisplayPresetID) -> DisplayPresetKind {
-        if id == configuration.xdrPresetID { return .xdr }
-        if id == configuration.sdrPresetID { return .sdr }
+        if id == xdrPresetID { return .xdr }
+        if id == sdrPresetID { return .sdr }
         return .other
     }
 
@@ -952,15 +956,15 @@ public final class DirectEngine: BoostEngine {
         }
         guard let access = presetAccess else { return }
         do {
-            let ids = try access.presets().map(\.id)
-            let xdr = ids.filter { $0 == configuration.xdrPresetID }.count
-            let sdr = ids.filter { $0 == configuration.sdrPresetID }.count
-            presetTargetsFound = xdr == 1 && sdr == 1
-            if !presetTargetsFound {
-                Self.logger.info("probe: XDR·SDR 프리셋 ID가 목록에 정확히 한 번씩 없어 자동 전환을 쓰지 않음 (XDR \(xdr)번, SDR \(sdr)번)")
+            let presets = try access.presets()
+            presetPair = PresetPairing.find(in: presets)
+            if let pair = presetPair {
+                Self.logger.info("probe: 프리셋 짝을 찾음 (XDR \(pair.xdr.name), SDR \(pair.sdr.name))")
+            } else {
+                Self.logger.info("probe: 키로 XDR·SDR 프리셋 짝을 하나로 정하지 못해 자동 전환을 쓰지 않음 (유효 프리셋 \(presets.count)개)")
             }
         } catch {
-            presetTargetsFound = false
+            presetPair = nil
             Self.logger.info("probe: 프리셋 목록을 읽지 못해 자동 전환을 쓰지 않음 (\(String(describing: error)))")
         }
     }
@@ -985,17 +989,18 @@ public final class DirectEngine: BoostEngine {
     private func startPresetSwitchIfNeeded() -> Bool {
         guard automaticSwitchingIsOn else { return false }
         if let kind = presetKind() { lastConfirmedPreset = presetKindID(kind) }  // 감시 기준: 지금 프리셋
-        guard let store = configuration.presetRestoreStore, presetSwitcher != nil, presetKind() == .xdr else { return false }
-        // 크래시에 대비해 바꾸기 **전에** 원래 ID를 적는다(결정 4).
-        store.save(configuration.xdrPresetID)
-        beginTransition(.boostStart, to: configuration.sdrPresetID, attempts: 1, force: false)
+        guard let store = configuration.presetRestoreStore, presetSwitcher != nil, presetKind() == .xdr,
+              let pair = presetPair else { return false }
+        // 크래시에 대비해 바꾸기 **전에** 원래 ID를 적는다(결정 4). 적는 것은 실제 ID라 기종이 달라도 같은 방식이다.
+        store.save(pair.xdr.id)
+        beginTransition(.boostStart, to: pair.sdr.id, attempts: 1, force: false)
         return true
     }
 
     private func presetKindID(_ kind: DisplayPresetKind) -> DisplayPresetID? {
         switch kind {
-        case .xdr: configuration.xdrPresetID
-        case .sdr: configuration.sdrPresetID
+        case .xdr: xdrPresetID
+        case .sdr: sdrPresetID
         case .other: try? presetAccess?.activePresetID()
         }
     }
@@ -1047,7 +1052,7 @@ public final class DirectEngine: BoostEngine {
         // 안정 대기: 바꾼 뒤 macOS가 레벨·cap을 쓰고 램프하는 동안 건드리지 않는다. 쓸 것(부스트, 흔들기)이 없으면 기다리지 않는다.
         // XDR로 바꾸면 macOS가 level과 headroom을 함께 약 2.05초 램프하고(preset-set-results-2), SDR로 바꾸면 확인 뒤 0.5초 안에 500/500을 쓴다.
         let hasWorkToWaitFor = target != nil || wiggleAfterPreset
-        let delay: Duration = alreadyThere || !hasWorkToWaitFor ? .zero : (transition.targetID == configuration.xdrPresetID ? Self.settleToXDR : Self.settleToSDR)
+        let delay: Duration = alreadyThere || !hasWorkToWaitFor ? .zero : (transition.targetID == xdrPresetID ? Self.settleToXDR : Self.settleToSDR)
         guard delay > .zero else {
             finishTransition()
             return
