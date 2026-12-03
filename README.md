@@ -21,12 +21,47 @@ MacBook Pro 내장 XDR 디스플레이의 HDR 밝기 여유를 써서, 일반(SD
 
 | 항목 | 내용 |
 |---|---|
-| 기기 | MacBook Pro 16" (2021, M1 Pro, `MacBookPro18,1`)에서 만들고 확인했습니다 |
-| 실험적 | M1 Pro 14", M1 Max 14"·16" (`MacBookPro18,2`–`18,4`). 같은 세대 XDR 패널이라 될 것으로 보지만 확인하지 않았습니다 |
-| 그 밖의 기종 | 앱이 "지원하지 않는 기종"으로 부스트를 막습니다 (M2 이후 MacBook Pro 포함) |
+| 확인한 기기 | MacBook Pro 16" (2021, M1 Pro, `MacBookPro18,1`)에서 만들고 확인했습니다 |
+| 실험적 | 내장 XDR 디스플레이가 있는 다른 MacBook Pro 전부 (M1 Pro/Max 2021부터 M6까지, PROLED XDR 모델 포함). 같은 종류의 패널이라 될 것으로 보지만 시험하지 않았습니다. 식별자 목록은 아래 펼침 블록에 있습니다 |
+| 그 밖의 기종 | 13" M2 MacBook Pro, MacBook Air처럼 XDR 디스플레이가 없는 기종은 앱이 "지원하지 않는 기종"으로 부스트를 막습니다 |
 | macOS | 27.0 이상. 27.2.1 (26B131)에서 확인했습니다 |
 | 디스플레이 | 내장 디스플레이만. 외장 디스플레이는 대상이 아닙니다 |
 | 디스플레이 프리셋 | Apple XDR Display (P3-1600 nits)와 Apple Display (P3-500 nits). 그 밖의 프리셋(Photography, Adobe RGB 등)에서는 부스트하지 않습니다 |
+
+<details>
+<summary>실험적으로 허용하는 기종 식별자</summary>
+
+내장 디스플레이가 Liquid Retina XDR 또는 PROLED XDR인 MacBook Pro입니다. 출처: [Apple, MacBook Pro 모델 확인하기](https://support.apple.com/108052) (2026-12-03 확인). 13" M2(`Mac14,7`)는 XDR이 아니라 뺍니다.
+
+| 모델 | 식별자 | 지원 |
+|---|---|---|
+| 16" 2021 (M1 Pro) | MacBookPro18,1 | 확인됨 |
+| 16" 2021 (M1 Max) | MacBookPro18,2 | 실험적 |
+| 14" 2021 (M1 Pro·Max) | MacBookPro18,3, MacBookPro18,4 | 실험적 |
+| 14" 2023 (M2 Pro·Max) | Mac14,5, Mac14,9 | 실험적 |
+| 16" 2023 (M2 Pro·Max) | Mac14,6, Mac14,10 | 실험적 |
+| 14" Nov 2023 (M3) | Mac15,3 | 실험적 |
+| 14" Nov 2023 (M3 Pro·Max) | Mac15,6, Mac15,8, Mac15,10 | 실험적 |
+| 16" Nov 2023 (M3 Pro·Max) | Mac15,7, Mac15,9, Mac15,11 | 실험적 |
+| 14" 2024 (M4) | Mac16,1 | 실험적 |
+| 14" 2024 (M4 Pro·Max) | Mac16,6, Mac16,8 | 실험적 |
+| 16" 2024 (M4 Pro·Max) | Mac16,5, Mac16,7 | 실험적 |
+| 14" (M5) | Mac17,2 | 실험적 |
+| 14" (M5 Pro·Max) | Mac17,7, Mac17,9 | 실험적 |
+| 16" (M5 Pro·Max) | Mac17,6, Mac17,8 | 실험적 |
+| 14" PROLED XDR (M5 Pro·Max, OLED) | Mac17,11, Mac17,13 | 실험적 |
+| 16" PROLED XDR (M5 Pro·Max, OLED) | Mac17,10, Mac17,12 | 실험적 |
+| 14" (M6), Liquid Retina XDR | Mac18,1 | 실험적 |
+
+`Mac18,1`(M6 14")과 `MacBookPro18,1`(M1 Pro 16")은 다른 식별자입니다. 글자 전체가 같을 때만 같은 기종으로 봅니다.
+
+</details>
+
+### 실험적 기종에서
+
+실험적 기종은 시험하지 않았습니다. 이 기종에서는 메뉴 엔진 상태 아래에 회색 줄 "실험적 지원 기종"이 보입니다.
+
+문제가 있을 때는 물론, **잘 될 때도** 알려 주세요. 메뉴의 "문제 알리기…"를 누르면 [기종 보고 양식](https://github.com/seungheon8086/AlwaysBrightDisplay/issues/new?template=model-report.yml)이 열리고 기종·macOS 버전·N100이 미리 채워집니다. **설정 > 진단 > 복사**로 복사한 진단 글을 양식에 붙여넣어 주세요. 직접 만든 프리셋 이름이 들어갈 수 있으니 올리기 전에 확인해 주세요.
 
 ## 설치
 
@@ -51,6 +86,7 @@ MacBook Pro 내장 XDR 디스플레이의 HDR 밝기 여유를 써서, 일반(SD
    - 앱을 다시 빌드해 서명이 바뀌면 이 권한을 껐다 켜야 할 수 있습니다.
 2. **macOS 자동 밝기**: 기본 설정에서는 macOS 자동 밝기가 켜져 있으면 부스트하지 않습니다. **시스템 설정 > 디스플레이 > 자동으로 밝기 조절**을 끄거나, 앱 설정 > 일반 > "macOS 자동 밝기를 따름"을 켭니다. 앱은 macOS 자동 밝기 설정을 직접 바꾸지 않습니다.
 3. **디스플레이 프리셋**: **시스템 설정 > 디스플레이 > 프리셋**이 Apple XDR Display 또는 Apple Display(P3-500)인지 확인합니다.
+4. **N100(macOS 최대 밝기의 흰색 밝기)**: 디스플레이 프리셋의 값을 자동으로 씁니다. 값이 틀린 것 같으면 설정 > 일반에서 덮어쓸 수 있습니다.
 
 ## 사용법
 
@@ -94,6 +130,9 @@ MacBook Pro 내장 XDR 디스플레이의 HDR 밝기 여유를 써서, 일반(SD
 - 외장 디스플레이를 연결한 상태의 동작은 확인하지 않았습니다. 부스트 중에 외장 디스플레이를 꽂거나 뺄 때도 마찬가지입니다.
 - 부스트 중 전체 화면 앱의 Space로 넘어가면 가끔 2–3초 동안 SDR 밝기로 떨어졌다가 돌아옵니다. ([#70](https://github.com/seungheon8086/AlwaysBrightDisplay/issues/70))
 - HDR 콘텐츠를 닫은 뒤에도 메뉴의 "HDR 표시 중" 줄이 약 14초 남아 있습니다.
+- 실험적 기종은 확인하지 않았습니다. 프리셋 짝(XDR과 P3-500에 해당하는 것)을 못 찾으면 자동 전환 없이 부스트하고, 이때는 Photography 같은 프리셋에서도 부스트를 막지 못합니다.
+- PROLED XDR(OLED) 모델은 백라이트가 없는 패널이라 동작이 다를 수 있습니다.
+- macOS 최대 밝기가 이미 1000nit 이상인 디스플레이에서는 부스트하지 않습니다.
 
 ## AI 협업
 

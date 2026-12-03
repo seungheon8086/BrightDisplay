@@ -1,0 +1,83 @@
+name: "기종 보고 (Model report)"
+description: "다른 MacBook Pro에서 써 본 결과나 문제를 알려 주세요. 잘 되어도 알려 주시면 큰 도움이 됩니다."
+title: "[기종] "
+labels: ["model-report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        확인한 기종은 MacBook Pro 16" (2021, M1 Pro)뿐입니다. 그 밖의 XDR MacBook Pro는 시험하지 않은 실험적 지원이라, 쓰신 결과가 앱을 고치는 근거가 됩니다.
+        앱 메뉴의 "문제 알리기…"로 열면 기종·macOS·N100이 미리 채워집니다.
+  - type: input
+    id: model
+    attributes:
+      label: "기종 식별자 (Model identifier)"
+      description: "예: Mac17,6. 앱 메뉴의 회색 줄이나 설정 > 진단에 나옵니다."
+      placeholder: "Mac17,6"
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: "macOS 버전 (macOS version)"
+      description: "빌드 번호까지 적어 주세요."
+      placeholder: "27.2.1 (26B131)"
+    validations:
+      required: true
+  - type: input
+    id: n100
+    attributes:
+      label: "N100 값과 출처 (N100 and its source)"
+      description: "macOS 최대 밝기일 때의 흰색 밝기(nit)로 앱이 쓴 값입니다. 진단 글의 N100 줄을 적어 주세요."
+      placeholder: "500 (프리셋)"
+  - type: dropdown
+    id: boost
+    attributes:
+      label: "부스트가 됐나요? (Did boost work?)"
+      options:
+        - "됨 (Works)"
+        - "메뉴에 사용 불가 (Unavailable in menu)"
+        - "켜졌다가 꺼짐 (Turned on, then off)"
+        - "기타 (Other)"
+    validations:
+      required: true
+  - type: dropdown
+    id: brightness
+    attributes:
+      label: "200%에서 밝기 느낌 (Brightness at 200%)"
+      options:
+        - "macOS 최대보다 확실히 밝다 (Clearly brighter)"
+        - "조금 밝다 (Slightly brighter)"
+        - "차이 없다 (No difference)"
+        - "더 어둡다 (Darker)"
+  - type: dropdown
+    id: preset
+    attributes:
+      label: "자동 전환 \"부스트할 때 XDR 끄기\" (Preset auto-switch)"
+      options:
+        - "켜고 됨 (On, worked)"
+        - "켜고 안 됨 (On, did not work)"
+        - "껐음 (Off)"
+  - type: dropdown
+    id: hdr
+    attributes:
+      label: "부스트 중 HDR 영상 (HDR video while boosting)"
+      options:
+        - "문제없음 (No problem)"
+        - "어두워짐·깜빡임 (Dimmed or flickered)"
+        - "안 해 봄 (Not tried)"
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: "진단 (Diagnostics)"
+      description: |
+        설정 > 진단 > "복사"를 누른 뒤 여기에 붙여넣어 주세요.
+        직접 만든 프리셋 이름이 들어갈 수 있습니다. 올리기 전에 확인해 주세요.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: "있었던 일, 재현 방법 (What happened, how to reproduce)"
+      description: "문제가 있었다면 무엇을 했을 때 어떻게 되었는지 적어 주세요."
