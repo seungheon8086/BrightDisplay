@@ -39,7 +39,7 @@ struct PresetSettingTests {
         #expect(try decode("{}").switchesPresetWhileBoosting)
         #expect(try decode(#"{"switchesPresetWhileBoosting":"yes","nativeMaxNits":620}"#).switchesPresetWhileBoosting)
         #expect(try decode(#"{"switchesPresetWhileBoosting":null}"#).switchesPresetWhileBoosting)
-        #expect(try decode(#"{"switchesPresetWhileBoosting":"yes","nativeMaxNits":620}"#).nativeMaxNits == 620)
+        #expect(try decode(#"{"switchesPresetWhileBoosting":"yes","nativeMaxNits":620}"#).nativeMaxNitsOverride == 620)
     }
 
     @Test("저장하고 읽으면 그대로다")

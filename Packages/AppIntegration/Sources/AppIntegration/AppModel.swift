@@ -46,6 +46,25 @@ public final class AppModel {
             unavailable = .noBuiltInDisplay
         }
 
+        // 프리셋 목록은 시작 때 한 번 읽어 N100 판정에 쓴다(PR 2). 주기 읽기는 없다(NFR-6). 진단 글을 만들 때만 같은 접근으로 다시 읽는다.
+        // 접근을 못 만들면(내장 디스플레이 없음, 프레임워크·심볼 없음) 이유 글을 남기고 N100은 기본값, 프리셋 줄은 "읽지 못함"이 된다.
+        let presetAccess: (any DisplayPresetAccess)?
+        let presetUnreadable: String
+        if let display = builtInDisplayID() {
+            do {
+                presetAccess = try CoreDisplayPresetAccess(display: display)
+                presetUnreadable = ""
+            } catch {
+                presetAccess = nil
+                presetUnreadable = String(describing: error)
+            }
+        } else {
+            presetAccess = nil
+            presetUnreadable = "내장 디스플레이 없음"
+        }
+        let presetReading: PresetReading = presetAccess.map { PresetReading.read(from: $0) } ?? .unreadable(presetUnreadable)
+        AppLog.controller.notice("프리셋 읽기: \(String(describing: presetReading), privacy: .public)")
+
         let scheduler = TimerScheduler()
         let sink = LogBlackBoxSink()
         let recorder = BlackBoxRecorder(
@@ -62,13 +81,8 @@ public final class AppModel {
         let controller = BrightnessController(
             slider: slider,
             sliderUnavailableReason: unavailable,
-            engineFactory: { settings in
-                DirectEngineDriver(configuration: DirectEngineConfiguration(
-                    nativeMaxNits: settings.nativeMaxNits,
-                    followsSystemAutoBrightness: settings.followsSystemAutoBrightness,
-                    switchesPresetWhileBoosting: settings.switchesPresetWhileBoosting,
-                    presetRestoreStore: presetRestoreStore
-                ))
+            engineFactory: { settings, n100 in
+                DirectEngineDriver(configuration: .forApp(settings: settings, n100: n100, presetRestoreStore: presetRestoreStore))
             },
             keyInput: BrightnessKeyTap(),
             statusReader: CoreBrightnessStatusReader(),
@@ -82,7 +96,8 @@ public final class AppModel {
             lastPosition: UserDefaultsLastPositionStore(),
             screenHeadroom: BuiltInScreenHeadroom(),
             presetRestoreStore: presetRestoreStore,
-            xdrChoice: xdrChoice
+            xdrChoice: xdrChoice,
+            presetBasis: N100PresetBasis(reading: presetReading)
         )
         self.controller = controller
 

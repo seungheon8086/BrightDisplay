@@ -282,7 +282,7 @@ struct HDRIndicatorTests {
         ] {
             let settings = try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8))
             #expect(settings.hdrIndicator == .whileBoosting, "\(json)")
-            #expect(settings.nativeMaxNits == 700, "\(json)")
+            #expect(settings.nativeMaxNitsOverride == 700, "\(json)")
             #expect(settings.startBrightness == .full, "\(json)")
         }
     }
@@ -293,7 +293,7 @@ struct HDRIndicatorTests {
             let json = #"{"nativeMaxNits": 650, "hdrIndicator": "\#(text)"}"#
             let settings = try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8))
             #expect(settings.hdrIndicator == expected)
-            #expect(settings.nativeMaxNits == 650)
+            #expect(settings.nativeMaxNitsOverride == 650)
         }
         let data = try JSONEncoder().encode(AppSettings(hdrIndicator: .always))
         let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])

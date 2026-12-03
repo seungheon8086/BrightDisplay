@@ -41,7 +41,8 @@ final class Harness {
         screenHeadroom: (any ScreenHeadroomReading)? = nil,
         presetRestoreStore: (any PresetRestoreStore)? = nil,
         xdrChoice: (any XDRChoiceStore)? = nil,
-        presetKind: DisplayPresetKind? = nil
+        presetKind: DisplayPresetKind? = nil,
+        presetBasis: N100PresetBasis = .notRead
     ) {
         let log = CallLog()
         self.log = log
@@ -63,7 +64,7 @@ final class Harness {
 
         controller = BrightnessController(
             slider: hasSlider ? slider : nil,
-            engineFactory: { _ in bin.make() },
+            engineFactory: { _, resolution in bin.make(resolution: resolution) },
             keyInput: keys,
             statusReader: status,
             scheduler: scheduler,
@@ -75,7 +76,8 @@ final class Harness {
             lastPosition: lastPosition,
             screenHeadroom: screenHeadroom,
             presetRestoreStore: presetRestoreStore,
-            xdrChoice: xdrChoice
+            xdrChoice: xdrChoice,
+            presetBasis: presetBasis
         )
     }
 

@@ -202,6 +202,22 @@ enum MenuTexts {
     static func diagnosticsSaveFailed(_ reason: String) -> String { "저장하지 못했습니다: \(reason)" }
     static let diagnosticsNote = "macOS를 업데이트한 뒤 이 탭에서 앱이 쓰는 비공개 기능이 남아 있는지 확인합니다. 화면 밝기는 바꾸지 않습니다."
 
+    // MARK: - 설정 창 N100 칸 (PR 2)
+
+    static let n100Caption = "macOS 최대 밝기에서의 SDR 흰색 밝기입니다. 비우면 디스플레이 프리셋 값을 씁니다."
+    static let n100NoBoostRange = "이 디스플레이는 macOS 최대 밝기가 이미 1000nit 이상이라 부스트하지 않습니다."
+
+    /// 덮어쓰기가 없을 때 칸에 흐리게 보이는 글. 지금 값과 출처다: `자동 (프리셋 500)` / `자동 (기본 500)`
+    static func n100Placeholder(_ n100: N100Resolution) -> String {
+        let nits = String(format: "%g", n100.nits)
+        switch n100.source {
+        case .override, .preset: return "자동 (프리셋 \(nits))"
+        case .defaultValue: return "자동 (기본 \(nits))"
+        // 값은 프리셋이 말한 값이다. 칸 아래 주황 글이 부스트하지 않는다고 알린다.
+        case .noBoostRange(let value): return "자동 (프리셋 \(String(format: "%g", value)))"
+        }
+    }
+
     static func nativeMaxNitsError(_ error: NativeMaxNitsError) -> String {
         switch error {
         case .notANumber: "숫자가 아닙니다"

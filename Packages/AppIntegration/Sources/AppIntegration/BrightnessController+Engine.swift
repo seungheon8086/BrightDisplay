@@ -63,19 +63,32 @@ extension BrightnessController {
         }
         probeTask = nil
         isCheckingEngine = false
-        let isAvailable = availability == .available
-        engineUnavailableReason = EventTranslation.unavailableReason(of: availability)
-        AppLog.prewarm.notice("probe(\(reason.rawValue, privacy: .public)) → \(String(describing: availability), privacy: .public)")
+        // 엔진이 쓸 수 있다고 해도, N100이 이미 1000nit 이상(덮어쓰기 없음)이면 넓힐 구간이 없어 상태 머신에는 사용 불가로 알린다 (PR 2, Q3-2).
+        // 엔진 자체가 쓸 수 없는 이유(기종, 심볼 등)가 있으면 그 이유가 먼저다.
+        let engineIsAvailable = availability == .available
+        let effective = effectiveAvailability(availability)
+        let isAvailable = effective == .available
+        engineUnavailableReason = EventTranslation.unavailableReason(of: effective)
+        AppLog.prewarm.notice("probe(\(reason.rawValue, privacy: .public)) → \(String(describing: effective), privacy: .public)")
         if machine.engineAvailable != isAvailable {
-            send(EventTranslation.event(for: availability))
+            send(EventTranslation.event(for: effective))
+        }
+        // 크래시 복구는 엔진 자체가 쓸 수 있으면 한다. 넓힐 구간이 없어 부스트를 막는 경우에도 지난번에 남은 밝기와 프리셋은 되돌려야 한다(P5).
+        if engineIsAvailable {
+            recoverFromCrashIfNeeded()
         }
         if isAvailable {
-            recoverFromCrashIfNeeded()
             applyStoredXDRChoiceOnce()
         }
         refreshXDRToggle()
         // 크래시 복구 다음. 복구가 먼저 밝기를 되돌리고, 그다음에 "직전 밝기로" 복원을 본다 (#84).
         startBrightnessProbeFinished(isAvailable: isAvailable)
+    }
+
+    /// 엔진의 probe 결과에 "넓힐 구간 없음"을 덧씌운다. 엔진이 사용 가능일 때만 바꾼다.
+    private func effectiveAvailability(_ availability: EngineAvailability) -> EngineAvailability {
+        guard availability == .available, let nits = n100.noBoostRangeNits else { return availability }
+        return .unavailable(.noBoostRange(nits))
     }
 
     /// 엔진 probe 결과에는 자동 밝기가 보이지 않는다. `CoreBrightnessStatusReader`로 따로 읽어 바뀌었으면 사건으로 넣는다. (질문지 0-9)

@@ -21,14 +21,14 @@ struct OSDSettingsFormatTests {
     func oldFileWithoutOSD() throws {
         let settings = try decode(#"{"nativeMaxNits": 450, "followsSystemAutoBrightness": true}"#)
         #expect(settings.osd == OSDAppearance())
-        #expect(settings.nativeMaxNits == 450)
+        #expect(settings.nativeMaxNitsOverride == 450)
         #expect(settings.followsSystemAutoBrightness)
         #expect(try decode("{}") == AppSettings())
     }
 
     @Test("osd 왕복")
     func roundTrip() throws {
-        let settings = AppSettings(nativeMaxNits: 600, followsSystemAutoBrightness: true, osd: custom)
+        let settings = AppSettings(nativeMaxNitsOverride: 600, followsSystemAutoBrightness: true, osd: custom)
         let data = try JSONEncoder().encode(settings)
         #expect(try JSONDecoder().decode(AppSettings.self, from: data) == settings)
     }
@@ -36,7 +36,7 @@ struct OSDSettingsFormatTests {
     @Test("osd 안의 키 하나만 틀리면 그 키만 기본값이다")
     func oneBadKeyInsideOSD() throws {
         let settings = try decode(#"{"nativeMaxNits": 450, "osd": {"glass": "mirror", "tint": 0.5, "rim": {"width": "wide", "angle": 90}}}"#)
-        #expect(settings.nativeMaxNits == 450)
+        #expect(settings.nativeMaxNitsOverride == 450)
         #expect(settings.osd.glass == .clear)  // 모르는 값
         #expect(settings.osd.tint == 0.5)
         #expect(settings.osd.rim.width == 0.5)  // 숫자가 아님
@@ -47,7 +47,7 @@ struct OSDSettingsFormatTests {
     func osdNotAnObject() throws {
         let settings = try decode(#"{"nativeMaxNits": 450, "osd": 7}"#)
         #expect(settings.osd == OSDAppearance())
-        #expect(settings.nativeMaxNits == 450)
+        #expect(settings.nativeMaxNitsOverride == 450)
     }
 }
 
@@ -202,7 +202,7 @@ struct SetOSDAppearanceTests {
         await h.start()
         h.controller.setOSDAppearance(changed)
         h.controller.setNativeMaxNits(700)
-        #expect(h.store.saved == [AppSettings(nativeMaxNits: 700, osd: changed)])
+        #expect(h.store.saved == [AppSettings(nativeMaxNitsOverride: 700, osd: changed)])
         h.advance(.seconds(1))
         #expect(h.store.saved.count == 1)
     }

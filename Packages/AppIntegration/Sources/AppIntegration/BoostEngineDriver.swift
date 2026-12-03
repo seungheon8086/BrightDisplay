@@ -123,3 +123,16 @@ private final class TrackedWork: ScheduledWork {
         onFinish(self)
     }
 }
+
+extension DirectEngineConfiguration {
+    /// 앱이 엔진에 넘기는 설정. N100은 설정 값이 아니라 실제로 쓰기로 정한 값(`N100Resolution.nits`: 덮어쓰기 → 프리셋 → 기본값)이다. (PR 2)
+    @MainActor
+    static func forApp(settings: AppSettings, n100: N100Resolution, presetRestoreStore: (any PresetRestoreStore)?) -> DirectEngineConfiguration {
+        DirectEngineConfiguration(
+            nativeMaxNits: n100.nits,
+            followsSystemAutoBrightness: settings.followsSystemAutoBrightness,
+            switchesPresetWhileBoosting: settings.switchesPresetWhileBoosting,
+            presetRestoreStore: presetRestoreStore
+        )
+    }
+}

@@ -106,7 +106,7 @@ struct EmergencyHotKeyTests {
         let json = #"{"nativeMaxNits": 600, "followsSystemAutoBrightness": true, "startBrightness": "full"}"#
         let settings = try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8))
         #expect(settings.emergencyHotKey == .emergencyDefault)
-        #expect(settings.nativeMaxNits == 600)
+        #expect(settings.nativeMaxNitsOverride == 600)
         #expect(settings.followsSystemAutoBrightness)
         #expect(settings.startBrightness == .full)
     }
@@ -123,7 +123,7 @@ struct EmergencyHotKeyTests {
         let json = "{\"nativeMaxNits\": 700, \"hdrIndicator\": \"always\", \(field)}"
         let settings = try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8))
         #expect(settings.emergencyHotKey == .emergencyDefault)
-        #expect(settings.nativeMaxNits == 700)
+        #expect(settings.nativeMaxNitsOverride == 700)
         #expect(settings.hdrIndicator == .always)
     }
 
@@ -143,13 +143,13 @@ struct EmergencyHotKeyTests {
 
     @Test("setEmergencyHotKey: 저장소에 그 조합이 들어가고, 같은 값이면 다시 저장하지 않는다")
     func controllerSavesOnlyChanges() async {
-        let h = Harness(stored: AppSettings(nativeMaxNits: 600))
+        let h = Harness(stored: AppSettings(nativeMaxNitsOverride: 600))
         await h.start()
         let before = h.store.saved.count
         h.controller.setEmergencyHotKey(controlCommandE)
         #expect(h.store.saved.count == before + 1)
         #expect(h.store.saved.last?.emergencyHotKey == controlCommandE)
-        #expect(h.store.saved.last?.nativeMaxNits == 600)
+        #expect(h.store.saved.last?.nativeMaxNitsOverride == 600)
         #expect(h.controller.settings.emergencyHotKey == controlCommandE)
 
         h.controller.setEmergencyHotKey(controlCommandE)

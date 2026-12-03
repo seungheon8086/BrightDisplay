@@ -71,6 +71,8 @@ public final class BrightnessController {
     public internal(set) var isOnUnsupportedPreset = false
     public internal(set) var keyStatus: BrightnessKeyTapStatus = .stopped
     public internal(set) var settings: AppSettings
+    /// 지금 쓰는 N100과 그 출처(덮어쓰기 / 프리셋 / 기본값 / 넓힐 구간 없음). 설정 창 N100 칸과 진단이 읽는다. (PR 2)
+    public internal(set) var n100: N100Resolution
     /// N100 칸 옆에 보일 이유. 마지막 입력이 받아들여지면 nil
     public internal(set) var nativeMaxNitsError: NativeMaxNitsError?
 
@@ -104,7 +106,10 @@ public final class BrightnessController {
     /// 부스트 밖 HDR 읽기(#84). nil이면(읽을 부품을 안 넘김) 읽지 않는다.
     let hdrWatcher: HDRWatcher?
     let isAccessibilityTrusted: @MainActor () -> Bool
-    let engineFactory: @MainActor (AppSettings) -> any BoostEngineDriver
+    /// 엔진을 만든다. 둘째 값은 실제로 쓰는 N100(`N100Resolution.nits`)이다. 엔진 설정 `nativeMaxNits`에 그대로 넘긴다.
+    let engineFactory: @MainActor (AppSettings, N100Resolution) -> any BoostEngineDriver
+    /// 시작 때 한 번 읽은 프리셋의 N100 판정. 다시 읽지 않는다(NFR-6). 설정을 바꿔 엔진을 새로 만들 때도 이 값을 다시 쓴다. (PR 2)
+    let presetBasis: N100PresetBasis
     /// 엔진이 원래 프리셋 ID를 적어 두는 곳(#104). 엔진 설정(`engineFactory`)과 같은 것이다. 시작 때 남은 ID가 있으면 되돌린다(F2).
     /// nil이면 이 기능을 쓰지 않는다(테스트).
     let presetRestoreStore: (any PresetRestoreStore)?
@@ -193,6 +198,16 @@ public final class BrightnessController {
         }
     }()
 
+    /// 프리셋 판정과 덮어쓰기로 N100을 정하고, 상태 머신이 받는 형(`NativeMaxNits`)으로도 돌려준다.
+    /// 정한 값이 `NativeMaxNits`가 받지 않는 범위면(프리셋 판정이 1000 이상인 값을 `.preset`으로 넘긴 경우 등, 정상 경로에서는 없다)
+    /// 기본값으로 물러난다. 이때도 값과 출처가 서로 맞게 `.fallback(.keyMissing)`으로 바꿔 돌려준다.
+    static func resolveN100(basis: N100PresetBasis, overrideNits: Double?) -> (resolution: N100Resolution, nits: NativeMaxNits) {
+        let resolution = N100Resolution(basis: basis, overrideNits: overrideNits)
+        if let nits = try? NativeMaxNits(resolution.nits) { return (resolution, nits) }
+        AppLog.settings.error("N100 \(resolution.nits, privacy: .public)이 범위 밖이라 기본값을 씀")
+        return (N100Resolution(basis: .fallback(.keyMissing), overrideNits: nil), defaultN100)
+    }
+
     // MARK: - 만들기
 
     /// 시작 순서의 앞부분(지시 10번): 슬라이더 동기 읽기 → 설정 읽기 → 상태 머신 생성(엔진 사용 가능 false).
@@ -208,10 +223,11 @@ public final class BrightnessController {
     ///   - presetRestoreStore: 엔진이 원래 프리셋 ID를 적어 두는 저장소(#104). `engineFactory`가 엔진에 넘기는 것과 같은 것을 준다.
     ///     시작 때 ID가 남아 있으면 되돌린다(F2). nil이면 쓰지 않는다.
     ///   - xdrChoice: 메뉴 XDR 선택 저장소(#104 F1). nil이면 저장하지도 읽지도 않는다.
+    ///   - presetBasis: 시작 때 한 번 읽은 프리셋의 N100 판정(PR 2). 설정의 덮어쓰기가 없으면 이 값으로 N100을 정한다. 기본은 "읽지 않음"(기본값 500).
     public init(
         slider: (any SliderAccess)?,
         sliderUnavailableReason: UnavailableReason? = nil,
-        engineFactory: @escaping @MainActor (AppSettings) -> any BoostEngineDriver,
+        engineFactory: @escaping @MainActor (AppSettings, N100Resolution) -> any BoostEngineDriver,
         keyInput: any KeyInputSource,
         statusReader: any CoreBrightnessStatusReading,
         scheduler: any AppScheduler,
@@ -223,7 +239,8 @@ public final class BrightnessController {
         lastPosition: (any LastPositionStore)? = nil,
         screenHeadroom: (any ScreenHeadroomReading)? = nil,
         presetRestoreStore: (any PresetRestoreStore)? = nil,
-        xdrChoice: (any XDRChoiceStore)? = nil
+        xdrChoice: (any XDRChoiceStore)? = nil,
+        presetBasis: N100PresetBasis = .notRead
     ) {
         // 1. 슬라이더
         var startPosition = 1.0
@@ -248,13 +265,13 @@ public final class BrightnessController {
         } catch {
             AppLog.settings.error("설정을 읽지 못해 기본값을 씀: \(String(describing: error), privacy: .public)")
         }
-        var n100 = Self.defaultN100
-        do {
-            n100 = try NativeMaxNits(loaded.nativeMaxNits)
-        } catch {
-            AppLog.settings.error("설정의 N100이 범위 밖이라 기본값을 씀: \(loaded.nativeMaxNits, privacy: .public)")
-            loaded.nativeMaxNits = n100.value
+        // 덮어쓰기는 파일에서 읽을 때(`AppSettings`) 범위를 이미 검사했다. 다른 저장소가 범위 밖 값을 주면 여기서 지운다(자동으로 둠).
+        // 프리셋 판정(`presetBasis`)은 시작 때 한 번만 읽은 값이다.
+        if let value = loaded.nativeMaxNitsOverride, (try? NativeMaxNits(value)) == nil {
+            AppLog.settings.error("설정의 N100 덮어쓰기가 범위 밖이라 자동으로 둠: \(value, privacy: .public)")
+            loaded.nativeMaxNitsOverride = nil
         }
+        let (resolution, n100) = Self.resolveN100(basis: presetBasis, overrideNits: loaded.nativeMaxNitsOverride)
 
         // 3. 상태 머신 (엔진 사용 가능 false)
         let machine = BrightnessStateMachine(
@@ -267,6 +284,8 @@ public final class BrightnessController {
         self.machine = machine
         state = machine.state
         settings = loaded
+        self.presetBasis = presetBasis
+        self.n100 = resolution
         sliderIsUsable = usableSlider != nil
         if usableSlider == nil {
             isCheckingEngine = false
@@ -274,7 +293,7 @@ public final class BrightnessController {
         }
         self.engineFactory = engineFactory
         self.blackBox = blackBox
-        engine = engineFactory(loaded)
+        engine = engineFactory(loaded, resolution)
         self.keyInput = keyInput
         self.statusReader = statusReader
         self.scheduler = scheduler
@@ -293,7 +312,7 @@ public final class BrightnessController {
 
         runner = makeRunner(slider: usableSlider)
         attach(engine)
-        AppLog.controller.notice("시작 위치 \(startPosition, privacy: .public), N100 \(n100.value, privacy: .public), 따름 \(loaded.followsSystemAutoBrightness, privacy: .public), 슬라이더 \(self.sliderIsUsable, privacy: .public), 크래시 복구 대기 \(self.crashRecoveryPending, privacy: .public)(표식 \(self.launchCrashMarkerWasSet, privacy: .public))")
+        AppLog.controller.notice("시작 위치 \(startPosition, privacy: .public), N100 \(resolution.reportText, privacy: .public), 따름 \(loaded.followsSystemAutoBrightness, privacy: .public), 슬라이더 \(self.sliderIsUsable, privacy: .public), 크래시 복구 대기 \(self.crashRecoveryPending, privacy: .public)(표식 \(self.launchCrashMarkerWasSet, privacy: .public))")
     }
 
     private func makeRunner(slider: (any SliderAccess)?) -> BrightnessActionRunner {

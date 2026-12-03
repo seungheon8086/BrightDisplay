@@ -160,13 +160,16 @@ final class EngineBin {
     var availability: EngineAvailability = .available
     /// 새로 만드는 엔진의 `presetKind()` 값(#104)
     var presetKind: DisplayPresetKind?
+    /// 엔진을 만들 때 공장이 받은 N100(`N100Resolution`)을 차례로(PR 2). 엔진 설정 `nativeMaxNits`가 이 값에서 나온다.
+    private(set) var factoryResolutions: [N100Resolution] = []
     let log: CallLog
 
     init(log: CallLog) {
         self.log = log
     }
 
-    func make() -> FakeEngine {
+    func make(resolution: N100Resolution? = nil) -> FakeEngine {
+        if let resolution { factoryResolutions.append(resolution) }
         let engine = FakeEngine(log: log)
         engine.availability = availability
         engine.presetKindValue = presetKind

@@ -1,7 +1,7 @@
 import AppIntegration
 import SwiftUI
 
-/// 설정 창 "일반" 탭: N100, "macOS 자동 밝기를 따름", "부스트할 때 XDR 끄기"(#104). 메뉴의 "설정" 접힘에 있던 것을 옮겼다. (#63 C2)
+/// 설정 창 "일반" 탭: N100(덮어쓰기 칸, 비우면 프리셋 값), "macOS 자동 밝기를 따름", "부스트할 때 XDR 끄기"(#104). 메뉴의 "설정" 접힘에 있던 것을 옮겼다. (#63 C2)
 /// 컨트롤러의 `setNativeMaxNits`, `setFollowsSystemAutoBrightness`를 그대로 쓴다. 입력 검사와 오류 문구도 같다.
 /// 아래의 "시작" 상자에는 시작할 때 밝기와 로그인 시 자동 실행이 있다(#84). 시작할 때 밝기는 컨트롤러의 `setStartBrightness`가 저장한다.
 /// 그 아래 "HDR" 상자에는 HDR 표시 범위가 있다(#84). `setHDRIndicator`가 저장하고 바로 적용한다.
@@ -20,18 +20,16 @@ struct GeneralSettingsView: View {
         self.controller = controller
         self.loginItem = loginItem
         self.emergencyHotKey = emergencyHotKey
-        _nitsText = State(initialValue: Self.format(controller.settings.nativeMaxNits))
+        _nitsText = State(initialValue: Self.format(controller.settings.nativeMaxNitsOverride))
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             SettingsSectionTitle(title: "밝기")
             SettingsBox(spacing: 0, padding: 0) {
-                SettingsRow(
-                    title: "N100 (nit)",
-                    caption: "macOS 최대 밝기에서의 SDR 흰색 밝기입니다. 측정값이 아니라 예상값입니다."
-                ) {
-                    TextField("500", text: $nitsText)
+                SettingsRow(title: "N100 (nit)", caption: MenuTexts.n100Caption) {
+                    // 비어 있으면 자동이다. 흐린 글이 지금 쓰는 값과 출처를 보인다(PR 2).
+                    TextField(MenuTexts.n100Placeholder(controller.n100), text: $nitsText)
                         .multilineTextAlignment(.trailing)
                         .frame(width: 80)
                         .focused($nitsIsFocused)
@@ -41,6 +39,9 @@ struct GeneralSettingsView: View {
                     errorText("숫자를 입력해 주세요")
                 } else if let error = controller.nativeMaxNitsError {
                     errorText(MenuTexts.nativeMaxNitsError(error))
+                } else if controller.n100.noBoostRangeNits != nil {
+                    // 덮어쓰기가 없고 프리셋 값이 1000nit 이상이다. 주황 글로만 알린다.
+                    warningText(MenuTexts.n100NoBoostRange)
                 }
                 Divider()
                 SettingsRow(title: "macOS 자동 밝기를 따름") {
@@ -165,13 +166,30 @@ struct GeneralSettingsView: View {
             .padding(.bottom, 6)
     }
 
+    private func warningText(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 11))
+            .foregroundStyle(.orange)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 12)
+            .padding(.bottom, 6)
+    }
+
     private func refreshNitsText() {
-        nitsText = Self.format(controller.settings.nativeMaxNits)
+        nitsText = Self.format(controller.settings.nativeMaxNitsOverride)
         nitsIsNotANumber = false
     }
 
+    /// 칸을 비우고 Enter(또는 칸을 벗어남)하면 덮어쓰기를 지워 자동으로 돌아간다. 숫자면 덮어쓴다.
     private func commitNits() {
-        guard let value = Double(nitsText.trimmingCharacters(in: .whitespaces)) else {
+        let trimmed = nitsText.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else {
+            nitsIsNotANumber = false
+            controller.setNativeMaxNits(nil)
+            nitsText = ""
+            return
+        }
+        guard let value = Double(trimmed) else {
             nitsIsNotANumber = true
             return
         }
@@ -181,7 +199,8 @@ struct GeneralSettingsView: View {
         }
     }
 
-    private static func format(_ value: Double) -> String {
-        String(format: "%g", value)
+    /// 덮어쓰기 값을 칸에 넣을 글로. 없으면(자동) 빈 칸이다.
+    private static func format(_ value: Double?) -> String {
+        value.map { String(format: "%g", $0) } ?? ""
     }
 }

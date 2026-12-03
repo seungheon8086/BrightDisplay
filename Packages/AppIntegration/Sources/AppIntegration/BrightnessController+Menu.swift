@@ -39,25 +39,29 @@ extension BrightnessController {
 
     // MARK: - 설정 (Q14)
 
-    /// N100을 바꾼다. `NativeMaxNits`가 받는 값(0 초과 1000 미만, NaN 거부)만 저장한다.
-    /// 밖이면 저장하지 않고 `nativeMaxNitsError`에 이유를 둔다.
-    /// 바뀌었으면 부스트를 끄고 상태 머신·엔진을 새로 만든다.
+    /// N100 덮어쓰기를 바꾼다. (PR 2, Q3-1)
+    /// - 숫자: `NativeMaxNits`가 받는 값(0 초과 1000 미만, NaN 거부)만 저장한다. 밖이면 저장하지 않고 `nativeMaxNitsError`에 이유를 둔다.
+    /// - nil: 덮어쓰기를 지우고 자동(프리셋 값, 못 읽으면 기본값)으로 돌아간다.
+    ///
+    /// 덮어쓰기 값은 늘 저장한다. 그 결과 실제로 쓰는 N100이나 부스트 막힘이 바뀌면 부스트를 끄고 상태 머신·엔진을 새로 만든다.
+    /// 실제 값이 그대로면(자동 500에서 500을 넣는 경우 등) 새로 만들지 않는다.
     /// - Returns: 받아들였으면 true
     @discardableResult
-    public func setNativeMaxNits(_ value: Double) -> Bool {
-        let n100: NativeMaxNits
-        do {
-            n100 = try NativeMaxNits(value)
-        } catch {
-            nativeMaxNitsError = error
-            AppLog.settings.error("N100 \(value, privacy: .public)을 받지 않음: \(String(describing: error), privacy: .public)")
-            return false
+    public func setNativeMaxNits(_ value: Double?) -> Bool {
+        if let value {
+            do {
+                _ = try NativeMaxNits(value)
+            } catch {
+                nativeMaxNitsError = error
+                AppLog.settings.error("N100 \(value, privacy: .public)을 받지 않음: \(String(describing: error), privacy: .public)")
+                return false
+            }
         }
         nativeMaxNitsError = nil
-        guard value != settings.nativeMaxNits else { return true }
+        guard value != settings.nativeMaxNitsOverride else { return true }
         var updated = settings
-        updated.nativeMaxNits = value
-        applySettings(updated, n100: n100)
+        updated.nativeMaxNitsOverride = value
+        applySettings(updated)
         return true
     }
 
@@ -66,7 +70,7 @@ extension BrightnessController {
         guard follows != settings.followsSystemAutoBrightness else { return }
         var updated = settings
         updated.followsSystemAutoBrightness = follows
-        applySettings(updated, n100: machine.n100)
+        applySettings(updated)
     }
 
     /// "부스트할 때 XDR 끄기"를 바꾼다(#104 B). 바뀌었으면 부스트를 끄고 엔진을 새로 만든다(E3).
@@ -74,7 +78,7 @@ extension BrightnessController {
         guard switches != settings.switchesPresetWhileBoosting else { return }
         var updated = settings
         updated.switchesPresetWhileBoosting = switches
-        applySettings(updated, n100: machine.n100)
+        applySettings(updated)
     }
 
     /// "시작할 때 밝기"를 바꾼다. 같은 값이면 아무것도 하지 않는다. 종료 중이면 무시한다.
@@ -98,16 +102,26 @@ extension BrightnessController {
         updateHDRWatch()
     }
 
-    /// 설정을 저장하고, 부스트를 끄고(reset), 상태 머신·엔진을 새로 만든다(위치 = 지금 슬라이더 값). 그다음 probe.
+    /// 설정을 저장하고, 실제로 쓰는 N100이나 부스트 막힘이 바뀌었거나 다른 엔진 설정이 바뀌었으면 부스트를 끄고(reset)
+    /// 상태 머신·엔진을 새로 만든다(위치 = 지금 슬라이더 값). 그다음 probe.
     /// 상태 머신과 엔진 설정은 만든 뒤 바꿀 수 없다(`let`).
-    private func applySettings(_ updated: AppSettings, n100: NativeMaxNits) {
+    ///
+    /// N100만 바뀌는 호출에서 덮어쓰기는 바뀌었어도 실제 값과 막힘이 같으면(`differsInEffect`) 저장만 하고 새로 만들지 않는다.
+    /// 프리셋 판정(`presetBasis`)은 시작 때 읽은 값을 다시 쓴다. 다시 읽지 않는다(NFR-6).
+    private func applySettings(_ updated: AppSettings) {
         guard !isShuttingDown else { return }
+        let (resolution, n100) = Self.resolveN100(basis: presetBasis, overrideNits: updated.nativeMaxNitsOverride)
+        let engineSettingsChanged = updated.followsSystemAutoBrightness != settings.followsSystemAutoBrightness
+            || updated.switchesPresetWhileBoosting != settings.switchesPresetWhileBoosting
+        let rebuild = engineSettingsChanged || resolution.differsInEffect(from: self.n100)
         settings = updated
+        self.n100 = resolution
         // 미뤄 둔 OSD 설정 저장이 있어도 `updated`에 이미 들어 있어 함께 저장된다.
         osdSaveWork?.cancel()
         osdSaveWork = nil
         persistSettings()
-        AppLog.settings.notice("설정을 바꿈: N100 \(updated.nativeMaxNits, privacy: .public), 따름 \(updated.followsSystemAutoBrightness, privacy: .public), XDR 끄기 \(updated.switchesPresetWhileBoosting, privacy: .public)")
+        AppLog.settings.notice("설정을 바꿈: N100 \(resolution.reportText, privacy: .public), 따름 \(updated.followsSystemAutoBrightness, privacy: .public), XDR 끄기 \(updated.switchesPresetWhileBoosting, privacy: .public), 엔진 새로 만듦 \(rebuild, privacy: .public)")
+        guard rebuild else { return }
 
         // 1. 부스트를 끈다. 옛 엔진은 되돌리기(프리셋, 흔들기)가 끝날 때까지 붙잡아 둔다.
         cancelRetiredWait()
@@ -134,7 +148,7 @@ extension BrightnessController {
             autoBrightnessOn: machine.autoBrightnessOn,
             engineAvailable: false
         )
-        engine = engineFactory(updated)
+        engine = engineFactory(updated, resolution)
         runner.engine = engine
         attach(engine)
         isCheckingEngine = true

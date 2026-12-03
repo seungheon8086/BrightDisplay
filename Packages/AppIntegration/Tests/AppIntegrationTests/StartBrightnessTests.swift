@@ -160,7 +160,7 @@ struct StartBrightnessTests {
         let reader = DelayedStatusReader()
         let controller = BrightnessController(
             slider: slider,
-            engineFactory: { _ in bin.make() },
+            engineFactory: { _, _ in bin.make() },
             keyInput: FakeKeyInput(),
             statusReader: reader,
             scheduler: scheduler,
@@ -437,7 +437,7 @@ struct StartBrightnessTests {
         ] {
             let settings = try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8))
             #expect(settings.startBrightness == .current, "\(json)")
-            #expect(settings.nativeMaxNits == 700, "\(json)")
+            #expect(settings.nativeMaxNitsOverride == 700, "\(json)")
         }
     }
 
@@ -447,7 +447,7 @@ struct StartBrightnessTests {
             let json = #"{"nativeMaxNits": 650, "followsSystemAutoBrightness": true, "startBrightness": "\#(text)"}"#
             let settings = try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8))
             #expect(settings.startBrightness == expected)
-            #expect(settings.nativeMaxNits == 650)
+            #expect(settings.nativeMaxNitsOverride == 650)
             #expect(settings.followsSystemAutoBrightness)
         }
     }

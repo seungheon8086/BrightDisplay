@@ -21,7 +21,8 @@ struct SettingsTests {
         #expect(h.controller.nativeMaxNitsError == error)
         #expect(h.store.saved.isEmpty)
         #expect(h.bin.engines.count == 1)
-        #expect(h.controller.settings.nativeMaxNits == 500)
+        #expect(h.controller.settings.nativeMaxNitsOverride == nil)
+        #expect(h.controller.n100.nits == 500)
         #expect(h.engine.count(.reset) == 0)
     }
 
@@ -51,7 +52,7 @@ struct SettingsTests {
         let old = h.engine
 
         #expect(h.controller.setNativeMaxNits(700))
-        #expect(h.store.saved == [AppSettings(nativeMaxNits: 700)])
+        #expect(h.store.saved == [AppSettings(nativeMaxNitsOverride: 700)])
         #expect(old.count(.reset) == 1)
         #expect(h.bin.engines.count == 2)
         #expect(h.controller.machine.n100.value == 700)
@@ -100,15 +101,18 @@ struct SettingsTests {
         #expect(h.engine.applied.isEmpty)
     }
 
-    @Test("같은 값이면 다시 만들지 않는다")
+    @Test("같은 덮어쓰기 값을 또 넣으면 아무것도 하지 않는다. 설정이 그대로면 다시 만들지도 않는다")
     func sameValueDoesNothing() async {
         let h = Harness()
         await h.start()
-        #expect(h.controller.setNativeMaxNits(500))
-        #expect(h.bin.engines.count == 1)
-        #expect(h.store.saved.isEmpty)
+        #expect(h.controller.setNativeMaxNits(600))
+        let saves = h.store.saved.count
+        let engines = h.bin.engines.count
+        #expect(h.controller.setNativeMaxNits(600))
+        #expect(h.bin.engines.count == engines)
+        #expect(h.store.saved.count == saves)
         h.controller.setFollowsSystemAutoBrightness(false)
-        #expect(h.bin.engines.count == 1)
+        #expect(h.bin.engines.count == engines)
     }
 
     @Test("자동 밝기 따름을 바꿔도 다시 만든다. 자동 밝기 값은 이어 간다")
@@ -181,11 +185,12 @@ struct SettingsTests {
         let url = temporaryURL()
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent().deletingLastPathComponent()) }
         let store = FileSettingsStore(url: url)
-        let settings = AppSettings(nativeMaxNits: 640, followsSystemAutoBrightness: true)
+        let settings = AppSettings(nativeMaxNitsOverride: 640, followsSystemAutoBrightness: true)
         try store.save(settings)
         #expect(try store.load() == settings)
         let text = try String(contentsOf: url, encoding: .utf8)
-        #expect(text.contains("nativeMaxNits"))
+        #expect(text.contains("nativeMaxNitsOverride"))
+        #expect(!text.contains("\"nativeMaxNits\""))  // 옛 키는 다시 쓰지 않는다
         #expect(text.contains("followsSystemAutoBrightness"))
     }
 
@@ -195,7 +200,7 @@ struct SettingsTests {
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent().deletingLastPathComponent()) }
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data(#"{"nativeMaxNits": 450}"#.utf8).write(to: url)
-        #expect(try FileSettingsStore(url: url).load() == AppSettings(nativeMaxNits: 450, followsSystemAutoBrightness: false))
+        #expect(try FileSettingsStore(url: url).load() == AppSettings(nativeMaxNitsOverride: 450, followsSystemAutoBrightness: false))
         try Data("{}".utf8).write(to: url)
         #expect(try FileSettingsStore(url: url).load() == AppSettings())
     }
@@ -211,7 +216,7 @@ struct SettingsTests {
 
         let bin = EngineBin(log: CallLog())
         let controller = BrightnessController(
-            slider: FakeSlider(0.5), engineFactory: { _ in bin.make() }, keyInput: FakeKeyInput(),
+            slider: FakeSlider(0.5), engineFactory: { _, _ in bin.make() }, keyInput: FakeKeyInput(),
             statusReader: FakeStatusReader(), scheduler: FakeScheduler(), settingsStore: store,
             crashMarker: FakeCrashMarker(), osd: FakeOSD(), isAccessibilityTrusted: { true }
         )

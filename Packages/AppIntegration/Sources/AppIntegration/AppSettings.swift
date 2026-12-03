@@ -1,3 +1,4 @@
+import BrightnessCore
 import Foundation
 import SystemBridge
 
@@ -27,8 +28,10 @@ public enum HDRIndicatorScope: String, Codable, Sendable, CaseIterable {
 ///
 /// 파일에 없는 키는 기본값을 쓴다. 나중에 키가 늘어도 옛 파일을 읽을 수 있다.
 public struct AppSettings: Codable, Equatable, Sendable {
-    /// N100(macOS 최대 밝기에서의 SDR 흰색, nit). 기본 500은 R5 화면 확인에서 레벨 600 ÷ headroom 1.2로 얻은 값이고 측정값이 아니다.
-    public var nativeMaxNits: Double
+    /// N100 덮어쓰기(nit). nil이면 자동이다: 디스플레이 프리셋 값을 쓰고, 읽지 못하면 기본값 500(`defaultNativeMaxNits`)을 쓴다. (PR 2, Q3-1)
+    /// 값이 있으면 그 값이 프리셋보다 이긴다. 0 초과 1000 미만이어야 하고, 파일에서 범위 밖이면 nil로 읽는다.
+    /// 옛 파일의 `nativeMaxNits` 키는 읽기만 한다(아래 `init(from:)`). 다시 쓰지 않는다.
+    public var nativeMaxNitsOverride: Double?
     /// "macOS 자동 밝기를 따름" (FR-7). false면 자동 밝기가 켜진 동안 부스트하지 않는다.
     public var followsSystemAutoBrightness: Bool
     /// OSD 재질·색·접근성·표시 위치 (#63 C2). 설정 창의 "OSD 모양"·"OSD 표시" 탭이 바꾼다.
@@ -43,10 +46,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// 키가 없거나 형식이 틀리면 true다. 바꾸면 엔진을 새로 만든다(E3).
     public var switchesPresetWhileBoosting: Bool
 
+    /// 프리셋을 읽지 못하는 등 N100을 알 길이 없을 때 쓰는 값. 기본 500은 R5 화면 확인에서 레벨 600 ÷ headroom 1.2로 얻은 값이고 측정값이 아니다.
     public static let defaultNativeMaxNits: Double = 500
 
     public init(
-        nativeMaxNits: Double = AppSettings.defaultNativeMaxNits,
+        nativeMaxNitsOverride: Double? = nil,
         followsSystemAutoBrightness: Bool = false,
         osd: OSDAppearance = OSDAppearance(),
         startBrightness: StartBrightness = .current,
@@ -54,7 +58,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         emergencyHotKey: HotKeyCombo = .emergencyDefault,
         switchesPresetWhileBoosting: Bool = true
     ) {
-        self.nativeMaxNits = nativeMaxNits
+        self.nativeMaxNitsOverride = nativeMaxNitsOverride
         self.followsSystemAutoBrightness = followsSystemAutoBrightness
         self.osd = osd
         self.startBrightness = startBrightness
@@ -64,7 +68,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case nativeMaxNits
+        case nativeMaxNitsOverride
         case followsSystemAutoBrightness
         case osd
         case startBrightness
@@ -73,9 +77,14 @@ public struct AppSettings: Codable, Equatable, Sendable {
         case switchesPresetWhileBoosting
     }
 
+    /// 옛 파일의 키. 읽기만 한다. 이 키 때문에 `CodingKeys`에 케이스를 더하면 저장(encode)에도 들어가므로 따로 둔다.
+    private enum LegacyCodingKeys: String, CodingKey {
+        case nativeMaxNits
+    }
+
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        nativeMaxNits = try container.decodeIfPresent(Double.self, forKey: .nativeMaxNits) ?? Self.defaultNativeMaxNits
+        nativeMaxNitsOverride = Self.decodeOverride(from: container, decoder: decoder)
         followsSystemAutoBrightness = try container.decodeIfPresent(Bool.self, forKey: .followsSystemAutoBrightness) ?? false
         // `osd`가 없거나 객체가 아니면 기본값. 안의 키 하나가 틀린 경우는 `OSDAppearance`가 그 키만 기본값으로 읽는다.
         osd = (try? container.decodeIfPresent(OSDAppearance.self, forKey: .osd)) ?? OSDAppearance()
@@ -93,6 +102,32 @@ public struct AppSettings: Codable, Equatable, Sendable {
         }
         // 키가 없거나 Bool이 아니면 이 키만 기본값(true). 다른 키는 그대로 읽힌다.
         switchesPresetWhileBoosting = (try? container.decodeIfPresent(Bool.self, forKey: .switchesPresetWhileBoosting)) ?? true
+    }
+
+    /// 덮어쓰기 값을 읽는다.
+    /// - 새 키(`nativeMaxNitsOverride`)가 있으면 그것만 본다. null이거나 범위 밖이거나 숫자가 아니면 자동(nil)이다. 옛 키는 보지 않는다.
+    /// - 새 키가 없으면 옛 키(`nativeMaxNits`)를 본다. 옛 앱은 바꾸지 않아도 늘 500을 저장했으므로, **500이면 자동**으로 둔다.
+    ///   500이 아닌 값만 사용자가 정한 것으로 보고 덮어쓰기로 옮긴다. 없거나 숫자가 아니거나 범위 밖이면 자동이다.
+    private static func decodeOverride(from container: KeyedDecodingContainer<CodingKeys>, decoder: any Decoder) -> Double? {
+        if container.contains(.nativeMaxNitsOverride) {
+            guard let value = try? container.decodeIfPresent(Double.self, forKey: .nativeMaxNitsOverride) else { return nil }
+            return validOverride(value, key: "nativeMaxNitsOverride")
+        }
+        guard let legacy = try? decoder.container(keyedBy: LegacyCodingKeys.self),
+              let value = try? legacy.decodeIfPresent(Double.self, forKey: .nativeMaxNits),
+              value != defaultNativeMaxNits
+        else { return nil }
+        return validOverride(value, key: "nativeMaxNits(옛 키)")
+    }
+
+    /// 범위 안(0 초과 1000 미만, NaN 아님)이면 그 값, 아니면 nil이고 로그를 남긴다.
+    private static func validOverride(_ value: Double, key: String) -> Double? {
+        do {
+            return try NativeMaxNits(value).value
+        } catch {
+            AppLog.settings.error("설정 \(key, privacy: .public)의 값 \(value, privacy: .public)이 범위 밖이라 자동으로 둠")
+            return nil
+        }
     }
 }
 

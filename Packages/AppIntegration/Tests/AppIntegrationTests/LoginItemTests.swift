@@ -194,7 +194,7 @@ struct LoginItemTests {
     func oldSettingsStillDecode() throws {
         let json = #"{"nativeMaxNits":600,"followsSystemAutoBrightness":true}"#
         let settings = try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8))
-        #expect(settings.nativeMaxNits == 600)
+        #expect(settings.nativeMaxNitsOverride == 600)
         #expect(settings.followsSystemAutoBrightness == true)
     }
 }

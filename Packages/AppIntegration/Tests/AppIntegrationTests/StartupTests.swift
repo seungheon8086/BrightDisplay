@@ -89,18 +89,19 @@ struct StartupTests {
 
     @Test("저장된 설정으로 상태 머신과 엔진을 만든다")
     func usesStoredSettings() {
-        let stored = AppSettings(nativeMaxNits: 700, followsSystemAutoBrightness: true)
+        let stored = AppSettings(nativeMaxNitsOverride: 700, followsSystemAutoBrightness: true)
         let h = Harness(stored: stored)
         #expect(h.controller.settings == stored)
         #expect(h.controller.machine.n100.value == 700)
         #expect(h.controller.machine.followsSystemAutoBrightness)
     }
 
-    @Test("저장된 N100이 범위 밖이면 기본값을 쓴다")
+    @Test("저장된 N100 덮어쓰기가 범위 밖이면 자동(기본값)으로 둔다")
     func invalidStoredN100() {
-        let h = Harness(stored: AppSettings(nativeMaxNits: 2000))
-        #expect(h.controller.settings.nativeMaxNits == 500)
+        let h = Harness(stored: AppSettings(nativeMaxNitsOverride: 2000))
+        #expect(h.controller.settings.nativeMaxNitsOverride == nil)  // 범위 밖 덮어쓰기는 지우고 자동으로 둔다
         #expect(h.controller.machine.n100.value == 500)
+        #expect(h.controller.n100.source == .defaultValue(.unreadable("읽지 않음")))
     }
 
     @Test("설정 파일을 읽지 못하면 기본값을 쓴다")
@@ -112,7 +113,7 @@ struct StartupTests {
         let bin = EngineBin(log: log)
         let controller = BrightnessController(
             slider: FakeSlider(0.5),
-            engineFactory: { _ in bin.make() },
+            engineFactory: { _, _ in bin.make() },
             keyInput: FakeKeyInput(),
             statusReader: FakeStatusReader(),
             scheduler: FakeScheduler(),
