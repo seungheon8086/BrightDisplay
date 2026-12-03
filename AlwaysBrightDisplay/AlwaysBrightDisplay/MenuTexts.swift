@@ -26,7 +26,6 @@ enum MenuTexts {
         case .autoBrightnessOn: "macOS 자동 밝기가 켜져 있음"
         case .sliderNotAtTop: "macOS 밝기가 최대가 아님"
         case .unsupportedPreset: "지금 프리셋에서는 부스트하지 않음"
-        case .noBoostRange: "이 디스플레이는 macOS 최대 밝기가 이미 1000nit 이상입니다"
         }
     }
 

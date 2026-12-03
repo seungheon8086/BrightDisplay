@@ -140,11 +140,6 @@ macOS의 "프리셋"(레퍼런스 모드)을 코드로 읽고 바꾸는 함수�
 
 - 추정 선언: `CFDictionaryRef CoreDisplay_Display_CopyPreset(CGDirectDisplayID display, uint32_t index)`. Copy이므로 돌려받은 사전은 우리가 놓는다(+1).
 - 호출 확인: 51칸 모두 사전을 받았다. **`PresetUniqueID`는 문자열이 아니라 16바이트 `CFData`다**(설계 문서의 "문자열" 가정과 다름). probe는 이것을 소문자 16진수 32글자로 바꿔 ID로 쓴다. 이름(`PresetName`)은 문자열, `PresetValid`는 `CFBoolean`이다. 키 전체(밝기 상한 `PresetMaxSDRLuminance`·`PresetMaxHDRLuminance`, `PresetHostMaxSliderBrightness`, `PresetHostMaxPotentialEDRHeadroom` 등)는 `probe preset list --keys`로 본다.
-- 앱이 사전에서 읽는 키(2026-12-03 MacBookPro18,1, macOS 27.2.1 (26B131)에서 `probe preset list --keys`로 이름과 형을 확인, 유효 프리셋 11개 모두 해당. 다른 기종은 확인하지 않았다):
-  - 칸을 정하는 키(없거나 형이 다르면 그 칸을 읽지 못한 것으로 센다): `PresetValid`, `PresetName`, `PresetUniqueID`
-  - 밝기 키(모두 `CFNumber`, 없거나 형이 다르면 값만 nil): `PresetMaxSDRLuminance`, `PresetMaxHDRLuminance`. XDR·P3-500 짝을 찾는 데와 N100(XDR 프리셋의 `PresetMaxSDRLuminance`)에 쓴다
-  - 색 키(모두 `CFNumber`): `PresetWhitePoint`, `PresetCustomWhitePointX`, `PresetCustomWhitePointY`, `PresetGammaAd`, `PresetColorSpace`, `PresetCalibrationSpace`, `PresetMaxSDRLuminance`, `PresetHostMaxSliderBrightness`가 **필수**이고, `PresetGTFgamma`, `PresetPurePowerGamma`, `PresetDefaultTransferFunction`은 있으면 같이 비교한다. 필수 키가 하나라도 없거나 숫자가 아니면 그 프리셋의 색 키는 비어 있어 짝으로 쓰지 않는다. 값은 소수 6자리로 반올림해 글자로 비교한다
-  - 프리셋 ID와 이름은 기종·언어마다 다를 수 있어 짝을 찾는 데 쓰지 않는다
 - 참고: 같은 프레임워크에 `kCDDisplayPresetUniqueIDKey`·`kCDDisplayPresetNameKey`·`kCDDisplayPresetValidKey` 같은 키 이름 상수가 export돼 있다. probe는 쓰지 않고 키 글자를 그대로 쓴다.
 
 #### CoreDisplay_Display_SetActivePresetIndex

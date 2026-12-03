@@ -22,8 +22,6 @@ final class PresetHarness {
     let store: FakePresetStore?
     let policies = PolicyLog()
     let engine: DirectEngine
-    /// 목록에 쓴 ID 한 벌(이 Mac 또는 다른 기종)
-    let ids: FakePresetIDs
     private(set) var events: [DirectEngineEvent] = []
     var hdrVisible: Bool? = false
 
@@ -34,13 +32,10 @@ final class PresetHarness {
     var framebuffer: FakeFramebuffer { system.framebuffer }
     var slider: FakeSlider { system.slider }
 
-    /// `ids`가 `.other`면 다른 기종을 흉내 낸다(기종 `Mac17,6`, ID가 모두 다름). `active`를 주지 않으면 그 목록의 XDR이다.
     init(
-        switches: Bool = true, saved: DisplayPresetID? = nil, active: DisplayPresetID? = nil, hasStore: Bool = true,
-        accessError: DisplayPresetError? = nil, ids: FakePresetIDs = .thisMac
+        switches: Bool = true, saved: DisplayPresetID? = nil, active: DisplayPresetID = FakePresetAccess.xdr, hasStore: Bool = true,
+        accessError: DisplayPresetError? = nil
     ) {
-        self.ids = ids
-        let active = active ?? ids.xdr
         let store = hasStore ? FakePresetStore(saved: saved) : nil
         self.store = store
         let policies = policies
@@ -55,18 +50,14 @@ final class PresetHarness {
             system: system
         )
         system.presetAccessError = accessError
-        if ids != .thisMac {
-            system.model = "Mac17,6"
-            presets.list = FakePresetAccess.makeList(ids)
-        }
         presets.active = active
         presets.log = log
         store?.log = log
-        framebuffer.level = active == ids.sdr ? 500 : 600
+        framebuffer.level = active == FakePresetAccess.sdr ? 500 : 600
         framebuffer.cap = framebuffer.level
         let framebuffer = framebuffer
         presets.onFlip = { id in
-            let native: Double = id == ids.sdr ? 500 : 600  // macOS가 쓰는 값(100%)
+            let native: Double = id == FakePresetAccess.sdr ? 500 : 600  // macOS가 쓰는 값(100%)
             framebuffer.level = native
             framebuffer.cap = native
         }
@@ -76,7 +67,7 @@ final class PresetHarness {
     /// 지금 프리셋을 따르는 스냅숏 하나
     func push() {
         let now = system.now()
-        let sdr = presets.active == ids.sdr
+        let sdr = presets.active == FakePresetAccess.sdr
         let screen = sdr ? 1.0 : 1.2
         let effective = sdr ? 1.0 : 1.2  // min(Headroom 1.2, Available 1.0 또는 7.09)
         system.source.deliver(DisplaySnapshot(
@@ -120,10 +111,12 @@ private let adobe = FakePresetAccess.adobe
 @MainActor
 @Suite("프리셋 설정")
 struct PresetConfigurationTests {
-    @Test("기본값: 자동 전환 끔, 저장소 없음, SDR 정책은 늘 stay")
+    @Test("기본값: 자동 전환 끔, ID 상수 둘, 저장소 없음, SDR 정책은 늘 stay")
     func defaults() {
         let configuration = DirectEngineConfiguration(nativeMaxNits: 500)
         #expect(!configuration.switchesPresetWhileBoosting)
+        #expect(configuration.xdrPresetID == DirectEngineConfiguration.defaultXDRPresetID)
+        #expect(configuration.sdrPresetID == DirectEngineConfiguration.defaultSDRPresetID)
         #expect(configuration.presetRestoreStore == nil)
         var policy = configuration.makeSDRPresetHDRPolicy()
         let now = ContinuousClock.now
@@ -131,12 +124,12 @@ struct PresetConfigurationTests {
         #expect(policy.update(hdrVisible: false, at: now + .seconds(10)) == .stay)
     }
 
-    @Test("시험용 ID 한 벌 둘은 서로 겹치지 않고 DisplayPresetID(hex:)로 만든 값이다 (앱 코드에는 ID 상수가 없다)")
-    func testIDs() {
-        let all = [FakePresetIDs.thisMac, .other].flatMap { [$0.xdr, $0.sdr, $0.adobe] }
-        #expect(Set(all).count == 6)
-        #expect(FakePresetIDs.thisMac.xdr.description == "58627742a50b43f0bfbab725628fcbc7")
-        #expect(FakePresetIDs.thisMac.sdr.description == "b090775a2e2444dbb1eee57bfcb0b57a")
+    @Test("상수 둘은 DisplayPresetID(hex:)로 만든 값이고 서로 다르다")
+    func constants() {
+        #expect(DirectEngineConfiguration.defaultXDRPresetID == DisplayPresetID(hex: "58627742a50b43f0bfbab725628fcbc7"))
+        #expect(DirectEngineConfiguration.defaultSDRPresetID == DisplayPresetID(hex: "b090775a2e2444dbb1eee57bfcb0b57a"))
+        #expect(DirectEngineConfiguration.defaultXDRPresetID != DirectEngineConfiguration.defaultSDRPresetID)
+        #expect(DirectEngineConfiguration.defaultXDRPresetID.description == "58627742a50b43f0bfbab725628fcbc7")
     }
 
     @Test("StayWhileHDR는 BoostEngines 것이고 늘 stay다")
@@ -1046,242 +1039,18 @@ struct PresetSwitcherTests {
     }
 }
 
-// MARK: - 키로 찾은 짝 (Q2, Q2-1)
-
-@MainActor
-@Suite("프리셋 짝: 다른 기종과 짝 없음")
-struct PresetPairTests {
-    private static let other = FakePresetIDs.other
-
-    private func boosted(_ h: PresetHarness) async throws {
-        try await h.boost()
-        h.run(.seconds(3))
-        #expect(h.framebuffer.level == 1000)
-    }
-
-    @Test("probe가 키로 짝을 찾아 읽기 전용으로 알린다: 이 Mac과 다른 기종, 이름은 목록의 이름")
-    func pairIsReported() async {
-        for ids in [FakePresetIDs.thisMac, Self.other] {
-            let h = PresetHarness(ids: ids)
-            #expect(h.engine.presetPair == nil)  // probe 전
-            await h.probe()
-            #expect(h.engine.presetPair?.xdr.id == ids.xdr)
-            #expect(h.engine.presetPair?.sdr.id == ids.sdr)
-            #expect(h.engine.presetPair?.xdr.name == "Apple XDR Display (P3-1600 nits)")
-            #expect(h.engine.presetPair?.sdr.name == "Apple Display (P3-500 nits)")
-        }
-    }
-
-    @Test("새 ID 목록(Mac17,6): presetKind가 XDR·SDR·그 밖을 가른다. 이 Mac의 ID는 그 밖의 프리셋이다")
-    func kindsWithOtherIDs() async {
-        for (active, expected) in [(Self.other.xdr, DisplayPresetKind.xdr), (Self.other.sdr, .sdr), (Self.other.adobe, .other)] {
-            let h = PresetHarness(active: active, ids: Self.other)
-            await h.probe()
-            #expect(h.engine.modelSupport == .experimental)
-            #expect(h.engine.presetKind() == expected)
-        }
-        let thisMacID = PresetHarness(active: FakePresetIDs.thisMac.xdr, ids: Self.other)
-        await thisMacID.probe()
-        #expect(thisMacID.engine.presetKind() == .other)
-    }
-
-    @Test("새 ID 목록: 켜면 찾은 SDR ID로 select하고 원래(XDR) ID를 먼저 적는다")
-    func boostStartUsesFoundIDs() async throws {
-        let h = PresetHarness(ids: Self.other)
-        try await h.boost()
-        #expect(h.log.lines == ["save(xdr)", "select(sdr)"])
-        #expect(h.presets.selects == [Self.other.sdr])
-        #expect(h.store?.savedPresetID == Self.other.xdr)
-        h.run(.seconds(3))
-        #expect(h.presets.active == Self.other.sdr)
-        #expect(h.framebuffer.level == 1000)
-    }
-
-    @Test("새 ID 목록: 끄면 찾은 XDR ID로 되돌리고 저장소를 지운다")
-    func restoreUsesFoundIDs() async throws {
-        let h = PresetHarness(ids: Self.other)
-        try await boosted(h)
-        h.engine.release()
-        h.run(.seconds(4))
-        #expect(h.presets.selects == [Self.other.sdr, Self.other.xdr])
-        #expect(h.presets.active == Self.other.xdr)
-        #expect(h.store?.savedPresetID == nil)
-        #expect(h.events.last == .presetSwitched(to: .xdr))
-    }
-
-    @Test("새 ID 목록: reset도 찾은 XDR ID로 되돌린다")
-    func resetUsesFoundIDs() async throws {
-        let h = PresetHarness(ids: Self.other)
-        try await boosted(h)
-        h.engine.reset()
-        h.run(.seconds(5))
-        #expect(h.presets.selects == [Self.other.sdr, Self.other.xdr])
-        #expect(h.presets.active == Self.other.xdr)
-    }
-
-    @Test("새 ID 목록: 메뉴 토글(setXDR)이 찾은 ID로 바꾼다")
-    func menuToggleUsesFoundIDs() async {
-        let h = PresetHarness(ids: Self.other)
-        await h.probe()
-        #expect(h.engine.setXDR(enabled: false))
-        h.system.advance(.seconds(1))
-        #expect(h.presets.selects == [Self.other.sdr])
-        #expect(h.engine.presetKind() == .sdr)
-        #expect(h.engine.setXDR(enabled: true))
-        h.system.advance(.seconds(1))
-        #expect(h.presets.selects == [Self.other.sdr, Self.other.xdr])
-        #expect(h.engine.presetKind() == .xdr)
-    }
-
-    @Test("새 ID 목록: 이전 실행이 저장소에 남긴 ID(찾은 XDR)를 켜는 순간이 아니라 되돌리기에서 쓴다")
-    func restoreSavedID() async {
-        let h = PresetHarness(saved: Self.other.xdr, active: Self.other.sdr, ids: Self.other)
-        await h.probe()
-        h.engine.reset()
-        h.system.advance(.seconds(1))
-        #expect(h.presets.selects == [Self.other.xdr])
-        #expect(h.store?.savedPresetID == nil)
-    }
-
-    @Test("새 ID 목록: Photography 같은 그 밖의 프리셋은 unsupportedPreset이고 쓰기도 전환도 없다")
-    func otherPresetRejected() async throws {
-        let h = PresetHarness(active: Self.other.adobe, ids: Self.other)
-        await h.probe()
-        #expect(throws: BoostEngineError.unavailable(.unsupportedPreset)) { try h.engine.apply(targetNits: 1000) }
-        h.run(.seconds(3))
-        #expect(h.framebuffer.writes.isEmpty)
-        #expect(h.presets.selects.isEmpty)
-        #expect(h.store?.saves.isEmpty ?? true)
-    }
-
-    @Test("새 ID 목록: 부스트 중 밖에서 그 밖의 프리셋으로 바뀌면 끈다. 이 Mac의 ID로 바뀌어도 그 밖이다")
-    func changedOutsideWithOtherIDs() async throws {
-        let h = PresetHarness(ids: Self.other)
-        try await boosted(h)
-        h.presets.active = FakePresetIDs.thisMac.sdr
-        h.run(.seconds(1))
-        #expect(h.events.contains(.turnedOff(.presetChangedOutside)))
-    }
-
-    @Test("새 ID 목록: SDR 프리셋에서는 HDR이 보여도 물러나지 않는다(stay), XDR에서는 물러난다")
-    func hdrPolicyWithOtherIDs() async throws {
-        let onSDR = PresetHarness(switches: false, active: Self.other.sdr, ids: Self.other)
-        try await onSDR.boost()
-        onSDR.run(.milliseconds(500))
-        onSDR.hdrVisible = true
-        onSDR.run(.seconds(1))
-        #expect(!onSDR.events.contains(.backedOffForHDR))
-
-        let onXDR = PresetHarness(switches: false, active: Self.other.xdr, ids: Self.other)
-        try await onXDR.boost()
-        onXDR.run(.milliseconds(500))
-        onXDR.hdrVisible = true
-        onXDR.run(.seconds(1))
-        #expect(onXDR.events.contains(.backedOffForHDR))
-    }
-
-    // MARK: 짝 없음 (Q2-1: 자동 전환만 빠지고 부스트는 된다)
-
-    /// 짝이 없는 목록들. 이름과 목록을 돌려준다.
-    private static func noPairLists() -> [(String, [DisplayPreset])] {
-        let full = FakePresetAccess.makeList(.other)
-        func with(_ index: Int, colorKeys: [String: String]? = nil, sdr: Double?? = nil, hdr: Double?? = nil) -> DisplayPreset {
-            let p = full[index]
-            return DisplayPreset(
-                index: p.index, id: p.id, name: p.name, maxSDRNits: sdr ?? p.maxSDRNits, maxHDRNits: hdr ?? p.maxHDRNits,
-                colorKeys: colorKeys ?? p.colorKeys)
-        }
-        return [
-            ("SDR 프리셋 없음", [full[0], full[2]]),
-            ("XDR 프리셋 없음", [full[1], full[2]]),
-            ("SDR 쪽 색 키가 다름", [full[0], with(1, colorKeys: FakePresetAccess.adobeColorKeys), full[2]]),
-            ("HDR 최대가 모두 1000 미만", [with(0, hdr: .some(900)), full[1], full[2]]),
-            ("키를 못 읽음(빈 색 키)", full.map { DisplayPreset(index: $0.index, id: $0.id, name: $0.name) }),
-            ("빈 목록", []),
-        ]
-    }
-
-    @Test("짝이 없으면: 켜면 부스트되고, 자동 전환은 없고, presetKind는 nil이다", arguments: 0..<6)
-    func noPairStillBoosts(caseIndex: Int) async throws {
-        #expect(Self.noPairLists().count == 6)
-        let (name, list) = Self.noPairLists()[caseIndex]
-        let h = PresetHarness(ids: Self.other)
-        h.presets.list = list
-        try await h.boost()
-        h.run(.seconds(3))
-        #expect(h.engine.presetPair == nil, "\(name)")
-        #expect(h.engine.presetKind() == nil, "\(name)")
-        #expect(h.presets.selects.isEmpty, "\(name)")
-        #expect(h.store?.saves.isEmpty ?? true, "\(name)")
-        #expect(!h.framebuffer.writes.isEmpty, "\(name)")
-        #expect(h.system.source.isRunning, "\(name)")
-        #expect(!h.engine.isSwitchingPreset, "\(name)")
-        #expect(!h.events.contains(.turnedOff(.presetSwitchFailed)), "\(name)")
-    }
-
-    @Test("짝이 없으면: 지금 프리셋이 Photography여도 막지 않는다(종류를 모름, I2)")
-    func noPairDoesNotBlockOtherPreset() async throws {
-        let h = PresetHarness(active: Self.other.adobe, ids: Self.other)
-        h.presets.list.removeAll { $0.id == Self.other.sdr }
-        try await h.boost()
-        h.run(.seconds(1))
-        #expect(!h.framebuffer.writes.isEmpty)
-    }
-
-    @Test("짝이 없으면: 메뉴 토글은 false이고 아무것도 하지 않는다. HDR 정책은 XDR 정책이다")
-    func noPairMenuAndPolicy() async throws {
-        let h = PresetHarness(switches: false, ids: Self.other)
-        h.presets.list.removeAll { $0.id == Self.other.sdr }
-        try await h.boost()
-        #expect(h.engine.setXDR(enabled: false) == false)
-        #expect(h.presets.selects.isEmpty)
-        #expect(h.policies.made.last == "xdr")
-    }
-
-    @Test("다시 probe해서 목록이 바뀌면 짝도 바뀐다: 짝 없음 → 있음 → 읽기 실패 → nil")
-    func reprobeUpdatesPair() async {
-        let h = PresetHarness(ids: Self.other)
-        let full = h.presets.list
-        h.presets.list = [full[0]]
-        await h.probe()
-        #expect(h.engine.presetPair == nil)
-        h.presets.list = full
-        await h.probe()
-        #expect(h.engine.presetPair?.xdr.id == Self.other.xdr)
-        h.presets.presetsFail = true
-        await h.probe()
-        #expect(h.engine.presetPair == nil)
-    }
-}
-
 // MARK: - 이 Mac
 
 @MainActor
 @Suite("프리셋 이 Mac")
 struct PresetLiveTests {
-    @Test("기종 목록 안의 Mac 공통: 프리셋 목록에서 키로 짝을 찾는다. 읽기만 하고 select는 부르지 않는다. 다른 Mac에서 이 테스트가 실패하면 앱 고장이 아니라 그 기종에서 짝을 못 찾은 것이다(기종 보고 자료: 실패 메시지를 그대로 알려 주세요)",
-          .enabled(if: builtInDisplayID() != nil && liveModelIsListed()))
-    func liveFindsPairOnListedModel() throws {
-        let display = try #require(builtInDisplayID())
-        let access = try CoreDisplayPresetAccess(display: display)
-        let presets = try access.presets()
-        let model = hardwareModelIdentifier() ?? "알 수 없음"
-        let lines = presets.map { "\($0.name) (SDR \($0.maxSDRNits.map { "\($0)" } ?? "-"), HDR \($0.maxHDRNits.map { "\($0)" } ?? "-"))" }
-        #expect(PresetPairing.find(in: presets) != nil, "기종 \(model), 유효 프리셋 \(presets.count)개: \(lines.joined(separator: "; "))")
-    }
-
-    @Test("이 Mac(MacBookPro18,1)만: 찾은 짝이 이 Mac의 XDR·SDR ID(테스트 안 상수)와 같다. 읽기만 하고 select는 부르지 않는다",
-          .enabled(if: builtInDisplayID() != nil && hardwareModelIdentifier() == "MacBookPro18,1"))
+    @Test("CoreDisplayPresetAccess의 presets()에 기본 XDR·SDR ID가 각각 정확히 한 번 있다. 읽기만 하고 select는 부르지 않는다",
+          .enabled(if: builtInDisplayID() != nil))
     func liveDefaults() throws {
         let display = try #require(builtInDisplayID())
         let access = try CoreDisplayPresetAccess(display: display)
-        let pair = try #require(PresetPairing.find(in: try access.presets()))
-        #expect(pair.xdr.id == FakePresetIDs.thisMac.xdr)
-        #expect(pair.sdr.id == FakePresetIDs.thisMac.sdr)
+        let ids = try access.presets().map(\.id)
+        #expect(ids.filter { $0 == DirectEngineConfiguration.defaultXDRPresetID }.count == 1)
+        #expect(ids.filter { $0 == DirectEngineConfiguration.defaultSDRPresetID }.count == 1)
     }
-}
-
-/// 지금 기종이 기종 목록(`ModelSupport`: 확인됨 또는 실험적) 안인가
-private func liveModelIsListed() -> Bool {
-    hardwareModelIdentifier().flatMap { ModelSupport.of(model: $0) } != nil
 }

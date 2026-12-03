@@ -1,8 +1,8 @@
 import BoostEngines
 import Foundation
 import LabSupport
+import SystemBridge
 import Testing
-@testable import SystemBridge
 @testable import direct_engine_lab
 
 // direct-engine-lab 시험 (#46). 실제 엔진(`DirectEngine`)에 가짜 시스템(`FakeDirectSystem`)을 넣는다. 하드웨어는 건드리지 않는다.
@@ -35,9 +35,6 @@ final class EngineLabRig {
     let sink = FakeEngineLabSink()
     let screen = FakeScreenHeadroom()
     private(set) var exits: [Int32] = []
-    /// 터미널에 보인 글(`say`)과 오류 글(`sayError`)
-    private(set) var said: [String] = []
-    private(set) var saidErrors: [String] = []
     var session: EngineLabSession!
     /// `push`가 스냅숏에 넣는 HDR 판단
     var hdrVisible = false
@@ -45,12 +42,8 @@ final class EngineLabRig {
     /// `switchesPreset`가 true면 `--switch-preset`처럼 메모리 저장소로 자동 전환을 켠다(#104).
     let store: InMemoryPresetRestoreStore?
 
-    init(
-        nativeMax: Double = 500, hdrPolicy: HDRPolicyChoice = .backOff, checksHeadroom: Bool = true, switchesPreset: Bool = false,
-        pretendModel: String? = nil, presets: [DisplayPreset]? = nil
-    ) {
-        system = RecordingDirectSystem(base: fake, pretendModel: pretendModel)
-        if let presets { fake.presets.list = presets }
+    init(nativeMax: Double = 500, hdrPolicy: HDRPolicyChoice = .backOff, checksHeadroom: Bool = true, switchesPreset: Bool = false) {
+        system = RecordingDirectSystem(base: fake)
         store = switchesPreset ? InMemoryPresetRestoreStore() : nil
         engine = DirectEngine(
             configuration: DirectEngineConfiguration(
@@ -62,8 +55,7 @@ final class EngineLabRig {
         session = EngineLabSession(
             engine: engine, system: system, screen: screen, sink: sink, hdrPolicy: hdrPolicy,
             schedule: { fake.schedule(after: $0, $1) },
-            say: { [unowned self] in said.append($0) }, sayError: { [unowned self] in saidErrors.append($0) },
-            onExit: { [unowned self] in exits.append($0) }
+            say: { _ in }, sayError: { _ in }, onExit: { [unowned self] in exits.append($0) }
         )
     }
 
@@ -159,30 +151,8 @@ struct EngineLabOptionsTests {
     func usageMentionsPreset() {
         let usage = EngineLabInvocation.usage
         #expect(usage.contains("--switch-preset"))
-        #expect(usage.contains("swift run probe preset set <XDR 프리셋 ID>"))
+        #expect(usage.contains("swift run probe preset set 58627742a50b43f0bfbab725628fcbc7"))
         #expect(usage.contains("XDR 프리셋"))
-    }
-
-    @Test("--pretend-model: 없으면 nil, 있으면 그 글자 그대로, 다른 인자와 순서를 섞어도 독립이고 두 번이나 값 없음은 거부")
-    func pretendModel() {
-        func pretend(_ arguments: [String]) -> String?? {
-            if case .success(.run(let options)) = EngineLabInvocation.parse(arguments) { return .some(options.pretendModel) }
-            return nil
-        }
-        #expect(pretend(["--native-max", "500"]) == .some(nil))
-        #expect(pretend(["--native-max", "500", "--pretend-model", "Mac17,6"]) == .some("Mac17,6"))
-        #expect(pretend(["--pretend-model", "Mac14,7", "--switch-preset", "--native-max", "500"]) == .some("Mac14,7"))
-        #expect(pretend(["--native-max", "500", "--pretend-model", ""]) == .some(""))
-        #expect(EngineLabInvocation.parse(["--native-max", "500", "--pretend-model", "Mac17,6", "--out", "~/a"])
-            == .success(.run(EngineLabOptions(nativeMaxNits: 500, pretendModel: "Mac17,6", outputFolder: "~/a"))))
-        #expect(EngineLabInvocation.parse(["--native-max", "500", "--pretend-model", "Mac17,6", "-h"]) == .success(.help))
-        #expect(EngineLabInvocation.usage.contains("--pretend-model"))
-        for bad in [["--native-max", "500", "--pretend-model"], ["--native-max", "500", "--pretend-model", "a", "--pretend-model", "b"]] {
-            guard case .failure = EngineLabInvocation.parse(bad) else {
-                Issue.record("거부해야 한다: \(bad)")
-                continue
-            }
-        }
     }
 
     @Test("--skip-headroom-check: 없으면 확인 켬, 있으면 끔, --hdr-policy와 순서를 섞어도 독립")
@@ -337,7 +307,7 @@ struct EngineLabRowTests {
         #expect(DirectEngineEvent.turnedOff(.presetSwitchFailed).valuesText == "presetSwitchFailed")
         #expect(DirectEngineEvent.turnedOff(.presetChangedOutside).valuesText == "presetChangedOutside")
         #expect(BoostEngineError.unavailable(.sliderNotAtTop).caseText == "unavailable.sliderNotAtTop")
-        #expect(BoostEngineError.unavailable(.unsupportedModel("Mac14,7")).caseText == "unavailable.unsupportedModel(Mac14,7)")
+        #expect(BoostEngineError.unavailable(.unsupportedModel("Mac15,7")).caseText == "unavailable.unsupportedModel(Mac15,7)")
         #expect(BoostEngineError.targetOutOfRange(1200).caseText == "targetOutOfRange(1200.0)")
     }
 }
@@ -505,11 +475,11 @@ struct EngineLabSessionTests {
     @Test("probe가 사용 불가면 이유를 기록하고 아무것도 쓰지 않고 코드 1")
     func unavailable() async {
         let rig = EngineLabRig()
-        rig.fake.model = "Mac14,7"
+        rig.fake.model = "Mac15,7"
         #expect(await rig.session.start(pid: 1, outputPath: "x") == false)
         #expect(rig.exits == [LabExitCode.failure])
         #expect(rig.events == ["error"])
-        #expect(rig.sink.rows[0].detail.contains("unsupportedModel(Mac14,7)"))
+        #expect(rig.sink.rows[0].detail.contains("unsupportedModel(Mac15,7)"))
         #expect(rig.fake.framebuffer.writes.isEmpty)
         #expect(rig.fake.slider.sets.isEmpty)
     }
@@ -632,74 +602,6 @@ struct EngineLabSessionTests {
             rig.push()
             left -= step
         }
-    }
-
-    @Test("start 줄과 시작 출력: 진짜 기종, 덮어쓴 값, 지원 수준, 프리셋 짝, N100 판정")
-    func modelPairAndN100InStart() async {
-        let plain = EngineLabRig()
-        await plain.start()
-        let detail = plain.rows("start").first?.detail ?? ""
-        #expect(detail.contains(" support=supported "))
-        #expect(detail.contains(" model=MacBookPro18,1 pretend_model=- pair=found n100_decision=preset(500.0) out="))
-        let text = plain.said.joined(separator: "\n")
-        #expect(text.contains("기종: MacBookPro18,1\n"))
-        #expect(text.contains("프리셋 짝: 찾음 — XDR Apple XDR Display (P3-1600 nits) / SDR Apple Display (P3-500 nits)"))
-        #expect(text.contains("N100 판정(보여 주기만, lab은 --native-max를 씀): 프리셋 값 500.0nit"))
-
-        let pretend = EngineLabRig(pretendModel: "Mac17,6")
-        await pretend.start()
-        let pretended = pretend.rows("start").first?.detail ?? ""
-        #expect(pretended.contains(" support=experimental "))
-        #expect(pretended.contains(" model=MacBookPro18,1 pretend_model=Mac17,6 "))
-        let pretendText = pretend.said.joined(separator: "\n")
-        #expect(pretendText.contains("기종: 진짜 MacBookPro18,1, --pretend-model로 Mac17,6를 덮어씀(엔진은 Mac17,6로 판정)"))
-        #expect(pretendText.contains("기종 지원 experimental (시험하지 않은 기종)"))
-    }
-
-    @Test("--pretend-model로 목록 밖 기종을 주면 unsupportedModel로 시작하지 않는다")
-    func pretendUnsupportedModel() async {
-        let rig = EngineLabRig(pretendModel: "Mac14,7")
-        #expect(await rig.session.start(pid: 1, outputPath: "x") == false)
-        #expect(rig.saidErrors.joined().contains("기종 허용 목록 밖이다(Mac14,7)"))
-        #expect(rig.rows("quit").isEmpty == false || rig.sink.rows.isEmpty == false)
-        #expect(rig.sink.rows[0].detail.contains("unsupportedModel(Mac14,7)"))
-        #expect(rig.fake.framebuffer.writes.isEmpty)
-    }
-
-    @Test("프리셋 짝을 못 찾으면 시작 출력과 start 줄이 못 찾음·fallback이다")
-    func noPairInStart() async {
-        let rig = EngineLabRig(presets: [])
-        await rig.start()
-        #expect(rig.rows("start").first?.detail.contains(" pair=none n100_decision=fallback ") == true)
-        let text = rig.said.joined(separator: "\n")
-        #expect(text.contains("프리셋 짝: 못 찾음(자동 전환 없음, 부스트는 막지 않음)"))
-        #expect(text.contains("프리셋에서 읽지 못함(앱은 기본값 500nit를 씀)"))
-    }
-
-    @Test("N100 판정이 1000 이상이면 시작 출력이 넓힐 구간이 없다고 보여 준다(lab은 막지 않고 보여 주기만)")
-    func noBoostRangeInStart() async {
-        var list = FakePresetAccess.makeList(.thisMac)
-        list = list.map {
-            DisplayPreset(index: $0.index, id: $0.id, name: $0.name, maxSDRNits: $0.id == FakePresetIDs.thisMac.xdr ? 1000 : $0.maxSDRNits,
-                          maxHDRNits: $0.maxHDRNits, colorKeys: $0.colorKeys)
-        }
-        let rig = EngineLabRig(presets: list)
-        await rig.start()
-        #expect(rig.rows("start").first?.detail.contains(" n100_decision=noBoostRange(1000.0) ") == true)
-        #expect(rig.said.joined(separator: "\n").contains("넓힐 구간이 없음"))
-    }
-
-    @Test("--switch-preset 경고에 되돌리는 명령이 찾은 XDR ID로 나온다. 짝이 없으면 전환하지 않는다고 알린다")
-    func restoreCommandUsesFoundID() async {
-        let rig = EngineLabRig(switchesPreset: true)
-        await rig.start()
-        #expect(rig.said.joined(separator: "\n").contains("swift run probe preset set \(FakePresetIDs.thisMac.xdr)"))
-
-        let none = EngineLabRig(switchesPreset: true, presets: [])
-        await none.start()
-        let text = none.said.joined(separator: "\n")
-        #expect(!text.contains("swift run probe preset set"))
-        #expect(text.contains("XDR·SDR 짝을 못 찾아 전환하지 않는다"))
     }
 
     @Test("start 줄에 switch_preset=…과 preset=…이 있고, 새 열 preset은 줄을 쓰는 순간의 프리셋이다")

@@ -23,7 +23,7 @@ public struct EngineCapabilities: Sendable, Equatable {
 public enum UnavailableReason: Sendable, Equatable {
     /// 내장 디스플레이를 찾지 못했다(덮개를 닫음, 외장만 연결 등). B·D 공통
     case noBuiltInDisplay
-    /// 기종 허용 목록(`ModelSupport`) 밖이다. 기종 식별자(예: `Mac14,7`)를 담는다. D
+    /// 기종 허용 목록 밖이다. 기종 식별자(예: `MacBookPro18,2`)를 담는다. D
     case unsupportedModel(String)
     /// 비공개 프레임워크나 심볼을 불러오지 못했다. 심볼(또는 프레임워크) 이름을 담는다. D
     case missingSymbol(String)
@@ -43,8 +43,6 @@ public enum UnavailableReason: Sendable, Equatable {
     case sliderNotAtTop
     /// 지금 프리셋이 XDR·P3-500이 아니다(Photography 같은 레퍼런스 프리셋 등). D는 이 프리셋들의 기준 밝기를 모르므로 부스트하지 않는다(#104 R1). D
     case unsupportedPreset
-    /// N100(macOS 최대 밝기)이 이미 1000nit 이상이라 넓힐 구간이 없다. 값(nit)을 담는다. 엔진은 이 케이스를 내지 않고, 앱이 프리셋의 `PresetMaxSDRLuminance`를 읽고 정한다. (Q3-2)
-    case noBoostRange(Double)
 }
 
 /// 이 기기·OS에서 엔진을 쓸 수 있는지.

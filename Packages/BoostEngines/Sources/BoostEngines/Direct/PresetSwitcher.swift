@@ -1,11 +1,11 @@
 import os
 import SystemBridge
 
-/// 프리셋 종류. 엔진이 목록의 키로 찾은 짝(`DirectEngine.presetPair`)의 ID와 견주어 정한다. (#104 E8)
+/// 프리셋 종류. 엔진이 알고 있는 ID(`xdrPresetID`, `sdrPresetID`)와 견주어 정한다. (#104 E8)
 public enum DisplayPresetKind: Sendable, Equatable {
-    /// 짝의 XDR 쪽 (이 Mac에서는 Apple XDR Display, P3-1600 nits)
+    /// `DirectEngineConfiguration.xdrPresetID` (Apple XDR Display, P3-1600 nits)
     case xdr
-    /// 짝의 SDR 쪽 (이 Mac에서는 Apple Display, P3-500 nits)
+    /// `DirectEngineConfiguration.sdrPresetID` (Apple Display, P3-500 nits)
     case sdr
     /// 그 밖의 프리셋(Photography, Adobe RGB 등). 켤 때 부스트하지 않고(`unsupportedPreset`, #104 R1) 전환도 하지 않는다.
     /// 다음 버전에서 프리셋별 기준 밝기를 알게 되면 지원한다.
