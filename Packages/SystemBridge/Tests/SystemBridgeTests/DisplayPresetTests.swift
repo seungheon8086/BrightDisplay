@@ -751,7 +751,20 @@ struct CoreDisplayPresetAccessLiveTests {
         }
     }
 
-    @Test("이 Mac: 짝 = XDR(P3-1600)·P3-500이고 N100 판정은 preset(500) (MacBookPro18,1, macOS 27.2.1에서 확인)", .enabled(if: builtInDisplayID() != nil))
+    @Test("XDR 패널 기종 공통: HDR 최대 ≥ 1000인 프리셋이 있으면 목록을 읽고, 짝을 찾고, N100 판정이 fallback이 아니다. 다른 Mac에서 이 테스트가 실패하면 앱 고장이 아니라 그 기종에서 짝을 못 찾은 것이다(기종 보고 자료: 실패 메시지를 그대로 알려 주세요)",
+          .enabled(if: liveHasHDRPreset()))
+    func readsPairOnAnyXDRModel() throws {
+        let display = try #require(builtInDisplayID())
+        guard case .read(let overview) = PresetReading.readLive(display: display) else {
+            Issue.record("프리셋 목록을 읽지 못함. \(liveReport())")
+            return
+        }
+        #expect(overview.pair != nil, "XDR·SDR 짝을 못 찾음. \(liveReport())")
+        #expect(overview.nativeMax != .fallback, "N100 판정이 fallback임(\(overview.nativeMax)). \(liveReport())")
+    }
+
+    @Test("이 Mac(MacBookPro18,1)만: 짝 = XDR(P3-1600)·P3-500이고 N100 판정은 preset(500) (macOS 27.2.1에서 확인)",
+          .enabled(if: builtInDisplayID() != nil && hardwareModelIdentifier() == "MacBookPro18,1"))
     func readsPairAndNativeMax() throws {
         let display = try #require(builtInDisplayID())
         guard case .read(let overview) = PresetReading.readLive(display: display) else {
@@ -763,4 +776,28 @@ struct CoreDisplayPresetAccessLiveTests {
         #expect(pair.sdr.maxHDRNits == 500)
         #expect(overview.nativeMax == .preset(500))
     }
+}
+
+// 실제 Mac 테스트의 조건·실패 메시지 도우미(읽기만 한다)
+
+/// 내장 디스플레이가 있고 프리셋 중 HDR 최대 ≥ 1000인 것이 있는가(XDR 패널 기종의 조건). 읽기만 한다.
+/// `.enabled(if:)`의 조건은 메인 액터 밖에서 불리므로, 메인 액터가 필요한 읽기는 메인으로 보내 기다린다.
+private func liveHasHDRPreset() -> Bool {
+    let read: @MainActor () -> Bool = {
+        guard let display = builtInDisplayID(), let access = try? CoreDisplayPresetAccess(display: display),
+              let presets = try? access.presets() else { return false }
+        return presets.contains { ($0.maxHDRNits ?? 0) >= PresetPairing.xdrMinimumHDRNits }
+    }
+    if Thread.isMainThread { return MainActor.assumeIsolated(read) }
+    return DispatchQueue.main.sync { MainActor.assumeIsolated(read) }
+}
+
+/// 실패 메시지용: 기종 식별자와 유효 프리셋의 이름·SDR/HDR 최대
+@MainActor
+private func liveReport() -> String {
+    let model = hardwareModelIdentifier() ?? "알 수 없음"
+    guard let display = builtInDisplayID(), let access = try? CoreDisplayPresetAccess(display: display),
+          let presets = try? access.presets() else { return "기종 \(model), 프리셋을 읽지 못함" }
+    let lines = presets.map { "\($0.name) (SDR \($0.maxSDRNits.map { "\($0)" } ?? "-"), HDR \($0.maxHDRNits.map { "\($0)" } ?? "-"))" }
+    return "기종 \(model), 유효 프리셋 \(presets.count)개: " + lines.joined(separator: "; ")
 }
