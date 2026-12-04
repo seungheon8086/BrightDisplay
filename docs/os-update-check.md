@@ -86,7 +86,7 @@ swift run direct-lab release-check --out <기록 폴더>/release-check; echo "�
 
 ### S4. 램프 (선택, 10분)
 - `Tools/probe`에서 `swift run probe ramp-smooth`(앱 끔): `Smooth` 변화량 동작과 곡선 (A7)
-- `swift run probe ramp-suite --app <앱 경로>`: macOS 키 램프와 앱 키 램프(손쉬운 사용 권한). `--app`이 없으면 앱 기록(나·다·라)을 건너뛴다. 앱 경로는 `xcodebuild -project AlwaysBrightDisplay/AlwaysBrightDisplay.xcodeproj -scheme AlwaysBrightDisplay -showBuildSettings | grep -m1 BUILT_PRODUCTS_DIR`이 보여 주는 폴더 안의 `BrightDisplay.app`
+- `swift run probe ramp-suite --app <앱 경로>`: macOS 키 램프와 앱 키 램프(손쉬운 사용 권한). `--app`이 없으면 앱 기록(나·다·라)을 건너뛴다. 앱 경로는 `xcodebuild -project BrightDisplay/BrightDisplay.xcodeproj -scheme BrightDisplay -showBuildSettings | grep -m1 BUILT_PRODUCTS_DIR`이 보여 주는 폴더 안의 `BrightDisplay.app`
 - 비교 기준: 기준 기록 `docs/measurements/os-check-26B131-20261201/`의 같은 기록(같은 구간끼리). 같은 빌드의 기록끼리도 최대 18ms 달랐다
 - 비교 방법: 25·50·75·90% 도달 시각과 끝 시각을 **키 눌림부터**(`ramp-suite`: 각 `summary.txt` 구간의 "직전 키 … 지연" + 도달 시각) 또는 **기록 시작부터**(`ramp-smooth`: 구간 시작 + 도달 시각) 잰다. 구간 시작끼리 비교하지 않는다. 읽기가 첫 변화를 놓치면 구간 시작이 늦게 잡혀(10%·25% 도달이 0ms로 보임) 같은 빌드에서도 30ms 넘게 달라 보인다. 같은 까닭으로 구간 "걸린 시간"도 짧게(예: 233ms) 잡힐 수 있다
 - 경고: 같은 구간의 도달 시각이나 끝 시각이 기준 기록과 24ms 넘게 다름 → "곡선 다시 재기" Issue

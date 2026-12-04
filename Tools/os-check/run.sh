@@ -23,8 +23,8 @@ set -u
 # ── 상수 ──────────────────────────────────────────────────────────────
 NATIVE_MAX=500                                        # N100 (절차 S2와 같음)
 BUNDLE_ID="io.github.seungheon8086.BrightDisplay"     # Tools/probe의 defaultBundleID와 같음
-APP_PROJECT="AlwaysBrightDisplay/AlwaysBrightDisplay.xcodeproj"
-APP_SCHEME="AlwaysBrightDisplay"
+APP_PROJECT="BrightDisplay/BrightDisplay.xcodeproj"
+APP_SCHEME="BrightDisplay"
 APP_BUNDLE_NAME="BrightDisplay.app"
 EXE_NAME_DEFAULT="BrightDisplay"                      # 빌드 설정의 EXECUTABLE_NAME으로 덮어씀
 

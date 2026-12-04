@@ -71,7 +71,7 @@ BrightDisplay는 MacBook Pro 16" (2021, M1 Pro) 내장 XDR 디스플레이의 SD
 - 앱 샌드박스는 끈다(R6 C1). 키 탭(손쉬운 사용), IORegistry 쓰기, `corebrightnessdiag` 실행이 샌드박스에서 막히기 때문이다.
 
 ## 빌드·테스트
-- 앱 빌드: `xcodebuild -project AlwaysBrightDisplay/AlwaysBrightDisplay.xcodeproj -scheme AlwaysBrightDisplay build`
+- 앱 빌드: `xcodebuild -project BrightDisplay/BrightDisplay.xcodeproj -scheme BrightDisplay build`
 - 패키지 테스트: 각 패키지 폴더에서 `swift test`. 테스트는 Swift Testing으로 쓴다.
 - SystemBridge `swift test`에는 이 Mac에서 진단 이름을 실제로 찾는 테스트가 있다. macOS 업데이트 뒤 실패하면 앱 고장이 아니라 NFR-5 점검 신호다(`docs/os-update-check.md`).
 - macOS 업데이트 점검: `Tools/os-check/run.sh [--patch]`. 화면을 바꾸고 엔진을 켜므로 사용자가 직접 실행한다. Claude Code는 `bash -n`과 `--dry-run`만 돌린다(`docs/os-update-check.md`).
