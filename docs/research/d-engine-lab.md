@@ -327,6 +327,9 @@ zsh에서는 `log`가 셸 내장 명령과 겹쳐서 `/usr/bin/log`로 쓴다.
 ```
 /usr/bin/log show --predicate 'subsystem == "AlwaysBrightDisplay" AND (category == "BlackBox" OR category == "EngineEvents")' --last 1h --style compact
 ```
+
+1.0부터 하위 시스템은 `BrightDisplay`이다(이 기록의 명령은 그 전 이름이다).
+
 Space·앞 앱 바뀜까지 같이 보려면 `category == "Context"`를 더한다. `headroom 불일치` 줄까지 보려면 `category == "DirectEngine"`도 더한다(subsystem이 같다).
 
 ### 9.3 줄 예

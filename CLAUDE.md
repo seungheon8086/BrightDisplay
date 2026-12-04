@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 ## 프로젝트
-AlwaysBrightDisplay는 MacBook Pro 16" (2021, M1 Pro) 내장 XDR 디스플레이의 SDR 최대 밝기를 macOS 기본 상한(약 500nit)에서 1000nit까지 넓히는 메뉴바 앱이다. 감마 테이블을 건드리지 않고, macOS 밝기 슬라이더가 길어진 것처럼 동작하게 한다.
+BrightDisplay는 MacBook Pro 16" (2021, M1 Pro) 내장 XDR 디스플레이의 SDR 최대 밝기를 macOS 기본 상한(약 500nit)에서 1000nit까지 넓히는 메뉴바 앱이다. 감마 테이블을 건드리지 않고, macOS 밝기 슬라이더가 길어진 것처럼 동작하게 한다.
 
 - 지원 범위: macOS 27.x. 확인 기종은 M1 Pro 16"이고, 내장 XDR이 있는 다른 MacBook Pro는 기종 목록으로 실험적 허용한다(NFR-4). 외장 디스플레이는 대상이 아니다.
 - 밝기 표현: 내부에서 0–200%를 쓴다. 100%는 macOS 최대 밝기(N100), 200%는 1000nit다.

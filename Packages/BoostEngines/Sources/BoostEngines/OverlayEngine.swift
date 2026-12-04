@@ -18,7 +18,7 @@ public final class OverlayEngine: BoostEngine {
     /// 반투명 덧칠(source-over) 변형의 불투명도
     nonisolated static let overAlpha: Double = 0.5
 
-    private static let logger = Logger(subsystem: "AlwaysBrightDisplay", category: "OverlayEngine")
+    private static let logger = Logger(subsystem: "BrightDisplay", category: "OverlayEngine")
 
     public let kind: EngineKind = .overlay
     /// 스크린샷·스포이드가 오버레이가 곱해진 화면을 볼 수 있고(T4 전), 곱하기가 HDR 픽셀도 키워 HDR 감지를 할 수 없다(FR-6).

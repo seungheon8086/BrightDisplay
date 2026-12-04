@@ -16,7 +16,7 @@
       "kind": "group",
       "name": "Products",
       "children": [
-        { "path": "<PRODUCTS>/AlwaysBrightDisplay.app", "id": "000000000000000000000120", "type": "wrapper.application", "index": false },
+        { "path": "<PRODUCTS>/BrightDisplay.app", "id": "000000000000000000000120", "type": "wrapper.application", "index": false },
       ],
     },
   ],
@@ -24,7 +24,7 @@
     {
       "name": "AlwaysBrightDisplay",
       "id": "000000000000000100000000",
-      "product": "Products/AlwaysBrightDisplay.app",
+      "product": "Products/BrightDisplay.app",
       "product-type": "application",
       "build-phases": [
         "compile-sources",
@@ -53,8 +53,8 @@
         "LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]": "@executable_path/../Frameworks",
         "MACOSX_DEPLOYMENT_TARGET": "27.0",
         "MARKETING_VERSION": "1.0",
-        "PRODUCT_BUNDLE_IDENTIFIER": "io.github.seungheon8086.AlwaysBrightDisplay",
-        "PRODUCT_NAME": "$(TARGET_NAME)",
+        "PRODUCT_BUNDLE_IDENTIFIER": "io.github.seungheon8086.BrightDisplay",
+        "PRODUCT_NAME": "BrightDisplay",
         "REGISTER_APP_GROUPS": "YES",
         "SDKROOT": "auto",
         "STRING_CATALOG_GENERATE_SYMBOLS": "YES",

@@ -78,7 +78,7 @@ enum ReleaseCheckPlan {
     /// 예상 시간보다 이만큼 더 걸리면 멈추고 되돌린다(Claude가 정함).
     static let watchdogMarginSeconds: TimeInterval = 60
 
-    static let appBundleID = "io.github.seungheon8086.AlwaysBrightDisplay"
+    static let appBundleID = "io.github.seungheon8086.BrightDisplay"
 
     enum TargetError: Error, Equatable, CustomStringConvertible {
         /// 규칙 안에서 원래 값보다 올릴 수 없다.

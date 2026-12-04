@@ -35,7 +35,7 @@ enum RampWait {
 /// 켜고 끄는 대상 앱. 공개 API(`NSRunningApplication`, `NSWorkspace`)만 쓴다.
 @MainActor
 struct RampAppControl {
-    static let defaultBundleID = "io.github.seungheon8086.AlwaysBrightDisplay"
+    static let defaultBundleID = "io.github.seungheon8086.BrightDisplay"
 
     let bundleID: String
     /// 못 찾았으면 nil(켤 수 없다).

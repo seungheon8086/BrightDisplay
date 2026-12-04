@@ -102,7 +102,7 @@ public final class DirectEngine: BoostEngine {
     /// 부스트 중 스냅숏은 0.25초마다 온다.
     nonisolated static let releaseSnapshotMaxAge: Duration = .seconds(1)
 
-    private static let logger = Logger(subsystem: "AlwaysBrightDisplay", category: "DirectEngine")
+    private static let logger = Logger(subsystem: "BrightDisplay", category: "DirectEngine")
 
     public let kind: EngineKind = .direct
     /// 픽셀 값을 바꾸지 않고, 앱이 EDR 콘텐츠를 그리지 않으므로 HDR 감지가 된다.

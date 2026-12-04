@@ -15,7 +15,7 @@ struct MenuBarIcon: View {
 
     var body: some View {
         Image(systemName: symbolName)
-            .accessibilityLabel("AlwaysBrightDisplay")
+            .accessibilityLabel("BrightDisplay")
     }
 
     private var symbolName: String {

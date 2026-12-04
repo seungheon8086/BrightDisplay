@@ -19,7 +19,7 @@ struct MenuView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("AlwaysBrightDisplay")
+            Text("BrightDisplay")
                 .font(.headline)
 
             TwoToneSlider(

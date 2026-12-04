@@ -8,7 +8,7 @@ import Foundation
 /// 주소를 만드는 일만 하고 여는 일(`NSWorkspace`)은 앱 쪽이 한다.
 public enum ProblemReport {
     /// 저장소 주소. 공개 저장소 주소가 바뀌면 이 상수만 바꾼다.
-    public static let repositoryURL = "https://github.com/seungheon8086/AlwaysBrightDisplay"
+    public static let repositoryURL = "https://github.com/seungheon8086/BrightDisplay"
     /// Issue 양식 파일 이름(`.github/ISSUE_TEMPLATE/` 아래)
     public static let templateName = "model-report.yml"
 
