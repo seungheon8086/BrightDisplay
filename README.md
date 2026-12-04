@@ -96,8 +96,8 @@ MacBook Pro 내장 XDR 디스플레이의 HDR 밝기 여유를 써서, 일반(SD
    git clone https://github.com/seungheon8086/BrightDisplay.git
    cd BrightDisplay
    ```
-2. Xcode에서 `AlwaysBrightDisplay/AlwaysBrightDisplay.xcodeproj`를 엽니다.
-3. 타깃 **AlwaysBrightDisplay** > **Signing & Capabilities**에서 **Team**을 자기 계정으로 바꿉니다.
+2. Xcode에서 `BrightDisplay/BrightDisplay.xcodeproj`를 엽니다.
+3. 타깃 **BrightDisplay** > **Signing & Capabilities**에서 **Team**을 자기 계정으로 바꿉니다.
 4. **Product > Archive**로 빌드한 뒤 **Distribute App > Custom > Copy App**으로 `.app`을 꺼내 `/Applications`(응용 프로그램)로 옮깁니다.
    - 로그인 시 자동 실행은 앱이 응용 프로그램 폴더에 있어야 켜집니다.
 5. 앱을 엽니다. 메뉴바에 해 아이콘이 생깁니다.
@@ -171,8 +171,8 @@ Claude는 설계 결정을 대신 정하지 않고 선택지를 보여 준 뒤 �
 
 ```
 Bright/
-├── AlwaysBrightDisplay/          메뉴바 앱 (Xcode 프로젝트). 메뉴와 설정 창 같은 화면
-│   └── AlwaysBrightDisplay/
+├── BrightDisplay/                메뉴바 앱 (Xcode 프로젝트). 메뉴와 설정 창 같은 화면
+│   └── BrightDisplay/
 │       └── Settings/             설정 창 화면
 ├── Packages/                     앱이 쓰는 로컬 Swift 패키지
 │   ├── BrightnessCore/           밝기 단계 계산과 상태 머신 (순수 로직)

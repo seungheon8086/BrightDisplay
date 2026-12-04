@@ -11,7 +11,7 @@
     ],
   },
   "files": [
-    { "kind": "folder", "path": "AlwaysBrightDisplay", "target-membership": [ "AlwaysBrightDisplay" ] },
+    { "kind": "folder", "path": "BrightDisplay", "target-membership": [ "BrightDisplay" ] },
     {
       "kind": "group",
       "name": "Products",
@@ -22,7 +22,7 @@
   ],
   "targets": [
     {
-      "name": "AlwaysBrightDisplay",
+      "name": "BrightDisplay",
       "id": "000000000000000100000000",
       "product": "Products/BrightDisplay.app",
       "product-type": "application",
