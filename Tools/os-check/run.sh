@@ -22,11 +22,11 @@ set -u
 
 # ── 상수 ──────────────────────────────────────────────────────────────
 NATIVE_MAX=500                                        # N100 (절차 S2와 같음)
-BUNDLE_ID="io.github.seungheon8086.AlwaysBrightDisplay"   # Tools/probe의 defaultBundleID와 같음
+BUNDLE_ID="io.github.seungheon8086.BrightDisplay"     # Tools/probe의 defaultBundleID와 같음
 APP_PROJECT="AlwaysBrightDisplay/AlwaysBrightDisplay.xcodeproj"
 APP_SCHEME="AlwaysBrightDisplay"
-APP_BUNDLE_NAME="AlwaysBrightDisplay.app"
-EXE_NAME_DEFAULT="AlwaysBrightDisplay"                # 빌드 설정의 EXECUTABLE_NAME으로 덮어씀
+APP_BUNDLE_NAME="BrightDisplay.app"
+EXE_NAME_DEFAULT="BrightDisplay"                      # 빌드 설정의 EXECUTABLE_NAME으로 덮어씀
 
 START_WAIT_TRIES=75         # 엔진이 시작했는지 보는 횟수 (0.2초 × 75 = 15초)
 WAIT_STATUS=2               # status 뒤 기다림(초)

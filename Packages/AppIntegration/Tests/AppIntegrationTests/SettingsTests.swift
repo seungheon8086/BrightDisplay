@@ -171,7 +171,7 @@ struct SettingsTests {
     private func temporaryURL() -> URL {
         FileManager.default.temporaryDirectory
             .appendingPathComponent("AppIntegrationTests-\(UUID().uuidString)")
-            .appendingPathComponent("AlwaysBrightDisplay/settings.json")
+            .appendingPathComponent("BrightDisplay/settings.json")
     }
 
     @Test("파일이 없으면 nil이다")

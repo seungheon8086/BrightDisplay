@@ -14,7 +14,7 @@ private let xdrID = DisplayPresetID(hex: "58627742a50b43f0bfbab725628fcbc7")!
 @MainActor
 private final class TempDefaults {
     let defaults: UserDefaults
-    private let name = "AlwaysBrightDisplayTests.\(UUID().uuidString)"
+    private let name = "BrightDisplayTests.\(UUID().uuidString)"
 
     init() {
         // `UserDefaults(suiteName:)`: 이름 붙인 별도 저장 공간. 앱의 진짜 설정(.standard)을 건드리지 않는다.

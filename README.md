@@ -1,4 +1,4 @@
-# AlwaysBrightDisplay
+# BrightDisplay
 
 MacBook Pro 내장 XDR 디스플레이의 HDR 밝기 여유를 써서, 일반(SDR) 화면의 최대 밝기를 macOS 기본 상한(약 500nit)보다 높은 1000nit까지 넓혀 주는 메뉴바 앱입니다.
 
@@ -61,18 +61,18 @@ MacBook Pro 내장 XDR 디스플레이의 HDR 밝기 여유를 써서, 일반(SD
 
 실험적 기종은 시험하지 않았습니다. 이 기종에서는 메뉴 엔진 상태 아래에 회색 줄 "실험적 지원 기종"이 보입니다.
 
-문제가 있을 때는 물론, **잘 될 때도** 알려 주세요. 메뉴의 "문제 알리기…"를 누르면 [기종 보고 양식](https://github.com/seungheon8086/AlwaysBrightDisplay/issues/new?template=model-report.yml)이 열리고 기종·macOS 버전·N100이 미리 채워집니다. **설정 > 진단 > 복사**로 복사한 진단 글을 양식에 붙여넣어 주세요. 직접 만든 프리셋 이름이 들어갈 수 있으니 올리기 전에 확인해 주세요.
+문제가 있을 때는 물론, **잘 될 때도** 알려 주세요. 메뉴의 "문제 알리기…"를 누르면 [기종 보고 양식](https://github.com/seungheon8086/BrightDisplay/issues/new?template=model-report.yml)이 열리고 기종·macOS 버전·N100이 미리 채워집니다. **설정 > 진단 > 복사**로 복사한 진단 글을 양식에 붙여넣어 주세요. 직접 만든 프리셋 이름이 들어갈 수 있으니 올리기 전에 확인해 주세요.
 
 ## 설치
 
 ### 릴리스에서 받기
 
-[Releases](https://github.com/seungheon8086/AlwaysBrightDisplay/releases/latest)에서 `BrightDisplay-1.0.zip`을 받습니다.
+[Releases](https://github.com/seungheon8086/BrightDisplay/releases/latest)에서 `BrightDisplay-1.0.zip`을 받습니다.
 
-1. zip을 더블클릭해 풀고, `AlwaysBrightDisplay.app`을 응용 프로그램 폴더로 옮깁니다.
+1. zip을 더블클릭해 풀고, `BrightDisplay.app`을 응용 프로그램 폴더로 옮깁니다.
    - 로그인 시 자동 실행은 앱이 응용 프로그램 폴더에 있어야 켜집니다.
 2. 앱을 엽니다. Apple 공증을 받지 않은 앱이라 처음에는 macOS가 열지 않고 경고를 띄웁니다. **완료**를 누릅니다.
-3. **시스템 설정 > 개인정보 보호 및 보안**을 열고 아래쪽 "보안"에서 AlwaysBrightDisplay 옆의 **그래도 열기**를 누릅니다. 암호를 넣고 한 번 더 **열기**를 누릅니다.
+3. **시스템 설정 > 개인정보 보호 및 보안**을 열고 아래쪽 "보안"에서 BrightDisplay 옆의 **그래도 열기**를 누릅니다. 암호를 넣고 한 번 더 **열기**를 누릅니다.
 4. 메뉴바에 해 아이콘이 생깁니다. 이 과정은 처음 한 번만 하면 됩니다.
 
 > [!NOTE]
@@ -93,8 +93,8 @@ MacBook Pro 내장 XDR 디스플레이의 HDR 밝기 여유를 써서, 일반(SD
 
 1. 저장소를 받습니다.
    ```sh
-   git clone https://github.com/seungheon8086/AlwaysBrightDisplay.git
-   cd AlwaysBrightDisplay
+   git clone https://github.com/seungheon8086/BrightDisplay.git
+   cd BrightDisplay
    ```
 2. Xcode에서 `AlwaysBrightDisplay/AlwaysBrightDisplay.xcodeproj`를 엽니다.
 3. 타깃 **AlwaysBrightDisplay** > **Signing & Capabilities**에서 **Team**을 자기 계정으로 바꿉니다.
@@ -104,7 +104,7 @@ MacBook Pro 내장 XDR 디스플레이의 HDR 밝기 여유를 써서, 일반(SD
 
 ## 처음 설정
 
-1. **손쉬운 사용 권한**: 처음 열면 macOS가 손쉬운 사용 권한을 묻습니다. 밝기 키를 앱이 받으려면 필요합니다. 놓쳤다면 메뉴의 "시스템 설정 열기"를 누르거나 **시스템 설정 > 개인정보 보호 및 보안 > 손쉬운 사용**에서 AlwaysBrightDisplay를 켭니다.
+1. **손쉬운 사용 권한**: 처음 열면 macOS가 손쉬운 사용 권한을 묻습니다. 밝기 키를 앱이 받으려면 필요합니다. 놓쳤다면 메뉴의 "시스템 설정 열기"를 누르거나 **시스템 설정 > 개인정보 보호 및 보안 > 손쉬운 사용**에서 BrightDisplay를 켭니다.
    - 릴리스 앱과 직접 빌드한 앱처럼 서명이 다른 앱으로 바꾸면 이 권한을 껐다 켜야 할 수 있습니다.
 2. **macOS 자동 밝기**: 기본 설정에서는 macOS 자동 밝기가 켜져 있으면 부스트하지 않습니다. **시스템 설정 > 디스플레이 > 자동으로 밝기 조절**을 끄거나, 앱 설정 > 일반 > "macOS 자동 밝기를 따름"을 켭니다. 앱은 macOS 자동 밝기 설정을 직접 바꾸지 않습니다.
 3. **디스플레이 프리셋**: **시스템 설정 > 디스플레이 > 프리셋**이 Apple XDR Display 또는 Apple Display(P3-500)인지 확인합니다.
@@ -145,12 +145,12 @@ MacBook Pro 내장 XDR 디스플레이의 HDR 밝기 여유를 써서, 일반(SD
 
 ## 알려진 제한
 
-- "부스트할 때 XDR 끄기"를 끄고 XDR 프리셋에서 쓰면, HDR이 끝난 뒤 다시 밝아질 때까지 수십 초 걸릴 수 있습니다. 기본 설정(켬)에서는 생기지 않습니다. ([#102](https://github.com/seungheon8086/AlwaysBrightDisplay/issues/102))
-- 메뉴 슬라이더로 macOS 밝기 중간쯤에서 부스트 구간까지 빠르게 끌면, 첫 시도가 바로 꺼지고 화면이 두 번 깜빡일 수 있습니다. 한 번 더 올리면 됩니다. 밝기 키로 올릴 때는 생기지 않습니다. ([#111](https://github.com/seungheon8086/AlwaysBrightDisplay/issues/111))
-- XDR·P3-500 밖의 프리셋(Photography, Adobe RGB 등)에서는 부스트하지 않습니다. 메뉴에 주황색 줄로 알려 줍니다. ([#112](https://github.com/seungheon8086/AlwaysBrightDisplay/issues/112))
+- "부스트할 때 XDR 끄기"를 끄고 XDR 프리셋에서 쓰면, HDR이 끝난 뒤 다시 밝아질 때까지 수십 초 걸릴 수 있습니다. 기본 설정(켬)에서는 생기지 않습니다. ([#102](https://github.com/seungheon8086/BrightDisplay/issues/102))
+- 메뉴 슬라이더로 macOS 밝기 중간쯤에서 부스트 구간까지 빠르게 끌면, 첫 시도가 바로 꺼지고 화면이 두 번 깜빡일 수 있습니다. 한 번 더 올리면 됩니다. 밝기 키로 올릴 때는 생기지 않습니다. ([#111](https://github.com/seungheon8086/BrightDisplay/issues/111))
+- XDR·P3-500 밖의 프리셋(Photography, Adobe RGB 등)에서는 부스트하지 않습니다. 메뉴에 주황색 줄로 알려 줍니다. ([#112](https://github.com/seungheon8086/BrightDisplay/issues/112))
 - 밝기 수치(200% = 1000nit)는 앱이 패널에 요청하는 값입니다. 카메라로 잰 결과는 아직 없습니다.
 - 외장 디스플레이를 연결한 상태의 동작은 확인하지 않았습니다. 부스트 중에 외장 디스플레이를 꽂거나 뺄 때도 마찬가지입니다.
-- 부스트 중 전체 화면 앱의 Space로 넘어가면 가끔 2–3초 동안 SDR 밝기로 떨어졌다가 돌아옵니다. ([#70](https://github.com/seungheon8086/AlwaysBrightDisplay/issues/70))
+- 부스트 중 전체 화면 앱의 Space로 넘어가면 가끔 2–3초 동안 SDR 밝기로 떨어졌다가 돌아옵니다. ([#70](https://github.com/seungheon8086/BrightDisplay/issues/70))
 - HDR 콘텐츠를 닫은 뒤에도 메뉴의 "HDR 표시 중" 줄이 약 14초 남아 있습니다.
 - 실험적 기종은 확인하지 않았습니다. 프리셋 짝(XDR과 P3-500에 해당하는 것)을 못 찾으면 자동 전환 없이 부스트하고, 이때는 Photography 같은 프리셋에서도 부스트를 막지 못합니다.
 - PROLED XDR(OLED) 모델은 백라이트가 없는 패널이라 동작이 다를 수 있습니다.

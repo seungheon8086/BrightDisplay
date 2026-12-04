@@ -447,7 +447,7 @@ struct PrivateAPIDiagnosticsFakeTests {
         let report = await PrivateAPIDiagnostics.run(probes: fakeProbes())
         let lines = report.text.components(separatedBy: "\n")
         #expect(lines.count == 25)
-        #expect(lines[0].hasPrefix("AlwaysBrightDisplay 진단 20"))
+        #expect(lines[0].hasPrefix("BrightDisplay 진단 20"))
         #expect(lines[1] == "macOS 27.2.1 (26B131) · MacBookPro18,1")
         #expect(lines[2] == "결론: 모두 있음")
         #expect(lines[3] == "[부스트] 심볼 DisplayServicesGetBrightness: 있음 (슬라이더 0.8125)")

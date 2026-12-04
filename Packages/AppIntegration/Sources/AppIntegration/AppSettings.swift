@@ -139,7 +139,7 @@ public protocol SettingsStore: AnyObject {
     func save(_ settings: AppSettings) throws
 }
 
-/// `~/Library/Application Support/AlwaysBrightDisplay/settings.json`
+/// `~/Library/Application Support/BrightDisplay/settings.json`
 @MainActor
 public final class FileSettingsStore: SettingsStore {
     public let url: URL
@@ -151,7 +151,7 @@ public final class FileSettingsStore: SettingsStore {
     /// 앱의 기본 위치
     public static func standard() -> FileSettingsStore {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return FileSettingsStore(url: support.appendingPathComponent("AlwaysBrightDisplay/settings.json"))
+        return FileSettingsStore(url: support.appendingPathComponent("BrightDisplay/settings.json"))
     }
 
     public func load() throws -> AppSettings? {

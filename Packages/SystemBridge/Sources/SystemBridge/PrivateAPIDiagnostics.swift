@@ -103,7 +103,7 @@ public struct DiagnosticsReport: Equatable, Sendable {
         let formatter = ISO8601DateFormatter()
         formatter.timeZone = .current
         var lines = [
-            "AlwaysBrightDisplay 진단 \(formatter.string(from: date))",
+            "BrightDisplay 진단 \(formatter.string(from: date))",
             "macOS \(osVersion) · \(model ?? "기종 모름")",
             "결론: \(conclusion.reportText)",
         ]

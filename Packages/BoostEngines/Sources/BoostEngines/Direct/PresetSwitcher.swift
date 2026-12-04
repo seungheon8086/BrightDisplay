@@ -40,7 +40,7 @@ final class PresetSwitcher {
         case failed
     }
 
-    private static let logger = Logger(subsystem: "AlwaysBrightDisplay", category: "DirectEngine")
+    private static let logger = Logger(subsystem: "BrightDisplay", category: "DirectEngine")
 
     private let access: any DisplayPresetAccess
     private let schedule: @MainActor (Duration, @escaping @MainActor () -> Void) -> any ScheduledWork

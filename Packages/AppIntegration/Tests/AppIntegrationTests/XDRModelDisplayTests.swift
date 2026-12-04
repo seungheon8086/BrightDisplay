@@ -51,7 +51,7 @@ struct ModelSupportTests {
     @Test("문제 알리기 주소: 저장소 주소, 양식 이름, 세 필드가 퍼센트 인코딩되어 들어간다")
     func problemReportURL() throws {
         let url = try #require(ProblemReport.url(model: "Mac17,6", macOS: "27.2.1 (26B131)", n100: "500 (프리셋)"))
-        #expect(url.absoluteString == "https://github.com/seungheon8086/AlwaysBrightDisplay/issues/new?template=model-report.yml&model=Mac17%2C6&macos=27.2.1%20%2826B131%29&n100=500%20%28%ED%94%84%EB%A6%AC%EC%85%8B%29")
+        #expect(url.absoluteString == "https://github.com/seungheon8086/BrightDisplay/issues/new?template=model-report.yml&model=Mac17%2C6&macos=27.2.1%20%2826B131%29&n100=500%20%28%ED%94%84%EB%A6%AC%EC%85%8B%29")
         // 되돌려 읽으면 처음 글이다
         let items = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
         #expect(items.first { $0.name == "model" }?.value == "Mac17,6")
